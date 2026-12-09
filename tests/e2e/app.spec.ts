@@ -5,6 +5,8 @@ for (const target of targets) {
     test('opens with the demo box, the units badge, and no outside requests or errors', async ({ page, blocked, problems }) => {
       await openApp(page, target.url());
       await expect(page.getByTestId('units-badge')).toHaveText('mm');
+      await expect(page.getByTestId('doc-title')).toHaveText('3D Model Author View');
+      await expect(page).toHaveTitle('3D Model Author View');
       await expect(page.getByTestId('build-info')).toContainText(target.name);
       await expect(page.getByTestId('viewer-canvas')).toBeVisible();
 
@@ -75,9 +77,10 @@ for (const target of targets) {
       const item = page.getByTestId('file-item');
       await expect(item.getByTestId('file-name')).toHaveText('cube_hole_AP214IS.step');
       await expect(item.getByTestId('file-size')).toHaveText('18.6 KB');
-      await expect(item.getByTestId('file-bytes')).toHaveText('19,035 bytes');
+      await expect(item.getByText(/bytes/)).toHaveCount(0);
       await expect(item.getByTestId('file-detected')).toContainText('STEP model');
-      await expect(page.getByTestId('doc-title')).toHaveText('cube_hole_AP214IS');
+      await expect(page.getByTestId('doc-title')).toHaveText('3D Model Author View - cube_hol');
+      await expect(page).toHaveTitle('3D Model Author View - cube_hol');
       expect(problems).toEqual([]);
     });
 
@@ -95,8 +98,9 @@ for (const target of targets) {
       await expect(page.getByTestId('dropzone')).toBeHidden();
       await expect(page.getByTestId('file-name')).toHaveText('anything.bin');
       await expect(page.getByTestId('file-size')).toHaveText('121 KB');
-      await expect(page.getByTestId('file-bytes')).toHaveText('123,456 bytes');
       await expect(page.getByTestId('file-detected')).toContainText('Unrecognized type');
+      // Not a STEP file, so the title keeps no file name.
+      await expect(page.getByTestId('doc-title')).toHaveText('3D Model Author View');
     });
 
     test('loading animation follows worker progress and can be cancelled', async ({ page }) => {

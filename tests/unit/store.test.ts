@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { initialState, reducer, stripExtension, type State } from '../../src/store/state';
+import { displayTitle, initialState, reducer, stripExtension, type State } from '../../src/store/state';
 import { createStore } from '../../src/store/store';
 import { startTask, cancelTask } from '../../src/store/tasks';
 
@@ -85,6 +85,23 @@ describe('store reducer', () => {
     let s = add(initialState(), 'a', 'a.step');
     s = reducer(s, { type: 'file/loaded', id: 'a', info: { bytes: 1, detected: 'step' } });
     expect(JSON.parse(JSON.stringify(s))).toEqual(s);
+  });
+
+  it('builds the display title from the mode and the first STEP file', () => {
+    let s = initialState();
+    expect(displayTitle(s)).toBe('3D Model Author View');
+    s = add(s, 'p', 'drawing.pdf');
+    expect(displayTitle(s)).toBe('3D Model Author View');
+    s = add(s, 'a', 'cube_hole_AP214IS.step');
+    s = add(s, 'b', 'other_part.stp');
+    expect(displayTitle(s)).toBe('3D Model Author View - cube_hol');
+    s = reducer(s, { type: 'file/removed', id: 'a' });
+    expect(displayTitle(s)).toBe('3D Model Author View - other_pa');
+    expect(displayTitle({ ...s, mode: 'view' })).toBe('3D Model Machinist View - other_pa');
+    // A STEP file without the extension counts once its header has been read.
+    let t = add(initialState(), 'x', 'PART123');
+    t = reducer(t, { type: 'file/loaded', id: 'x', info: { detected: 'step' } });
+    expect(displayTitle(t)).toBe('3D Model Author View - PART123');
   });
 
   it('strips extensions', () => {

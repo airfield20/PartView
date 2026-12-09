@@ -159,6 +159,22 @@ function clampDecimals(n: number): number {
   return Math.max(0, Math.min(6, Math.round(n)));
 }
 
+/** A file counts as a STEP model by its extension, or by its header once the importer has read it. */
+export function isStepFile(state: State, f: ManifestFile): boolean {
+  return /\.(step|stp)$/i.test(f.name) || f.type === 'step' || state.loaded[f.id]?.info?.detected === 'step';
+}
+
+/**
+ * Title shown in the top bar and the browser tab:
+ * "3D Model Author View" or "3D Model Machinist View", then " - " and the first
+ * 8 characters of the first STEP file's name (without extension) once one is open.
+ */
+export function displayTitle(state: State): string {
+  const base = `3D Model ${state.mode === 'view' ? 'Machinist' : 'Author'} View`;
+  const step = state.manifest.files.find((f) => isStepFile(state, f));
+  return step ? `${base} - ${stripExtension(step.name).slice(0, 8)}` : base;
+}
+
 export function stripExtension(name: string): string {
   const i = name.lastIndexOf('.');
   return i > 0 ? name.slice(0, i) : name;

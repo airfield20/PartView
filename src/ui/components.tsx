@@ -5,12 +5,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
 import { cancelTask } from '../store/tasks';
-import type { Task } from '../store/state';
+import { displayTitle, type Task } from '../store/state';
 import { openFiles, removeFile } from '../boot/boot';
 import type { ImporterRegistry } from '../importers/registry';
 import { Viewer, webgl2Available } from '../viewer/viewer';
 import type { PerfMonitor } from '../perf/longTasks';
-import { DETECTED_LABEL, formatBytes, formatExactBytes, percent } from './format';
+import { DETECTED_LABEL, formatBytes, percent } from './format';
 
 /** Show the loading animation only for operations that last longer than this. */
 const LOADING_DELAY_MS = 150;
@@ -66,8 +66,11 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
 }
 
 function TopBar() {
-  const title = useStore((s) => s.manifest.title);
+  const title = useStore(displayTitle);
   const units = useStore((s) => s.sessionUnits.display);
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
   return (
     <header class="topbar">
       <div class="brand" aria-label="CAD Share Viewer">
@@ -199,11 +202,8 @@ function FilesPanel({ open, onToggle }: { open: boolean; onToggle: () => void })
                     <div class="file-name" data-testid="file-name" title={f.name}>
                       {f.name}
                     </div>
-                    <div class="file-size">
-                      <span data-testid="file-size">{formatBytes(f.bytes)}</span>
-                      <span class="exact" data-testid="file-bytes">
-                        {formatExactBytes(f.bytes)}
-                      </span>
+                    <div class="file-size" data-testid="file-size">
+                      {formatBytes(f.bytes)}
                     </div>
                     <div class="file-meta">
                       {l?.status === 'loading' && <span>Reading…</span>}
