@@ -1,0 +1,649 @@
+{
+ "summary": {
+  "files": 66,
+  "deflate": {
+   "median_ratio": 4.53,
+   "min_ratio": 3.1,
+   "max_ratio": 7.02,
+   "total_bytes": 2833570,
+   "tiers": {
+    "HTML file": 6,
+    "Browser only": 34,
+    "Email and chat": 26
+   }
+  },
+  "brotli": {
+   "median_ratio": 6.26,
+   "min_ratio": 3.91,
+   "max_ratio": 10.4,
+   "total_bytes": 1617117,
+   "tiers": {
+    "HTML file": 4,
+    "Browser only": 28,
+    "Email and chat": 34
+   }
+  },
+  "deflate_min": {
+   "median_ratio": 4.58,
+   "min_ratio": 3.13,
+   "max_ratio": 7.25,
+   "total_bytes": 2789147,
+   "tiers": {
+    "HTML file": 6,
+    "Browser only": 33,
+    "Email and chat": 27
+   }
+  },
+  "brotli_min": {
+   "median_ratio": 6.59,
+   "min_ratio": 3.98,
+   "max_ratio": 10.61,
+   "total_bytes": 1563103,
+   "tiers": {
+    "HTML file": 4,
+    "Browser only": 28,
+    "Email and chat": 34
+   }
+  },
+  "brotli_vs_deflate_median_saving_pct": 29.6,
+  "minify_saving_after_brotli_median_pct": 2.2,
+  "minify_saving_after_deflate_median_pct": 1.5,
+  "raw_size_median": 35588.5
+ },
+ "rows": [
+  {
+   "file": "as1-oc-214.stp",
+   "raw": 433606,
+   "minified": 412683,
+   "deflate": 80237,
+   "brotli": 45569,
+   "deflate_min": 79016,
+   "brotli_min": 44464
+  },
+  {
+   "file": "as1-tu-203.stp",
+   "raw": 139215,
+   "minified": 138766,
+   "deflate": 26862,
+   "brotli": 16225,
+   "deflate_min": 26737,
+   "brotli_min": 16166
+  },
+  {
+   "file": "as1_pe_203.stp",
+   "raw": 136663,
+   "minified": 136724,
+   "deflate": 24341,
+   "brotli": 16088,
+   "deflate_min": 23997,
+   "brotli_min": 15609
+  },
+  {
+   "file": "conical-surface.step",
+   "raw": 9391,
+   "minified": 9308,
+   "deflate": 2693,
+   "brotli": 2101,
+   "deflate_min": 2665,
+   "brotli_min": 2086
+  },
+  {
+   "file": "cube-in.step",
+   "raw": 18531,
+   "minified": 17467,
+   "deflate": 4061,
+   "brotli": 2964,
+   "deflate_min": 3977,
+   "brotli_min": 2913
+  },
+  {
+   "file": "dm1-id-214.stp",
+   "raw": 85638,
+   "minified": 82086,
+   "deflate": 14820,
+   "brotli": 10428,
+   "deflate_min": 14091,
+   "brotli_min": 9965
+  },
+  {
+   "file": "dm1-oc-214.stp",
+   "raw": 221913,
+   "minified": 211085,
+   "deflate": 42392,
+   "brotli": 25137,
+   "deflate_min": 41385,
+   "brotli_min": 24301
+  },
+  {
+   "file": "dm1-pe-214.stp",
+   "raw": 77136,
+   "minified": 77114,
+   "deflate": 14322,
+   "brotli": 9759,
+   "deflate_min": 14187,
+   "brotli_min": 9538
+  },
+  {
+   "file": "fcl-commercial__Avare_rulo.step",
+   "raw": 34391,
+   "minified": 29481,
+   "deflate": 4896,
+   "brotli": 3553,
+   "deflate_min": 4744,
+   "brotli_min": 3475
+  },
+  {
+   "file": "fcl-commercial__Ayar_saci_180.stp",
+   "raw": 250529,
+   "minified": 250454,
+   "deflate": 45730,
+   "brotli": 27702,
+   "deflate_min": 45761,
+   "brotli_min": 27735
+  },
+  {
+   "file": "fcl-commercial__MIT_E_Vent_Pre_Production_Model.step",
+   "raw": 7766106,
+   "minified": 7571440,
+   "deflate": 1416793,
+   "brotli": 778382,
+   "deflate_min": 1398049,
+   "brotli_min": 746826
+  },
+  {
+   "file": "fcl-freecad__Angle_Bar_L80x80x8_EN10056_S235JR.step",
+   "raw": 33655,
+   "minified": 31667,
+   "deflate": 6824,
+   "brotli": 4674,
+   "deflate_min": 6720,
+   "brotli_min": 4654
+  },
+  {
+   "file": "fcl-freecad__DIN127_CLASS_B_M8GrowerWasher.step",
+   "raw": 223153,
+   "minified": 210986,
+   "deflate": 63674,
+   "brotli": 40428,
+   "deflate_min": 62284,
+   "brotli_min": 38486
+  },
+  {
+   "file": "fcl-freecad__HE-M-Profile_360_DIN1025-4_S235JR.step",
+   "raw": 58056,
+   "minified": 54626,
+   "deflate": 10909,
+   "brotli": 7089,
+   "deflate_min": 10789,
+   "brotli_min": 6988
+  },
+  {
+   "file": "fcl-freecad__M80LooseMin.step",
+   "raw": 6180,
+   "minified": 5840,
+   "deflate": 1983,
+   "brotli": 1579,
+   "deflate_min": 1938,
+   "brotli_min": 1554
+  },
+  {
+   "file": "fcl-freecad__Rectangular_hollow_section_250x150x16_EN10219_S235JRH.step",
+   "raw": 58730,
+   "minified": 55286,
+   "deflate": 11100,
+   "brotli": 7329,
+   "deflate_min": 10967,
+   "brotli_min": 7231
+  },
+  {
+   "file": "fcl-freecad__Screw_M5x35_ISO4762_8_8_A2K.step",
+   "raw": 39199,
+   "minified": 36951,
+   "deflate": 7992,
+   "brotli": 5539,
+   "deflate_min": 7882,
+   "brotli_min": 5536
+  },
+  {
+   "file": "fcl-freecad__Screw_M8x200_ISO4762_8_8_A2K.step",
+   "raw": 39127,
+   "minified": 36879,
+   "deflate": 8008,
+   "brotli": 5605,
+   "deflate_min": 7905,
+   "brotli_min": 5594
+  },
+  {
+   "file": "fcl-freecad__Sprocket_ISO606_simplex_8x3_0_z38.step",
+   "raw": 2458034,
+   "minified": 2327517,
+   "deflate": 477942,
+   "brotli": 236453,
+   "deflate_min": 468815,
+   "brotli_min": 231642
+  },
+  {
+   "file": "fcl-freecad__Square_hollow_section_150x150x12_EN10219_S235JRH.step",
+   "raw": 58764,
+   "minified": 55320,
+   "deflate": 11129,
+   "brotli": 7333,
+   "deflate_min": 10996,
+   "brotli_min": 7252
+  },
+  {
+   "file": "fcl-freecad__U_1_1s4NormalMean.step",
+   "raw": 6216,
+   "minified": 5876,
+   "deflate": 1993,
+   "brotli": 1573,
+   "deflate_min": 1947,
+   "brotli_min": 1549
+  },
+  {
+   "file": "fcl-freecad__U_1_1s8NormalMin.step",
+   "raw": 6215,
+   "minified": 5875,
+   "deflate": 1993,
+   "brotli": 1576,
+   "deflate_min": 1948,
+   "brotli_min": 1554
+  },
+  {
+   "file": "fcl-freecad__U_3s8CloseMin.step",
+   "raw": 6201,
+   "minified": 5861,
+   "deflate": 1989,
+   "brotli": 1573,
+   "deflate_min": 1944,
+   "brotli_min": 1534
+  },
+  {
+   "file": "fcl-freecad__fan-50x50mm.step",
+   "raw": 902022,
+   "minified": 850967,
+   "deflate": 214513,
+   "brotli": 128965,
+   "deflate_min": 209757,
+   "brotli_min": 123185
+  },
+  {
+   "file": "fcl-freecad__makerbeam_60mm.stp",
+   "raw": 227430,
+   "minified": 214395,
+   "deflate": 38683,
+   "brotli": 23454,
+   "deflate_min": 38442,
+   "brotli_min": 23271
+  },
+  {
+   "file": "inventor_cube_10x10.stp",
+   "raw": 9138,
+   "minified": 9066,
+   "deflate": 2775,
+   "brotli": 2114,
+   "deflate_min": 2756,
+   "brotli_min": 2097
+  },
+  {
+   "file": "io1-cm-214.stp",
+   "raw": 41720,
+   "minified": 39500,
+   "deflate": 8960,
+   "brotli": 6359,
+   "deflate_min": 8802,
+   "brotli_min": 6299
+  },
+  {
+   "file": "io1-tu-203.stp",
+   "raw": 77285,
+   "minified": 77071,
+   "deflate": 16750,
+   "brotli": 10489,
+   "deflate_min": 16694,
+   "brotli_min": 10450
+  },
+  {
+   "file": "nx8_cube.stp",
+   "raw": 8010,
+   "minified": 7947,
+   "deflate": 2437,
+   "brotli": 1802,
+   "deflate_min": 2421,
+   "brotli_min": 1793
+  },
+  {
+   "file": "rounded-cube.step",
+   "raw": 20532,
+   "minified": 19317,
+   "deflate": 4533,
+   "brotli": 3285,
+   "deflate_min": 4441,
+   "brotli_min": 3222
+  },
+  {
+   "file": "s1-c5-214__FOOT.stp",
+   "raw": 6633,
+   "minified": 6518,
+   "deflate": 1804,
+   "brotli": 1471,
+   "deflate_min": 1796,
+   "brotli_min": 1411
+  },
+  {
+   "file": "s1-c5-214__FOOT_BACK_000.stp",
+   "raw": 26249,
+   "minified": 25827,
+   "deflate": 6187,
+   "brotli": 4544,
+   "deflate_min": 5947,
+   "brotli_min": 4318
+  },
+  {
+   "file": "s1-c5-214__FOOT_FRONT_000.stp",
+   "raw": 26181,
+   "minified": 25756,
+   "deflate": 6180,
+   "brotli": 4592,
+   "deflate_min": 5954,
+   "brotli_min": 4316
+  },
+  {
+   "file": "s1-c5-214__HEAD.stp",
+   "raw": 6625,
+   "minified": 6510,
+   "deflate": 1812,
+   "brotli": 1485,
+   "deflate_min": 1805,
+   "brotli_min": 1422
+  },
+  {
+   "file": "s1-c5-214__HEAD_BACK.stp",
+   "raw": 46251,
+   "minified": 45662,
+   "deflate": 12328,
+   "brotli": 8521,
+   "deflate_min": 12137,
+   "brotli_min": 8349
+  },
+  {
+   "file": "s1-c5-214__HEAD_FRONT.stp",
+   "raw": 15708,
+   "minified": 15500,
+   "deflate": 3997,
+   "brotli": 2994,
+   "deflate_min": 3974,
+   "brotli_min": 2977
+  },
+  {
+   "file": "s1-c5-214__MAINBODY.stp",
+   "raw": 6667,
+   "minified": 6552,
+   "deflate": 1823,
+   "brotli": 1488,
+   "deflate_min": 1815,
+   "brotli_min": 1422
+  },
+  {
+   "file": "s1-c5-214__MAINBODY_BACK.stp",
+   "raw": 113822,
+   "minified": 112447,
+   "deflate": 23292,
+   "brotli": 15232,
+   "deflate_min": 22752,
+   "brotli_min": 14563
+  },
+  {
+   "file": "s1-c5-214__MAINBODY_FRONT.stp",
+   "raw": 86373,
+   "minified": 85327,
+   "deflate": 17807,
+   "brotli": 11806,
+   "deflate_min": 17366,
+   "brotli_min": 11352
+  },
+  {
+   "file": "s1-c5-214__TAIL.stp",
+   "raw": 7455,
+   "minified": 7330,
+   "deflate": 1959,
+   "brotli": 1585,
+   "deflate_min": 1929,
+   "brotli_min": 1497
+  },
+  {
+   "file": "s1-c5-214__TAIL_MIDDLE_PART.stp",
+   "raw": 38041,
+   "minified": 37344,
+   "deflate": 7385,
+   "brotli": 5048,
+   "deflate_min": 6872,
+   "brotli_min": 4525
+  },
+  {
+   "file": "s1-c5-214__TAIL_TURBINE.stp",
+   "raw": 39730,
+   "minified": 39051,
+   "deflate": 8329,
+   "brotli": 5930,
+   "deflate_min": 7849,
+   "brotli_min": 5381
+  },
+  {
+   "file": "s1-c5-214__s1-c5-214.stp",
+   "raw": 12189,
+   "minified": 11972,
+   "deflate": 2518,
+   "brotli": 1945,
+   "deflate_min": 2471,
+   "brotli_min": 1796
+  },
+  {
+   "file": "s1-tu-203__footback.stp",
+   "raw": 26088,
+   "minified": 26002,
+   "deflate": 6007,
+   "brotli": 4262,
+   "deflate_min": 5935,
+   "brotli_min": 4210
+  },
+  {
+   "file": "s1-tu-203__footfront.stp",
+   "raw": 31385,
+   "minified": 31296,
+   "deflate": 7441,
+   "brotli": 5131,
+   "deflate_min": 7369,
+   "brotli_min": 5052
+  },
+  {
+   "file": "s1-tu-203__headback.stp",
+   "raw": 36786,
+   "minified": 36659,
+   "deflate": 8235,
+   "brotli": 5684,
+   "deflate_min": 8111,
+   "brotli_min": 5550
+  },
+  {
+   "file": "s1-tu-203__headfront.stp",
+   "raw": 17845,
+   "minified": 17788,
+   "deflate": 4554,
+   "brotli": 3296,
+   "deflate_min": 4433,
+   "brotli_min": 3229
+  },
+  {
+   "file": "s1-tu-203__mainbodyback.stp",
+   "raw": 44499,
+   "minified": 44370,
+   "deflate": 9827,
+   "brotli": 6344,
+   "deflate_min": 9771,
+   "brotli_min": 6291
+  },
+  {
+   "file": "s1-tu-203__mainbodyfront.stp",
+   "raw": 73379,
+   "minified": 73203,
+   "deflate": 15978,
+   "brotli": 9765,
+   "deflate_min": 15899,
+   "brotli_min": 9671
+  },
+  {
+   "file": "s1-tu-203__s1-tu-203.stp",
+   "raw": 46557,
+   "minified": 46399,
+   "deflate": 8865,
+   "brotli": 6249,
+   "deflate_min": 8807,
+   "brotli_min": 6173
+  },
+  {
+   "file": "s1-tu-203__tailmiddlepart.stp",
+   "raw": 29833,
+   "minified": 29802,
+   "deflate": 7970,
+   "brotli": 5218,
+   "deflate_min": 7931,
+   "brotli_min": 5158
+  },
+  {
+   "file": "s1-tu-203__tailturbine.stp",
+   "raw": 60292,
+   "minified": 60202,
+   "deflate": 19439,
+   "brotli": 12642,
+   "deflate_min": 19291,
+   "brotli_min": 12432
+  },
+  {
+   "file": "s1_pe_214__foot_asm.stp",
+   "raw": 12621,
+   "minified": 12571,
+   "deflate": 3128,
+   "brotli": 2470,
+   "deflate_min": 3052,
+   "brotli_min": 2364
+  },
+  {
+   "file": "s1_pe_214__foot_back_prt.stp",
+   "raw": 16177,
+   "minified": 16169,
+   "deflate": 4039,
+   "brotli": 3024,
+   "deflate_min": 3961,
+   "brotli_min": 2960
+  },
+  {
+   "file": "s1_pe_214__foot_front_prt.stp",
+   "raw": 23501,
+   "minified": 23470,
+   "deflate": 5468,
+   "brotli": 4075,
+   "deflate_min": 5352,
+   "brotli_min": 3970
+  },
+  {
+   "file": "s1_pe_214__head_asm.stp",
+   "raw": 12536,
+   "minified": 12491,
+   "deflate": 3079,
+   "brotli": 2420,
+   "deflate_min": 3008,
+   "brotli_min": 2316
+  },
+  {
+   "file": "s1_pe_214__head_back_prt.stp",
+   "raw": 20617,
+   "minified": 20613,
+   "deflate": 4846,
+   "brotli": 3595,
+   "deflate_min": 4779,
+   "brotli_min": 3515
+  },
+  {
+   "file": "s1_pe_214__head_front_prt.stp",
+   "raw": 12167,
+   "minified": 12153,
+   "deflate": 3308,
+   "brotli": 2575,
+   "deflate_min": 3257,
+   "brotli_min": 2517
+  },
+  {
+   "file": "s1_pe_214__main_body_back_prt.stp",
+   "raw": 44026,
+   "minified": 43955,
+   "deflate": 8902,
+   "brotli": 6094,
+   "deflate_min": 8743,
+   "brotli_min": 6052
+  },
+  {
+   "file": "s1_pe_214__main_body_front_prt.stp",
+   "raw": 54185,
+   "minified": 54178,
+   "deflate": 10663,
+   "brotli": 7088,
+   "deflate_min": 10467,
+   "brotli_min": 6907
+  },
+  {
+   "file": "s1_pe_214__mainbody_asm.stp",
+   "raw": 12814,
+   "minified": 12762,
+   "deflate": 3156,
+   "brotli": 2489,
+   "deflate_min": 3084,
+   "brotli_min": 2365
+  },
+  {
+   "file": "s1_pe_214__s1_pe_214.stp",
+   "raw": 22379,
+   "minified": 22302,
+   "deflate": 4746,
+   "brotli": 3519,
+   "deflate_min": 4636,
+   "brotli_min": 3411
+  },
+  {
+   "file": "s1_pe_214__tail_asm.stp",
+   "raw": 14683,
+   "minified": 14631,
+   "deflate": 3460,
+   "brotli": 2734,
+   "deflate_min": 3369,
+   "brotli_min": 2611
+  },
+  {
+   "file": "s1_pe_214__tail_middle_part_prt.stp",
+   "raw": 39163,
+   "minified": 39179,
+   "deflate": 8425,
+   "brotli": 5715,
+   "deflate_min": 8335,
+   "brotli_min": 5606
+  },
+  {
+   "file": "s1_pe_214__tail_turbine_prt.stp",
+   "raw": 43561,
+   "minified": 43540,
+   "deflate": 10151,
+   "brotli": 7105,
+   "deflate_min": 9988,
+   "brotli_min": 6944
+  },
+  {
+   "file": "sg1-c5-214.stp",
+   "raw": 23354,
+   "minified": 22920,
+   "deflate": 5128,
+   "brotli": 3855,
+   "deflate_min": 4845,
+   "brotli_min": 3501
+  }
+ ]
+}

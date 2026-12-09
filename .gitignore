@@ -3,3 +3,4 @@ dist/
 dist-single/
 test-results/
 playwright-report/
+dist-m0/

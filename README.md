@@ -20,7 +20,8 @@ npm test               # all of the above
 
 QA URL options: `?slow` slows loading of non-STEP files so the loading animation is visible; `?perf` shows the long-task badge.
 Test parts: `test-files/` (expected values in `test-files/expected/`), regenerated with `python tools/make_m2_corpus.py` (needs `pip install cadquery-ocp`).
-Status, test results and the manual checklist live in `docs/IMPLEMENTED.md`.
+Status, test results and the manual checklist live in `docs/IMPLEMENTED.md`; M0 spike decisions in `docs/decisions/M0-decision-record.md`.
+`npm run build:m0` builds the M0 device test page (`dist-m0/m0-device-test.html`); spike scripts are in `spikes/`.
 
 ## Contents
 

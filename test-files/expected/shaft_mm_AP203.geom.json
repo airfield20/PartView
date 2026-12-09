@@ -1,0 +1,565 @@
+{
+ "file": "shaft_mm_AP203.step",
+ "source": "OpenCascade (OCP) BRepAdaptor, units mm",
+ "faces": [
+  {
+   "index": 0,
+   "type": "cylinder",
+   "params": {
+    "axisPoint": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "axisDir": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "radius": 10.0
+   },
+   "area": 1822.1237,
+   "centroid": [
+    14.5,
+    -0.0,
+    0.0
+   ],
+   "reversed": false
+  },
+  {
+   "index": 1,
+   "type": "torus",
+   "params": {
+    "center": [
+     29.0,
+     0.0,
+     0.0
+    ],
+    "axisDir": [
+     -1.0,
+     0.0,
+     0.0
+    ],
+    "majorRadius": 11.0,
+    "minorRadius": 1.0
+   },
+   "area": 102.2825,
+   "centroid": [
+    29.645012,
+    0.0,
+    0.0
+   ],
+   "reversed": true
+  },
+  {
+   "index": 2,
+   "type": "plane",
+   "params": {
+    "origin": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "normal": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "area": 314.1593,
+   "centroid": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "reversed": true
+  },
+  {
+   "index": 3,
+   "type": "plane",
+   "params": {
+    "origin": [
+     30.0,
+     0.0,
+     0.0
+    ],
+    "normal": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "area": 326.7256,
+   "centroid": [
+    30.0,
+    0.0,
+    0.0
+   ],
+   "reversed": true
+  },
+  {
+   "index": 4,
+   "type": "cylinder",
+   "params": {
+    "axisPoint": [
+     30.0,
+     0.0,
+     0.0
+    ],
+    "axisDir": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "radius": 15.0
+   },
+   "area": 3769.9112,
+   "centroid": [
+    50.0,
+    -0.0,
+    -0.0
+   ],
+   "reversed": false
+  },
+  {
+   "index": 5,
+   "type": "plane",
+   "params": {
+    "origin": [
+     70.0,
+     0.0,
+     0.0
+    ],
+    "normal": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "area": 215.9845,
+   "centroid": [
+    70.0,
+    0.0,
+    0.0
+   ],
+   "reversed": false
+  },
+  {
+   "index": 6,
+   "type": "cylinder",
+   "params": {
+    "axisPoint": [
+     70.0,
+     0.0,
+     0.0
+    ],
+    "axisDir": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "radius": 12.5
+   },
+   "area": 392.6991,
+   "centroid": [
+    72.5,
+    0.0,
+    -0.0
+   ],
+   "reversed": false
+  },
+  {
+   "index": 7,
+   "type": "plane",
+   "params": {
+    "origin": [
+     75.0,
+     0.0,
+     0.0
+    ],
+    "normal": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "area": 215.9845,
+   "centroid": [
+    75.0,
+    0.0,
+    0.0
+   ],
+   "reversed": true
+  },
+  {
+   "index": 8,
+   "type": "cylinder",
+   "params": {
+    "axisPoint": [
+     75.0,
+     0.0,
+     0.0
+    ],
+    "axisDir": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "radius": 15.0
+   },
+   "area": 3298.6723,
+   "centroid": [
+    92.5,
+    -0.0,
+    -0.0
+   ],
+   "reversed": false
+  },
+  {
+   "index": 9,
+   "type": "plane",
+   "params": {
+    "origin": [
+     110.0,
+     0.0,
+     0.0
+    ],
+    "normal": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "area": 452.3893,
+   "centroid": [
+    110.0,
+    0.0,
+    0.0
+   ],
+   "reversed": false
+  },
+  {
+   "index": 10,
+   "type": "torus",
+   "params": {
+    "center": [
+     111.0,
+     0.0,
+     0.0
+    ],
+    "axisDir": [
+     -1.0,
+     -0.0,
+     0.0
+    ],
+    "majorRadius": 9.0,
+    "minorRadius": 1.0
+   },
+   "area": 82.5433,
+   "centroid": [
+    110.352981,
+    -0.0,
+    0.0
+   ],
+   "reversed": true
+  },
+  {
+   "index": 11,
+   "type": "cylinder",
+   "params": {
+    "axisPoint": [
+     110.0,
+     0.0,
+     0.0
+    ],
+    "axisDir": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "radius": 8.0
+   },
+   "area": 1457.699,
+   "centroid": [
+    125.5,
+    -0.0,
+    0.0
+   ],
+   "reversed": false
+  },
+  {
+   "index": 12,
+   "type": "plane",
+   "params": {
+    "origin": [
+     140.0,
+     0.0,
+     0.0
+    ],
+    "normal": [
+     1.0,
+     0.0,
+     0.0
+    ]
+   },
+   "area": 201.0619,
+   "centroid": [
+    140.0,
+    0.0,
+    0.0
+   ],
+   "reversed": false
+  }
+ ],
+ "edges": [
+  {
+   "index": 0,
+   "type": "line",
+   "length": 29.0
+  },
+  {
+   "index": 1,
+   "type": "circle",
+   "length": 62.83185,
+   "center": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "axisDir": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "radius": 10.0
+  },
+  {
+   "index": 2,
+   "type": "circle",
+   "length": 62.83185,
+   "center": [
+    29.0,
+    0.0,
+    0.0
+   ],
+   "axisDir": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "radius": 10.0
+  },
+  {
+   "index": 3,
+   "type": "circle",
+   "length": 1.5708,
+   "center": [
+    29.0,
+    0.0,
+    11.0
+   ],
+   "axisDir": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "radius": 1.0
+  },
+  {
+   "index": 4,
+   "type": "circle",
+   "length": 69.11504,
+   "center": [
+    30.0,
+    0.0,
+    0.0
+   ],
+   "axisDir": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "radius": 11.0
+  },
+  {
+   "index": 5,
+   "type": "circle",
+   "length": 94.24778,
+   "center": [
+    30.0,
+    0.0,
+    0.0
+   ],
+   "axisDir": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "radius": 15.0
+  },
+  {
+   "index": 6,
+   "type": "line",
+   "length": 40.0
+  },
+  {
+   "index": 7,
+   "type": "circle",
+   "length": 94.24778,
+   "center": [
+    70.0,
+    0.0,
+    0.0
+   ],
+   "axisDir": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "radius": 15.0
+  },
+  {
+   "index": 8,
+   "type": "circle",
+   "length": 78.53982,
+   "center": [
+    70.0,
+    0.0,
+    0.0
+   ],
+   "axisDir": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "radius": 12.5
+  },
+  {
+   "index": 9,
+   "type": "line",
+   "length": 5.0
+  },
+  {
+   "index": 10,
+   "type": "circle",
+   "length": 78.53982,
+   "center": [
+    75.0,
+    0.0,
+    0.0
+   ],
+   "axisDir": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "radius": 12.5
+  },
+  {
+   "index": 11,
+   "type": "circle",
+   "length": 94.24778,
+   "center": [
+    75.0,
+    0.0,
+    0.0
+   ],
+   "axisDir": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "radius": 15.0
+  },
+  {
+   "index": 12,
+   "type": "line",
+   "length": 35.0
+  },
+  {
+   "index": 13,
+   "type": "circle",
+   "length": 94.24778,
+   "center": [
+    110.0,
+    0.0,
+    0.0
+   ],
+   "axisDir": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "radius": 15.0
+  },
+  {
+   "index": 14,
+   "type": "circle",
+   "length": 56.54867,
+   "center": [
+    110.0,
+    0.0,
+    0.0
+   ],
+   "axisDir": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "radius": 9.0
+  },
+  {
+   "index": 15,
+   "type": "circle",
+   "length": 1.5708,
+   "center": [
+    111.0,
+    0.0,
+    9.0
+   ],
+   "axisDir": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "radius": 1.0
+  },
+  {
+   "index": 16,
+   "type": "circle",
+   "length": 50.26548,
+   "center": [
+    111.0,
+    0.0,
+    0.0
+   ],
+   "axisDir": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "radius": 8.0
+  },
+  {
+   "index": 17,
+   "type": "line",
+   "length": 29.0
+  },
+  {
+   "index": 18,
+   "type": "circle",
+   "length": 50.26548,
+   "center": [
+    140.0,
+    0.0,
+    0.0
+   ],
+   "axisDir": [
+    1.0,
+    0.0,
+    -0.0
+   ],
+   "radius": 8.0
+  }
+ ]
+}

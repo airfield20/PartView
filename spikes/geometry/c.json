@@ -1,0 +1,128 @@
+{
+ "unbound": [
+  "cone: 7gp_Cone",
+  "torus: 8gp_Torus"
+ ],
+ "candidate": "C replicad-opencascadejs 1.2.1 (single)",
+ "wasmBytes": 22942327,
+ "initMs": 242,
+ "rows": [
+  {
+   "name": "cube_hole_AP214IS",
+   "faces": 7,
+   "truthFaces": 7,
+   "typeOk": 7,
+   "unmatched": 0,
+   "missing": 0,
+   "maxLengthErrMm": 0,
+   "maxAngleErrDeg": 0,
+   "pass": true,
+   "bad": [],
+   "readMs": 127,
+   "queryMs": 6.1,
+   "meshMs": 32
+  },
+  {
+   "name": "cube_hole_AP242DIS",
+   "faces": 7,
+   "truthFaces": 7,
+   "typeOk": 7,
+   "unmatched": 0,
+   "missing": 0,
+   "maxLengthErrMm": 0,
+   "maxAngleErrDeg": 0,
+   "pass": true,
+   "bad": [],
+   "readMs": 24,
+   "queryMs": 0.4,
+   "meshMs": 11
+  },
+  {
+   "name": "bracket_inch_AP214",
+   "faces": 17,
+   "truthFaces": 17,
+   "typeOk": 17,
+   "unmatched": 0,
+   "missing": 0,
+   "maxLengthErrMm": 1.4210854715202004e-14,
+   "maxAngleErrDeg": 0,
+   "pass": true,
+   "bad": [],
+   "readMs": 42,
+   "queryMs": 0.8,
+   "meshMs": 15
+  },
+  {
+   "name": "flange_mm_AP242",
+   "faces": 17,
+   "truthFaces": 17,
+   "typeOk": 17,
+   "unmatched": 0,
+   "missing": 7,
+   "maxLengthErrMm": 3.5808999854225476e-7,
+   "maxAngleErrDeg": 0,
+   "pass": false,
+   "bad": [
+    "face 1 (cone): no parameters",
+    "face 11 (cone): no parameters",
+    "face 12 (cone): no parameters",
+    "face 13 (cone): no parameters",
+    "face 14 (cone): no parameters",
+    "face 15 (cone): no parameters"
+   ],
+   "readMs": 49,
+   "queryMs": 1.2,
+   "meshMs": 66
+  },
+  {
+   "name": "shaft_mm_AP203",
+   "faces": 13,
+   "truthFaces": 13,
+   "typeOk": 13,
+   "unmatched": 0,
+   "missing": 2,
+   "maxLengthErrMm": 0,
+   "maxAngleErrDeg": 0,
+   "pass": false,
+   "bad": [
+    "face 1 (torus): no parameters",
+    "face 10 (torus): no parameters"
+   ],
+   "readMs": 33,
+   "queryMs": 0.7,
+   "meshMs": 37
+  },
+  {
+   "name": "spike_mixed_mm",
+   "faces": 8,
+   "truthFaces": 8,
+   "typeOk": 8,
+   "unmatched": 0,
+   "missing": 1,
+   "maxLengthErrMm": 8.193549120862897e-8,
+   "maxAngleErrDeg": 0.000011518036199983981,
+   "pass": false,
+   "bad": [
+    "face 1 (torus): no parameters"
+   ],
+   "readMs": 73,
+   "queryMs": 0.9,
+   "meshMs": 88
+  },
+  {
+   "name": "plate_400_holes_mm",
+   "faces": 406,
+   "truthFaces": 406,
+   "typeOk": 406,
+   "unmatched": 0,
+   "missing": 0,
+   "maxLengthErrMm": 0,
+   "maxAngleErrDeg": 0,
+   "pass": true,
+   "bad": [],
+   "readMs": 1247,
+   "queryMs": 42.3,
+   "meshMs": 1703
+  }
+ ]
+}

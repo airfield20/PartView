@@ -155,8 +155,8 @@ import math
 for i in range(6):
     a = i * math.pi / 3
     x, y = 37.5 * math.cos(a), 37.5 * math.sin(a)
-    tools.append(cyl(x, y, -1, 4, 14))
-    tools.append(BRepPrimAPI_MakeCone(gp_Ax2(gp_Pnt(x, y, 6), gp_Dir(0, 0, 1)), 0.0, 8.0, 8.0).Shape())
+    # Fuse each hole with its countersink first: overlapping tools in one boolean give bad faces.
+    tools.append(fuse(cyl(x, y, -1, 4, 14), BRepPrimAPI_MakeCone(gp_Ax2(gp_Pnt(x, y, 6), gp_Dir(0, 0, 1)), 0.0, 8.0, 8.0).Shape()))
 flange = cut_many(flange, tools)
 write(flange, "flange_mm_AP242.step", "AP242DIS", "MM", "100 mm flange, bolt circle with countersinks")
 

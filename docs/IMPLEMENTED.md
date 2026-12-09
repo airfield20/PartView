@@ -4,6 +4,47 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 
 ---
 
+## M0 — Spikes (done after M1 and M2)
+
+### Summary
+
+| | |
+|---|---|
+| Milestone | M0 — Spikes (decisions only, throwaway code in `spikes/`) |
+| Date | 2026-12-09 |
+| Decision record | [`docs/decisions/M0-decision-record.md`](decisions/M0-decision-record.md) |
+| Device test page | `npm run build:m0` → `dist-m0/m0-device-test.html` (9.9 MB, works from file://) |
+
+M0 should have come first, because it tests the riskiest assumption: that the model can be measured exactly in the browser. It was run after M1 and M2. Its outcome changes M2, which needs reworking before M3 (see Next).
+
+### Results
+
+| Spike | Result |
+|---|---|
+| Exact geometry | **Decided: OpenCascade via `replicad-opencascadejs`.** 62 of 62 files pass (55 real-world exports from CATIA V5, Creo/Pro-E, NX/UG, I-DEAS, CoCreate, Inventor, SolidWorks, plus 7 generated): 4,592 faces, worst error 7.4×10⁻⁷ mm / 3.7×10⁻⁵°. In desktop Chrome from file://: cube hole Ø20.000 mm, flange 6 × Ø8.000 mm, countersinks 90.000°, bracket R 0.1250 in, shaft fillets R 1.000 mm. OpenCascade ready in 0.66 s. |
+| Compression | **Decided: Brotli** (29.6 % shorter links than deflate on 66 real files); STEP minify dropped (≈2 %). |
+| Local 10 MB HTML from file:// | Desktop Chrome **passes**; iOS and Android **pending** |
+| URL length | Desktop Chrome ≥ 4,000,000 characters; iOS **pending** |
+| Data URI embed | **Not viable**: 10 MB data: page doesn't load; no WebCrypto. Drop from M12. |
+| Files by URL | raw.githubusercontent.com **passes**; GitHub Pages and Cloudflare Pages **pending** (blocked from the build environment) |
+
+### Manual checklist
+
+| # | Check | Result | Tester / device |
+|---|---|---|---|
+| 1 | Open `m0-device-test.html` on desktop: all sections finish; geometry all PASS | Not yet tested | |
+| 2 | Same on iPhone (open from Files, and from a Mail attachment) | Not yet tested | |
+| 3 | Same on Android (from Downloads, and from Gmail) | Not yet tested | |
+| 4 | "Measure my own STEP file" with 3+ of your own parts: diameters match your CAD | Not yet tested | |
+| 5 | Section 4: GitHub Pages row; paste a Cloudflare Pages file URL | Not yet tested | |
+| 6 | Copy results from each device and send them back | Not yet tested | |
+
+### Next
+
+**M2 rework:** replace occt-import-js with the replicad OpenCascade build for display, so one WASM serves display and measuring. Then M3 (picking and B-rep data).
+
+---
+
 ## M2 — STEP viewing
 
 ### Summary
