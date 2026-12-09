@@ -23,10 +23,10 @@ M0 should have come first, because it tests the riskiest assumption: that the mo
 |---|---|
 | Exact geometry | **Decided: OpenCascade via `replicad-opencascadejs`.** 62 of 62 files pass (55 real-world exports from CATIA V5, Creo/Pro-E, NX/UG, I-DEAS, CoCreate, Inventor, SolidWorks, plus 7 generated): 4,592 faces, worst error 7.4×10⁻⁷ mm / 3.7×10⁻⁵°. In desktop Chrome from file://: cube hole Ø20.000 mm, flange 6 × Ø8.000 mm, countersinks 90.000°, bracket R 0.1250 in, shaft fillets R 1.000 mm. OpenCascade ready in 0.66 s. |
 | Compression | **Decided: Brotli** (29.6 % shorter links than deflate on 66 real files); STEP minify dropped (≈2 %). |
-| Local 10 MB HTML from file:// | Desktop Chrome **passes**; iOS and Android **pending** |
-| URL length | Desktop Chrome ≥ 4,000,000 characters; iOS **pending** |
+| Local 10 MB HTML from file:// | Desktop Chrome and **Android Chrome pass** (ready in 0.86 s, all geometry PASS, 105 MB heap); iOS **pending** |
+| URL length | Desktop and Android Chrome ≥ 4,000,000 characters; iOS **pending** |
 | Data URI embed | **Not viable**: 10 MB data: page doesn't load; no WebCrypto. Drop from M12. |
-| Files by URL | raw.githubusercontent.com **passes**; GitHub Pages and Cloudflare Pages **pending** (blocked from the build environment) |
+| Files by URL | raw.githubusercontent.com and **GitHub Pages pass** (Android); Cloudflare Pages **pending** |
 
 ### Manual checklist
 
@@ -34,10 +34,10 @@ M0 should have come first, because it tests the riskiest assumption: that the mo
 |---|---|---|---|
 | 1 | Open `m0-device-test.html` on desktop: all sections finish; geometry all PASS | Not yet tested | |
 | 2 | Same on iPhone (open from Files, and from a Mail attachment) | Not yet tested | |
-| 3 | Same on Android (from Downloads, and from Gmail) | Not yet tested | |
+| 3 | Same on Android (from Downloads, and from Gmail) | **Passed** from the file app (content: URL); Gmail not reported | User / Android 10, Chrome 158, 2026-12-09 |
 | 4 | "Measure my own STEP file" with 3+ of your own parts: diameters match your CAD | Not yet tested | |
-| 5 | Section 4: GitHub Pages row; paste a Cloudflare Pages file URL | Not yet tested | |
-| 6 | Copy results from each device and send them back | Not yet tested | |
+| 5 | Section 4: GitHub Pages row; paste a Cloudflare Pages file URL | GitHub Pages **passed**; Cloudflare not yet tested | User / Android |
+| 6 | Copy results from each device and send them back | Android received; desktop and iPhone not yet | |
 
 ### Next
 

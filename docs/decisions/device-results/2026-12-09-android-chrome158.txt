@@ -1,0 +1,240 @@
+M0 device test results
+{
+ "environment": {
+  "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
+  "protocol": "content:",
+  "webgl2": true,
+  "secureContext": true,
+  "cores": 8,
+  "deviceMemoryGB": 8,
+  "compressionStreams": true,
+  "pageBytes": 9923342
+ },
+ "geometryInit": {
+  "decompressMs": 680,
+  "instantiateMs": 142,
+  "wasmBytes": 22942327,
+  "totalMs": 863
+ },
+ "geometry": [
+  {
+   "file": "cube_hole_AP214IS.step",
+   "pass": true,
+   "faces": "7/7",
+   "typesOk": 7,
+   "maxLengthErrMm": 0,
+   "maxAngleErrDeg": 0,
+   "readMs": 444,
+   "queryMs": 12,
+   "heapMB": 105,
+   "features": [
+    {
+     "label": "Through hole",
+     "value": "cylinder Ø20.000 mm",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "flange_mm_AP242.step",
+   "pass": true,
+   "faces": "17/17",
+   "typesOk": 17,
+   "maxLengthErrMm": 3.580899985422548e-7,
+   "maxAngleErrDeg": 2.2746512859828616e-8,
+   "readMs": 78,
+   "queryMs": 9,
+   "heapMB": 105,
+   "features": [
+    {
+     "label": "Bolt holes",
+     "value": "6 × Ø8.000 mm",
+     "ok": true
+    },
+    {
+     "label": "Bore",
+     "value": "Ø40.000 mm",
+     "ok": true
+    },
+    {
+     "label": "Countersinks + chamfer",
+     "value": "7 cones, included angle 90.000°",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "bracket_inch_AP214.step",
+   "pass": true,
+   "faces": "17/17",
+   "typesOk": 17,
+   "maxLengthErrMm": 1.4210854715202004e-14,
+   "maxAngleErrDeg": 0,
+   "readMs": 140,
+   "queryMs": 9,
+   "heapMB": 105,
+   "features": [
+    {
+     "label": "Holes and inside fillet (inch file)",
+     "value": "3 × R 3.175 mm = R 0.1250 in",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "shaft_mm_AP203.step",
+   "pass": true,
+   "faces": "13/13",
+   "typesOk": 13,
+   "maxLengthErrMm": 3.972054645195637e-15,
+   "maxAngleErrDeg": 0,
+   "readMs": 77,
+   "queryMs": 9,
+   "heapMB": 105,
+   "features": [
+    {
+     "label": "Fillets (tori)",
+     "value": "R 1.000, R 1.000 mm",
+     "ok": true
+    },
+    {
+     "label": "Diameters",
+     "value": "20.000, 30.000, 25.000, 16.000 mm",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "file": "spike_mixed_mm.step",
+   "pass": true,
+   "faces": "8/8",
+   "typesOk": 8,
+   "maxLengthErrMm": 8.193549120862897e-8,
+   "maxAngleErrDeg": 0.000011518036199983981,
+   "readMs": 117,
+   "queryMs": 14,
+   "heapMB": 105,
+   "features": [
+    {
+     "label": "Sphere",
+     "value": "R 15.000 mm",
+     "ok": true
+    },
+    {
+     "label": "Torus",
+     "value": "R 20.000 / r 4.000 mm",
+     "ok": true
+    },
+    {
+     "label": "Cylinder tilted 30°",
+     "value": "Ø12.000 mm",
+     "ok": true
+    }
+   ]
+  }
+ ],
+ "urlLength": {
+  "maxFragmentKeptChars": 4000000,
+  "detail": [
+   {
+    "chars": 2000,
+    "replaceState": true,
+    "assignHash": true
+   },
+   {
+    "chars": 8000,
+    "replaceState": true,
+    "assignHash": true
+   },
+   {
+    "chars": 32000,
+    "replaceState": true,
+    "assignHash": true
+   },
+   {
+    "chars": 64000,
+    "replaceState": true,
+    "assignHash": true
+   },
+   {
+    "chars": 128000,
+    "replaceState": true,
+    "assignHash": true
+   },
+   {
+    "chars": 256000,
+    "replaceState": true,
+    "assignHash": true
+   },
+   {
+    "chars": 512000,
+    "replaceState": true,
+    "assignHash": true
+   },
+   {
+    "chars": 1000000,
+    "replaceState": true,
+    "assignHash": true
+   },
+   {
+    "chars": 2000000,
+    "replaceState": true,
+    "assignHash": true
+   },
+   {
+    "chars": 4000000,
+    "replaceState": true,
+    "assignHash": true
+   }
+  ]
+ },
+ "dataUriIframe": [
+  {
+   "label": "small page",
+   "uriChars": 1442,
+   "ms": 1932,
+   "loaded": true,
+   "wasm": true,
+   "blobWorker": true,
+   "webCryptoSubtle": false,
+   "isSecureContext": false,
+   "decompressionStream": true,
+   "webgl2": true,
+   "origin": "null"
+  },
+  {
+   "label": "10 MB page (viewer size)",
+   "uriChars": 13334790,
+   "ms": 10039,
+   "loaded": false,
+   "note": "no reply within 10 s (blocked or too large)"
+  }
+ ],
+ "filesByUrl": [
+  {
+   "label": "raw.githubusercontent.com (file in a GitHub repo)",
+   "url": "https://raw.githubusercontent.com/kovacsv/occt-import-js/main/test/testfiles/simple-basic-cube/cube.stp",
+   "ok": true,
+   "status": 200,
+   "bytes": 8010,
+   "ms": 373,
+   "acao": null
+  },
+  {
+   "label": "GitHub Pages (threejs.org)",
+   "url": "https://threejs.org/examples/models/stl/ascii/slotted_disk.stl",
+   "ok": true,
+   "status": 200,
+   "bytes": 80861,
+   "ms": 268,
+   "acao": null
+  }
+ ],
+ "verdict": {
+  "geometry": true,
+  "urlLength64k": true,
+  "dataUriIframe": true,
+  "fetch: raw.githubusercontent.com (file in a GitHub repo)": true,
+  "fetch: GitHub Pages (threejs.org)": true
+ }
+}

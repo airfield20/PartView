@@ -1,6 +1,6 @@
 # M0 decision record — spikes
 
-2026-12-09 · Status: **decided** for geometry and compression; **pending real-device results** for local HTML on phones, iOS URL length, and GitHub/Cloudflare Pages downloads (run `M0-device-test.html` on each device).
+2026-12-09 · Status: **decided** for geometry and compression. **Android Chrome passed** every device check (results in `device-results/`). **Still pending:** iPhone, Cloudflare Pages downloads, and measuring your own STEP parts.
 
 M0 answers the questions that could force a redesign before more of the app is built. Spike code lives in `spikes/`. It's throwaway and isn't part of the app build.
 
@@ -12,9 +12,9 @@ M0 answers the questions that could force a redesign before more of the app is b
 | Compression | **Brotli** (`brotli-wasm`, 0.5 MB gzip). Quality 11 for packages that can fit a link, quality 9 above that. Deflate stays as the format's fallback codec. |
 | STEP minify | **Dropped.** Saves about 2% after compression. |
 | Link tiers | QR 1,500 / Anywhere 2,000 / Email and chat 8,000 characters as in the spec. The "Browser only" tier stays at 64,000 until the iPhone result is in; desktop Chrome keeps 4,000,000. |
-| Local HTML (single file, inline WASM, Blob worker, file://) | **Works on desktop Chrome** with the full OCCT build, at 9.9 MB. Phones pending. |
+| Local HTML (single file, inline WASM, Blob worker, file://) | **Works on desktop Chrome and Android Chrome** with the full OCCT build, at 9.9 MB. iPhone pending. |
 | Data URI embeds | **Not viable; drop from M12.** A viewer-sized data: page doesn't load, and WebCrypto is unavailable there. |
-| Files by URL | `raw.githubusercontent.com` works cross-origin. GitHub Pages and Cloudflare Pages are pending (blocked from the build environment). |
+| Files by URL | `raw.githubusercontent.com` and **GitHub Pages** work cross-origin (confirmed on Android). Cloudflare Pages pending. |
 
 ## 1. Exact geometry
 
@@ -90,17 +90,24 @@ C and the ground truth both use OpenCascade, so on their own they would agree by
 
 **Desktop Chrome passes.** The 9.9 MB page runs from file:// with OpenCascade inlined (gzip+base64 in a `<script type="application/octet-stream">` block, unpacked with `DecompressionStream`), a Blob-URL worker, and a hash-pinned CSP. This is the same storage the spec plans for packages.
 
-**Pending:** iOS Safari (opened from Files, from Mail, from Messages) and Android Chrome.
+**Android Chrome passes** (Chrome 158, Android 10, 8 cores, 8 GB; opened through a `content:` URL from the phone's file app):
+
+- OpenCascade ready in **0.86 s** (unpack 0.68 s, start 0.14 s)
+- all 5 test parts **PASS**, exact to 3.6×10⁻⁷ mm
+- reads take 77–140 ms; the first read takes 444 ms (warm-up)
+- WASM heap 105 MB, well under the 500 MB ceiling
+
+**Pending:** iOS Safari (from Files, Mail and Messages), and Android from a Gmail attachment.
 
 ## 4. URL length
 
-Desktop Chrome keeps a **4,000,000-character** fragment through both `history.replaceState` and `location.hash`. iOS Safari is pending. Mail and chat apps can be stricter; that's checked when links exist (M5).
+Desktop and Android Chrome both keep a **4,000,000-character** fragment through `history.replaceState` and `location.hash`. iOS Safari is pending. Mail and chat apps can be stricter; that's checked when links exist (M5).
 
 ## 5. Data URI embeds
 
 | | small data: page | 10 MB data: page (viewer size) |
 |---|---|---|
-| Loads | yes | **no** (no reply in 10 s) |
+| Loads | yes (desktop and Android) | **no** on desktop or Android (no reply in 10 s) |
 | WASM | yes | — |
 | Blob worker | yes | — |
 | WebCrypto (`crypto.subtle`) | **no** (not a secure context, origin `null`) | — |
@@ -110,7 +117,8 @@ Decision: **drop data URI embeds from M12.** The viewer can't fit in one, and pa
 ## 6. Files by URL
 
 - `raw.githubusercontent.com`: cross-origin download works from file:// (it sends `Access-Control-Allow-Origin: *`).
-- GitHub Pages and Cloudflare Pages: **pending.** These hosts are blocked from the build environment. Run section 4 of the device test page, and paste a `*.pages.dev` file URL into it.
+- **GitHub Pages: works** (threejs.org, 80.9 KB in 268 ms from Android).
+- Cloudflare Pages: **pending.** Paste a `*.pages.dev` file URL into section 4 of the device test page.
 
 ## Effect on the plan
 
