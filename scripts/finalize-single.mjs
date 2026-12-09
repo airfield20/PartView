@@ -12,6 +12,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 
 const dir = process.argv[2] ?? 'dist-single';
 const OUT_NAME = 'cad-share-viewer.html';
@@ -54,6 +56,14 @@ html = html.replace('CSP_SCRIPT_EXTRA', scriptHashes.join(' ')).replace('CSP_STY
 // Any remaining reference to a local asset would break under file://.
 const leftover = html.match(/(?:src|href)="\.\/[^"]+"/g);
 if (leftover) fail(`unresolved local references: ${leftover.join(', ')}`);
+
+// OpenCascade WASM for the STEP worker: gzip + base64 in a data block, the same storage the spec uses
+// for packages. Inserted before the document's own </body> (the last one).
+const wasm = readFileSync(fileURLToPath(new URL('../node_modules/replicad-opencascadejs/dist/replicad_single.wasm', import.meta.url)));
+const wasmB64 = gzipSync(wasm, { level: 9 }).toString('base64');
+const bodyEnd = html.lastIndexOf('</body>');
+if (bodyEnd < 0) fail('no </body> to insert the WASM block before');
+html = html.slice(0, bodyEnd) + `<script type="application/octet-stream" id="occt-wasm">${wasmB64}</script>\n` + html.slice(bodyEnd);
 
 const outPath = join(dir, OUT_NAME);
 writeFileSync(outPath, html);

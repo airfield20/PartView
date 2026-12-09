@@ -1,10 +1,18 @@
 import type { StepModel } from '../importers/stepModel';
 
+/** Where the STEP worker gets the OpenCascade WASM (gzip-compressed either way). */
+export interface WasmSource {
+  /** Hosted build: URL of the .wasm.gz asset. */
+  url?: string;
+  /** Single-file build: gzip + base64 text from the page's <script id="occt-wasm"> block. */
+  gzipBase64?: string;
+}
+
 /** Operations offered by step.worker.ts. */
 export type StepWorkerOps = {
   load: {
-    /** wasmUrl is '' after the first call to a worker: it keeps the URL it was given. */
-    payload: { file: Blob; name: string; wasmUrl: string };
+    /** `wasm` is sent with the first call to a worker only, then null: the worker keeps it. */
+    payload: { file: Blob; name: string; wasm: WasmSource | null };
     result: StepModel;
   };
 };

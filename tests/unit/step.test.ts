@@ -1,20 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import {
-  StepImportError,
-  checkStepHeader,
-  detectStepUnits,
-  displayUnitsFor,
-  faceBoundaryEdges,
-  faceOfTriangle,
-  mergeMeshes,
-  type OcctMesh,
-} from '../../src/importers/stepModel';
+import { StepImportError, checkStepHeader, detectStepUnits, displayUnitsFor, faceOfTriangle } from '../../src/importers/stepModel';
+import { circle3, extractStep } from '../../src/importers/occtExtract';
+import initOpenCascade from 'replicad-opencascadejs';
 
 const dir = new URL('../../test-files/', import.meta.url);
 const read = (n: string) => readFileSync(new URL(n, dir));
 const text = (n: string) => read(n).toString('latin1');
+/* eslint-disable @typescript-eslint/no-explicit-any */
 const expected = (n: string) => JSON.parse(readFileSync(new URL(`expected/${n.replace('.step', '.json')}`, dir), 'utf8'));
 /** Per-face ground truth from tools/m0_ground_truth.py (every corpus part has one). */
 const geomTruth = (n: string) => JSON.parse(readFileSync(new URL(`expected/${n.replace('.step', '.geom.json')}`, dir), 'utf8'));
@@ -73,35 +66,12 @@ describe('STEP header check', () => {
   });
 });
 
-describe('mesh helpers', () => {
-  // Two faces sharing an edge: a unit square split into two triangles, each its own face, with duplicated vertices.
-  const positions = new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, /* face 1 */ 0, 0, 0, 1, 1, 0, 0, 1, 0]);
-  const indices = new Uint32Array([0, 1, 2, 3, 4, 5]);
-
-  it('draws face boundaries and outer edges, welding duplicate vertices', () => {
-    const edges = faceBoundaryEdges(positions, indices, new Uint32Array([0, 1]));
-    expect(edges.length / 6).toBe(5); // 4 outer edges + the diagonal between the two faces
-  });
-
-  it('hides edges inside one face', () => {
-    const edges = faceBoundaryEdges(positions, indices, new Uint32Array([0, 0]));
-    expect(edges.length / 6).toBe(4); // the diagonal is inside the face
-  });
-
-  it('merges meshes with offsets, face ranges and colors', () => {
-    const m: OcctMesh = {
-      attributes: { position: { array: [0, 0, 0, 1, 0, 0, 0, 1, 0] }, normal: { array: [0, 0, 1, 0, 0, 1, 0, 0, 1] } },
-      index: { array: [0, 1, 2] },
-      brep_faces: [{ first: 0, last: 0, color: null }],
-    };
-    const m2: OcctMesh = { ...m, attributes: { ...m.attributes, position: { array: [5, 5, 5, 6, 5, 5, 5, 6, 5] } }, color: [1, 0, 0] };
-    const r = mergeMeshes([m, m2]);
-    expect(Array.from(r.indices)).toEqual([0, 1, 2, 3, 4, 5]);
-    expect(Array.from(r.faceFirstTri)).toEqual([0, 1]);
-    expect(Array.from(r.faceTriCount)).toEqual([1, 1]);
-    expect(Array.from(r.faceColors)).toEqual([-1, -1, -1, 1, 0, 0]);
-    expect(Array.from(r.triFace)).toEqual([0, 1]);
-    expect(r.bbox).toEqual({ min: [0, 0, 0], max: [6, 6, 5] });
+describe('helpers', () => {
+  it('fits an exact circle through three points', () => {
+    const c = circle3([10, 0, 5], [0, 10, 5], [-10, 0, 5]);
+    expect(c.radius).toBeCloseTo(10, 12);
+    c.center.forEach((v, i) => expect(v).toBeCloseTo([0, 0, 5][i], 12));
+    expect(Math.abs(c.normal[2])).toBeCloseTo(1, 12);
   });
 
   it('finds the face of a triangle', () => {
@@ -110,30 +80,91 @@ describe('mesh helpers', () => {
   });
 });
 
-describe('OpenCascade import of the corpus (Node)', () => {
-  const require = createRequire(import.meta.url);
-  const files = readdirSync(dir).filter((n) => n.endsWith('.step') && !n.startsWith('bad_') && !n.startsWith('plate_'));
+/** Same comparison as the M0 spike: max length error (mm) and angle error (degrees) for one face. */
+function faceError(type: string, c: any, t: any): { L: number; A: number } {
+  const sub = (a: number[], b: number[]) => a.map((v, i) => v - b[i]);
+  const dot = (a: number[], b: number[]) => a.reduce((s, v, i) => s + v * b[i], 0);
+  const len = (a: number[]) => Math.sqrt(dot(a, a));
+  const cross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const axisDeg = (a: number[], b: number[]) => (Math.acos(Math.min(1, Math.abs(dot(a, b)) / (len(a) * len(b)))) * 180) / Math.PI;
+  const pointLine = (p: number[], q: number[], d: number[]) => len(cross(sub(p, q), d)) / len(d);
+  switch (type) {
+    case 'plane': return { L: Math.abs(dot(sub(t.origin, c.origin), t.normal)), A: axisDeg(c.normal, t.normal) };
+    case 'cylinder': return { L: Math.max(Math.abs(c.radius - t.radius), pointLine(t.axisPoint, c.axisPoint, c.axisDir)), A: axisDeg(c.axisDir, t.axisDir) };
+    case 'cone': return { L: len(sub(c.apex, t.apex)), A: Math.max(Math.abs(c.semiAngle - Math.abs(t.semiAngle)) * 180 / Math.PI, axisDeg(c.axisDir, t.axisDir)) };
+    case 'sphere': return { L: Math.max(Math.abs(c.radius - t.radius), len(sub(c.center, t.center))), A: 0 };
+    case 'torus': return { L: Math.max(Math.abs(c.majorRadius - t.majorRadius), Math.abs(c.minorRadius - t.minorRadius), len(sub(c.center, t.center))), A: axisDeg(c.axisDir, t.axisDir) };
+    default: return { L: 0, A: 0 };
+  }
+}
 
-  it.each(files)('%s: B-rep face count (and bounding box where recorded) match the expected values', async (name) => {
-    const occt = await require('occt-import-js')();
-    const r = occt.ReadStepFile(new Uint8Array(read(name)), {
-      linearUnit: 'millimeter',
-      linearDeflectionType: 'bounding_box_ratio',
-      linearDeflection: 0.001,
-      angularDeflection: 0.5,
-    });
-    expect(r.success).toBe(true);
-    const merged = mergeMeshes(r.meshes);
+describe('OpenCascade extraction of the corpus (Node, same code as the STEP worker)', () => {
+  const files = readdirSync(dir).filter((n) => n.endsWith('.step') && !n.startsWith('bad_') && !n.startsWith('plate_'));
+  let oc: any;
+  const ensure = async () => (oc ??= await (initOpenCascade as unknown as () => Promise<any>)());
+
+  it.each(files)('%s: faces, surfaces and edges match the ground truth', async (name) => {
     const truth = geomTruth(name);
-    expect(merged.faceFirstTri.length).toBe(truth.faces.length);
+    const m = extractStep(await ensure(), new Uint8Array(read(name)));
+    const b = m.brep;
+
+    // Faces: same count, same type in the same (OpenCascade) order, exact parameters.
+    expect(b.faces.length).toBe(truth.faces.length);
+    let worstL = 0, worstA = 0;
+    b.faces.forEach((f, i) => {
+      expect(f.surface.type, `face ${i}`).toBe(truth.faces[i].type);
+      const e = faceError(f.surface.type, f.surface, truth.faces[i].params);
+      worstL = Math.max(worstL, e.L);
+      worstA = Math.max(worstA, e.A);
+      expect(f.area).toBeCloseTo(truth.faces[i].area, 2);
+    });
+    expect(worstL).toBeLessThan(1e-3);
+    expect(worstA).toBeLessThan(1e-3);
+
+    // Edges: circle radii and line lengths match (as multisets).
+    const sortNum = (a: number[]) => a.map((v) => +v.toFixed(4)).sort((x, y) => x - y);
+    const circles = b.edges.filter((e) => e.curve.type === 'circle').map((e) => (e.curve as { radius: number }).radius);
+    const truthCircles = truth.edges.filter((e: any) => e.type === 'circle').map((e: any) => e.radius);
+    expect(sortNum(circles)).toEqual(sortNum(truthCircles));
+    const lines = b.edges.filter((e) => e.curve.type === 'line').map((e) => e.length);
+    const truthLines = truth.edges.filter((e: any) => e.type === 'line').map((e: any) => e.length);
+    expect(sortNum(lines)).toEqual(sortNum(truthLines));
+
+    // Mesh and B-rep agree: every face has triangles, and the triangle ranges cover the mesh.
+    const tris = Array.from(m.faceTriCount).reduce((a, v) => a + v, 0);
+    expect(tris).toBe(m.indices.length / 3);
+    expect(Array.from(m.faceTriCount).every((n) => n > 0)).toBe(true);
+    // Every drawn segment belongs to a real, non-seam edge.
+    expect(m.edgeOfSegment.length).toBe(m.edges.length / 6);
+    expect(Array.from(m.edgeOfSegment).every((id) => !b.edges[id].seam)).toBe(true);
     if (hasSummary(name)) {
-      const exp = expected(name);
-      expect(truth.faces.length).toBe(exp.brepFaces);
-      const size = merged.bbox.max.map((v: number, i: number) => v - merged.bbox.min[i]);
-      // Tessellation vertices lie on the surfaces, so the mesh box matches the exact box closely.
-      size.forEach((v: number, i: number) => expect(v).toBeCloseTo(exp.bboxMm.size[i], 1));
+      const size = b.bbox.max.map((v, i) => v - b.bbox.min[i]);
+      // Exact B-rep box: matches the CAD bounding box to 1e-6 mm.
+      size.forEach((v, i) => expect(Math.abs(v - expected(name).bboxMm.size[i])).toBeLessThan(1e-6));
     }
-    const edges = faceBoundaryEdges(merged.positions, merged.indices, merged.triFace);
-    expect(edges.length / 6).toBeGreaterThan(truth.faces.length / 2);
-  }, 30_000);
+  }, 60_000);
+
+  it('cube with hole: 8 corners, 12 straight edges, the hole as two full circles of radius 10, every edge between two faces', async () => {
+    const b = extractStep(await ensure(), new Uint8Array(read('cube_hole_AP214IS.step'))).brep;
+    const corners = b.vertices.filter((v) => v.point.every((c) => Math.abs(c) < 1e-9 || Math.abs(c - 50) < 1e-9));
+    expect(corners.length).toBe(8);
+    const lines = b.edges.filter((e) => e.curve.type === 'line' && !e.seam);
+    expect(lines.length).toBe(12);
+    lines.forEach((e) => expect(e.length).toBeCloseTo(50, 9));
+    const circles = b.edges.filter((e) => e.curve.type === 'circle');
+    expect(circles.length).toBe(2);
+    circles.forEach((e) => {
+      expect((e.curve as { radius: number }).radius).toBeCloseTo(10, 9);
+      expect((e.curve as { arcAngle: number }).arcAngle).toBeCloseTo(2 * Math.PI, 9);
+      expect(e.length).toBeCloseTo(20 * Math.PI, 9);
+    });
+    b.edges.filter((e) => !e.seam).forEach((e) => expect(e.faces.length).toBe(2));
+    const hole = b.faces.find((f) => f.surface.type === 'cylinder')!;
+    expect((hole.surface as { radius: number }).radius).toBeCloseTo(10, 9);
+    expect(hole.edges.map((id) => b.edges[id].curve.type).sort()).toEqual(['circle', 'circle', 'line']); // 2 rims + seam
+  }, 60_000);
+
+  it('reports damaged files with a readable error', async () => {
+    expect(() => extractStep(oc, new Uint8Array(read('bad_truncated.step')))).toThrow(/damaged or incomplete/);
+  }, 60_000);
 });

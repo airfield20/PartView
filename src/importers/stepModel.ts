@@ -1,10 +1,11 @@
 /**
- * Display model produced by the STEP importer, plus the pure helpers that build it.
+ * Model produced by the STEP importer (display mesh + exact B-rep data), plus pure helpers.
  * No worker or DOM globals here, so everything runs in unit tests under Node.
  *
- * Coordinates are always millimetres: the importer asks OpenCascade to convert, whatever
- * the file's own units. `fileUnits` records what the file declared, for the units badge.
+ * Coordinates are always millimetres: OpenCascade converts from the file's own units.
+ * `fileUnits` records what the file declared, for the units badge.
  */
+import type { BrepData } from '../geometry/brep';
 
 export type FileUnits = 'mm' | 'cm' | 'm' | 'um' | 'in' | 'ft' | 'unknown';
 
@@ -19,8 +20,12 @@ export interface StepModel {
   faceTriCount: Uint32Array;
   /** rgb per face in 0..1, or -1 where the file gives no color. */
   faceColors: Float32Array;
-  /** Face-boundary edges as line segments: 6 floats (two points) per segment, mm. */
+  /** B-rep edges as line segments on the mesh: 6 floats (two points) per segment, mm. Seams excluded. */
   edges: Float32Array;
+  /** B-rep edge id of each segment in `edges` (for edge picking). */
+  edgeOfSegment: Uint32Array;
+  /** Exact geometry per face, edge and vertex (geometry module). Face i ↔ triangles of face i. */
+  brep: BrepData;
   bbox: { min: [number, number, number]; max: [number, number, number] };
   fileUnits: FileUnits;
   stats: { faces: number; triangles: number; edgeSegments: number; meshes: number };
@@ -90,135 +95,6 @@ export function detectStepUnits(text: string): FileUnits {
 /** Units shown in the badge for a file's declared units. */
 export function displayUnitsFor(u: FileUnits): 'mm' | 'in' {
   return u === 'in' || u === 'ft' ? 'in' : 'mm';
-}
-
-/**
- * Face-boundary edges: triangle edges shared by two different B-rep faces, or used by only
- * one triangle (open boundaries). Vertices are welded by position first, because OpenCascade
- * gives each face its own copy of a shared vertex. Seams inside one face are not drawn.
- */
-export function faceBoundaryEdges(
-  positions: Float32Array,
-  indices: Uint32Array,
-  triFace: Uint32Array,
-  onProgress?: (done: number, total: number) => void,
-): Float32Array {
-  const vcount = positions.length / 3;
-  const weld = new Uint32Array(vcount);
-  const keyToId = new Map<string, number>();
-  const q = (v: number) => Math.round(v * 1e4); // 0.1 µm grid
-  for (let i = 0; i < vcount; i++) {
-    const k = `${q(positions[i * 3])},${q(positions[i * 3 + 1])},${q(positions[i * 3 + 2])}`;
-    let id = keyToId.get(k);
-    if (id === undefined) {
-      id = i;
-      keyToId.set(k, i);
-    }
-    weld[i] = id;
-  }
-
-  // Per undirected welded edge: the first face seen, use count, and whether faces differ.
-  const firstFace = new Map<number, number>();
-  const count = new Map<number, number>();
-  const boundary = new Set<number>();
-  const tris = indices.length / 3;
-  for (let t = 0; t < tris; t++) {
-    const f = triFace[t];
-    for (let e = 0; e < 3; e++) {
-      const a = weld[indices[t * 3 + e]];
-      const b = weld[indices[t * 3 + ((e + 1) % 3)]];
-      if (a === b) continue; // degenerate
-      const key = a < b ? a * vcount + b : b * vcount + a;
-      const seen = firstFace.get(key);
-      if (seen === undefined) {
-        firstFace.set(key, f);
-        count.set(key, 1);
-      } else {
-        count.set(key, count.get(key)! + 1);
-        if (seen !== f) boundary.add(key);
-      }
-    }
-    if (onProgress && t % 20000 === 0) onProgress(t, tris);
-  }
-
-  const out: number[] = [];
-  for (const [key, n] of count) {
-    if (n !== 1 && !boundary.has(key)) continue;
-    const a = Math.floor(key / vcount);
-    const b = key - a * vcount;
-    out.push(
-      positions[a * 3],
-      positions[a * 3 + 1],
-      positions[a * 3 + 2],
-      positions[b * 3],
-      positions[b * 3 + 1],
-      positions[b * 3 + 2],
-    );
-  }
-  onProgress?.(tris, tris);
-  return new Float32Array(out);
-}
-
-/** Shape of one mesh as occt-import-js returns it. */
-export interface OcctMesh {
-  attributes: { position: { array: ArrayLike<number> }; normal?: { array: ArrayLike<number> } };
-  index: { array: ArrayLike<number> };
-  color?: [number, number, number];
-  brep_faces: { first: number; last: number; color: [number, number, number] | null }[];
-}
-
-/** Merge occt-import-js meshes into one StepModel (edges and units filled in by the caller). */
-export function mergeMeshes(meshes: OcctMesh[]): Omit<StepModel, 'edges' | 'fileUnits' | 'stats'> & { triFace: Uint32Array } {
-  let vtotal = 0;
-  let itotal = 0;
-  let ftotal = 0;
-  for (const m of meshes) {
-    vtotal += m.attributes.position.array.length;
-    itotal += m.index.array.length;
-    ftotal += m.brep_faces.length;
-  }
-  const positions = new Float32Array(vtotal);
-  const normals = new Float32Array(vtotal);
-  const indices = new Uint32Array(itotal);
-  const faceFirstTri = new Uint32Array(ftotal);
-  const faceTriCount = new Uint32Array(ftotal);
-  const faceColors = new Float32Array(ftotal * 3).fill(-1);
-  const triFace = new Uint32Array(itotal / 3);
-  const min: [number, number, number] = [Infinity, Infinity, Infinity];
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-
-  let vOff = 0; // floats
-  let iOff = 0; // indices
-  let fOff = 0; // faces
-  for (const m of meshes) {
-    const pos = m.attributes.position.array;
-    const nrm = m.attributes.normal?.array;
-    const idx = m.index.array;
-    positions.set(pos as ArrayLike<number>, vOff);
-    if (nrm) normals.set(nrm as ArrayLike<number>, vOff);
-    for (let i = 0; i < pos.length; i += 3) {
-      for (let k = 0; k < 3; k++) {
-        const v = pos[i + k];
-        if (v < min[k]) min[k] = v;
-        if (v > max[k]) max[k] = v;
-      }
-    }
-    const base = vOff / 3;
-    for (let i = 0; i < idx.length; i++) indices[iOff + i] = idx[i] + base;
-    const triBase = iOff / 3;
-    m.brep_faces.forEach((f, j) => {
-      const fi = fOff + j;
-      faceFirstTri[fi] = triBase + f.first;
-      faceTriCount[fi] = f.last - f.first + 1;
-      const c = f.color ?? m.color ?? null;
-      if (c) faceColors.set(c, fi * 3);
-      for (let t = f.first; t <= f.last; t++) triFace[triBase + t] = fi;
-    });
-    vOff += pos.length;
-    iOff += idx.length;
-    fOff += m.brep_faces.length;
-  }
-  return { positions, normals, indices, faceFirstTri, faceTriCount, faceColors, triFace, bbox: { min, max } };
 }
 
 /** Which B-rep face a triangle belongs to (binary search over face starts). */

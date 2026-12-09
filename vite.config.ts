@@ -1,5 +1,8 @@
 import { defineConfig, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 
 /**
  * Two outputs from one source (plan: "Every build produces both outputs"):
@@ -23,57 +26,89 @@ function inlineWorkersForSingleFile(enabled: boolean): Plugin {
 }
 
 /**
- * occt-import-js (Emscripten + Embind) builds its function wrappers with `new Function`,
- * which the CSP blocks (no 'unsafe-eval'). This swaps in a closure that does exactly what
- * the generated wrapper does (Embind's createJsInvoker template), so no code is evaluated
- * from strings. Fails the build if the library's code no longer matches, e.g. after an upgrade.
+ * replicad-opencascadejs 1.2.1 (minified Emscripten glue) builds two kinds of functions from
+ * strings, which a CSP without 'unsafe-eval' blocks. These closures do the same work:
+ *  - Ec: Embind function wrappers (JS → C++ calls)
+ *  - the emval method caller (C++ → JS calls)
+ * The wasm URL lookup is removed too: the worker hands OpenCascade the WASM itself (instantiateWasm).
+ * The build fails if any anchor is missing (e.g. after an upgrade).
  */
-function occtWithoutEval(): Plugin {
-  // Each patch replaces the code from `from` up to and including `to`, searched after `anchor`.
-  const patches = [
+function replicadWithoutEval(): Plugin {
+  const patches: { from: string; to: string; replacement: string }[] = [
     {
-      // Embind function wrappers (every call from JS into C++).
-      anchor: 'function craftInvokerFunction(',
-      from: 'var closureArgs=[humanName,throwBindingError,cppInvokerFunc,cppTargetFunc,runDestructors,argTypes[0],argTypes[1]];',
-      to: 'var invokerFn=newFunc(Function,args)(...closureArgs);',
-      replacement: `var expectedArgCount=argCount-2;var invokerFn=function(...a){
-var destructors=needsDestructorStack?[]:null;var thisWired;var wired=[cppTargetFunc];
-if(isClassMethodFunc){thisWired=argTypes[1]['toWireType'](destructors,this);wired.push(thisWired)}
-var argsWired=new Array(expectedArgCount);
-for(var i=0;i<expectedArgCount;++i){argsWired[i]=argTypes[i+2]['toWireType'](destructors,a[i]);wired.push(argsWired[i])}
-var rv=cppInvokerFunc(...wired);
-if(needsDestructorStack){runDestructors(destructors)}else{for(var i=isClassMethodFunc?1:2;i<argTypes.length;++i){var param=i===1?thisWired:argsWired[i-2];if(argTypes[i].destructorFunction!==null){argTypes[i].destructorFunction(param)}}}
-if(returns){return argTypes[0]['fromWireType'](rv)}};`,
+      from: 'var h=b.length;if(h<2)throw new U("argTypes array size mismatch! Must at least get return value and receiver (this) types!");',
+      to: 'b=(new Function(q,n+"}\\n"))(...d);return ac(a,b)}',
+      // a humanName, b argTypes, c classType, d invoker, e target fn, g isAsync.
+      // kb = toWireType, cb = fromWireType, lb = destructor, yc = isVoid; Dc = needs destructor stack; Mb = runDestructors.
+      replacement:
+        'var h=b.length;if(h<2)throw new U("argTypes array size mismatch!");' +
+        'var k=b[1]!==null&&c!==null,m=Dc(b),R_=!b[0].yc,T_=b,ne=h-2;' +
+        'var F_=function(...A_){var D_=m?[]:null,W_=[e],tw,aw=new Array(ne);' +
+        'if(k){tw=T_[1].kb(D_,this);W_.push(tw)}' +
+        'for(var i_=0;i_<ne;++i_){aw[i_]=T_[i_+2].kb(D_,A_[i_]);W_.push(aw[i_])}' +
+        'var rv=d(...W_);' +
+        'if(m)Mb(D_);else for(var j_=k?1:2;j_<T_.length;++j_){var pw=j_===1?tw:aw[j_-2];if(T_[j_].lb!==null)T_[j_].lb(pw)}' +
+        'if(R_)return T_[0].cb(rv)};return ac(a,F_)}',
     },
     {
-      // emval method callers (C++ calling JS methods, e.g. building the result arrays).
-      anchor: 'var __emval_get_method_caller=',
-      from: 'var functionBody=',
-      to: 'var invokerFunction=newFunc(Function,params)(...args);',
-      replacement: `var invokerFunction=function(obj,func,destructorsRef,argsPtr){
-var callArgs=kind===0?[obj]:[];var off=0;
-for(var i=0;i<argCount;++i){callArgs.push(types[i].readValueFromPointer(argsPtr+off));off+=types[i].argPackAdvance}
-var rv=kind===1?new func(...callArgs):func.call(...callArgs);
-if(!retType.isVoid){return emval_returnValue(retType,destructorsRef,rv)}};`,
+      from: 'var h={toValue:Z};',
+      to: 'c=(new Function(Object.keys(h),k))(...Object.values(h));',
+      // c kind: 0 call, 1 method call on the handle, 2 construct, 3 value; g readers; e toReturnWire; gd emval_returnValue; jd getStringOrSymbol; Z toValue.
+      replacement:
+        'var K_=c,V_=b.yc;' +
+        'c=function(handle,methodName,destructorsRef,args){var A_=g.map((m_,l_)=>m_(args+l_*8)),r_;' +
+        'switch(K_){case 0:r_=Z(handle)(...A_);break;case 2:r_=new (Z(handle))(...A_);break;' +
+        'case 3:r_=A_[A_.length-1];break;case 1:{var o_=Z(handle);r_=o_[jd(methodName)](...A_);break}}' +
+        'if(!V_)return gd(e,destructorsRef,r_)};',
     },
+    { from: 'new URL("replicad_single.wasm",import.meta.url)', to: '', replacement: '""' },
   ];
   return {
-    name: 'csv:occt-without-eval',
+    name: 'csv:replicad-without-eval',
+    enforce: 'pre',
     transform(code, id) {
-      // Only the library file itself, not Rollup's ?commonjs-* proxy modules for it.
-      if (id.includes('?') || !/occt-import-js[\\/]dist[\\/]occt-import-js\.js$/.test(id)) return null;
+      if (id.includes('?') || !/replicad-opencascadejs[\\/]dist[\\/]replicad_single\.js$/.test(id)) return null;
       let out = code;
       for (const p of patches) {
-        const anchor = out.indexOf(p.anchor);
-        const a = anchor < 0 ? -1 : out.indexOf(p.from, anchor);
-        const b = a < 0 ? -1 : out.indexOf(p.to, a);
-        if (b < 0 || b - anchor > 4000) {
-          this.error(`occt-import-js changed: "${p.anchor}" no longer matches the no-eval patch`);
-        }
-        out = out.slice(0, a) + p.replacement + out.slice(b + p.to.length);
+        const a = out.indexOf(p.from);
+        const b = p.to ? out.indexOf(p.to, a) : a;
+        if (a < 0 || b < 0 || b - a > 5000) this.error(`replicad glue changed: anchor "${p.from.slice(0, 40)}" not found`);
+        out = out.slice(0, a) + p.replacement + out.slice(b + (p.to ? p.to.length : p.from.length));
       }
-      if (/newFunc\(Function/.test(out)) this.error('occt-import-js still builds functions from strings after patching');
+      if (/new Function/.test(out)) this.error('replicad glue still builds functions from strings');
       return { code: out, map: null };
+    },
+  };
+}
+
+/**
+ * virtual:occt-wasm: where the STEP worker gets OpenCascade's WASM, always gzip-compressed (7.2 MB
+ * instead of 22.9 MB, whatever the host's own compression).
+ *   hosted build  -> a separate assets/occt-wasm-gz-*.bin file (fetched only when a STEP file is opened)
+ *   dev server    -> served from memory at /@occt-wasm.gz
+ *   single-file   -> null; finalize-single.mjs embeds it as base64 in <script id="occt-wasm">
+ */
+function occtWasm(mode: string, command: string): Plugin {
+  const wasmPath = fileURLToPath(new URL('./node_modules/replicad-opencascadejs/dist/replicad_single.wasm', import.meta.url));
+  let gz: Buffer | null = null;
+  const gzipped = () => (gz ??= gzipSync(readFileSync(wasmPath), { level: 9 }));
+  const ID = '\0virtual:occt-wasm';
+  return {
+    name: 'csv:occt-wasm',
+    resolveId: (id) => (id === 'virtual:occt-wasm' ? ID : null),
+    load(id) {
+      if (id !== ID) return null;
+      if (mode === 'single') return 'export default null;';
+      if (command === 'serve') return 'export default "/@occt-wasm.gz";';
+      // .bin, not .gz: servers that see .gz may add Content-Encoding: gzip (the worker copes with both anyway).
+      const ref = this.emitFile({ type: 'asset', name: 'occt-wasm-gz.bin', source: gzipped() });
+      return `export default import.meta.ROLLUP_FILE_URL_${ref};`;
+    },
+    configureServer(server) {
+      server.middlewares.use('/@occt-wasm.gz', (_req, res) => {
+        res.setHeader('Content-Type', 'application/gzip');
+        res.end(gzipped());
+      });
     },
   };
 }
@@ -98,7 +133,7 @@ export default defineConfig(({ mode, command }) => {
   const single = mode === 'single';
   return {
     base: './',
-    plugins: [preact(), inlineWorkersForSingleFile(single), cspPlaceholders(mode, command), occtWithoutEval()],
+    plugins: [preact(), inlineWorkersForSingleFile(single), cspPlaceholders(mode, command), replicadWithoutEval(), occtWasm(mode, command)],
     define: {
       __BUILD_TARGET__: JSON.stringify(single ? 'single-file' : command === 'serve' ? 'dev' : 'hosted'),
       __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
@@ -107,7 +142,7 @@ export default defineConfig(({ mode, command }) => {
     worker: {
       // Classic (IIFE) workers: they work from Blob URLs in every target browser.
       format: 'iife',
-      plugins: () => [occtWithoutEval()],
+      plugins: () => [replicadWithoutEval()],
     },
     build: {
       outDir: single ? 'dist-single' : 'dist',
@@ -118,6 +153,7 @@ export default defineConfig(({ mode, command }) => {
       cssCodeSplit: !single,
       assetsInlineLimit: single ? Number.MAX_SAFE_INTEGER : 4096,
       rollupOptions: single ? { output: { inlineDynamicImports: true } } : {},
+      chunkSizeWarningLimit: 2000,
     },
   };
 });

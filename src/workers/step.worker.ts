@@ -1,51 +1,56 @@
 /// <reference lib="webworker" />
 /**
- * STEP importer worker: OpenCascade (occt-import-js WASM) reads the file and tessellates it.
+ * STEP importer worker (M3): OpenCascade via the replicad-opencascadejs build reads the file,
+ * meshes it for display and extracts exact B-rep data, in one pass (src/importers/occtExtract.ts).
  * Stages: Reading → Starting importer (first file only) → Importing model → Building view.
- * The OpenCascade call is one synchronous WASM call, so cancelling terminates this worker.
+ * OpenCascade calls are synchronous WASM, so cancelling terminates this worker.
  */
-import occtimportjs from 'occt-import-js';
+import initOpenCascade from 'replicad-opencascadejs';
 import { serve, type OpContext, type Port } from './protocol';
-import type { StepWorkerOps } from './step.ops';
-import {
-  StepImportError,
-  checkStepHeader,
-  detectStepUnits,
-  faceBoundaryEdges,
-  mergeMeshes,
-  type OcctMesh,
-  type StepModel,
-} from '../importers/stepModel';
+import type { StepWorkerOps, WasmSource } from './step.ops';
+import { checkStepHeader, detectStepUnits, StepImportError, type StepModel } from '../importers/stepModel';
+import { extractStep } from '../importers/occtExtract';
 
-interface Occt {
-  ReadStepFile(
-    content: Uint8Array,
-    params: Record<string, unknown> | null,
-  ): { success: boolean; meshes?: OcctMesh[] };
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// The package's types omit Emscripten's instantiateWasm hook, which the runtime supports.
+const init = initOpenCascade as unknown as (opts: { instantiateWasm: (imports: WebAssembly.Imports, done: (i: WebAssembly.Instance) => void) => object }) => Promise<any>;
+let occt: Promise<any> | null = null;
+/** The WASM source arrives with the first call to this worker only; kept for a reload after a failure. */
+let source: WasmSource | null = null;
+
+async function gunzip(bytes: Uint8Array): Promise<ArrayBuffer> {
+  return new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
-/** Mesh settings: chord error 0.1 % of the part's size, 0.5 rad angle. Display only; measuring uses B-rep data (M3). */
-const MESH_PARAMS = {
-  linearUnit: 'millimeter',
-  linearDeflectionType: 'bounding_box_ratio',
-  linearDeflection: 0.001,
-  angularDeflection: 0.5,
-};
+async function wasmBytes(src: WasmSource): Promise<ArrayBuffer> {
+  if (src.gzipBase64) {
+    const bin = Uint8Array.from(atob(src.gzipBase64), (c) => c.charCodeAt(0));
+    return gunzip(bin);
+  }
+  const res = await fetch(src.url!);
+  if (!res.ok) throw new Error(`Couldn't load the STEP importer (HTTP ${res.status}).`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  // Some servers mark the file gzip-encoded, and the browser has already unpacked it: check the magic bytes.
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) return gunzip(bytes);
+  if (bytes[0] === 0x00 && bytes[1] === 0x61 && bytes[2] === 0x73 && bytes[3] === 0x6d) return bytes.buffer as ArrayBuffer;
+  throw new Error("The STEP importer's file is damaged.");
+}
 
-let occt: Promise<Occt> | null = null;
-/** The WASM URL arrives with the first call only; kept for reloading the engine after a failure. */
-let knownWasmUrl = '';
-
-async function engine(wasmUrl: string, ctx: OpContext): Promise<Occt> {
-  if (wasmUrl) knownWasmUrl = wasmUrl;
+function engine(src: WasmSource | null, ctx: OpContext): Promise<any> {
+  if (src) source = src;
   if (!occt) {
-    const url = knownWasmUrl;
+    const from = source;
     occt = (async () => {
+      if (!from) throw new Error('The STEP importer has no WASM to start from.');
       ctx.progress('Starting importer', 0, null);
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`Couldn't load the STEP importer (${res.status}).`);
-      const wasmBinary = await res.arrayBuffer();
-      return (await (occtimportjs as unknown as (opts: object) => Promise<Occt>)({ wasmBinary })) as Occt;
+      const binary = await wasmBytes(from);
+      // This Emscripten build has no wasmBinary option; instantiateWasm hands it the compiled module.
+      return init({
+        instantiateWasm(imports: WebAssembly.Imports, done: (i: WebAssembly.Instance) => void) {
+          WebAssembly.instantiate(binary, imports).then((r) => done(r.instance));
+          return {};
+        },
+      });
     })();
     occt.catch(() => (occt = null));
   }
@@ -67,51 +72,26 @@ async function readAll(file: Blob, ctx: OpContext): Promise<Uint8Array> {
 }
 
 serve<StepWorkerOps>(self as unknown as Port, {
-  async load({ file, wasmUrl }, ctx) {
+  async load({ file, wasm }, ctx) {
     checkStepHeader(new Uint8Array(await file.slice(0, 64).arrayBuffer()), file.size);
     const bytes = await readAll(file, ctx);
     const fileUnits = detectStepUnits(new TextDecoder('latin1').decode(bytes));
-
-    const lib = await engine(wasmUrl, ctx);
+    const oc = await engine(wasm, ctx);
     ctx.throwIfCancelled();
-    ctx.progress('Importing model', 0, null);
-    let result: ReturnType<Occt['ReadStepFile']>;
+    let extracted: Omit<StepModel, 'fileUnits'>;
     try {
-      result = lib.ReadStepFile(bytes, MESH_PARAMS);
+      extracted = extractStep(oc, bytes, { onStage: (s, d, t) => ctx.progress(s, d, t) });
     } catch (err) {
+      if (err instanceof StepImportError) throw err;
       occt = null; // the WASM heap may be unusable after an abort
-      const oom = /memory|alloc/i.test(String(err));
+      const msg = err instanceof Error ? err.message : String(err);
       throw new StepImportError(
-        oom
+        /memory|alloc/i.test(msg)
           ? 'This model is too large for the memory available in this browser tab.'
-          : `The STEP importer stopped on this file (${err instanceof Error ? err.message : String(err)}).`,
+          : `The STEP importer stopped on this file (${msg}).`,
       );
     }
-    if (!result.success) {
-      throw new StepImportError("Couldn't read this STEP file. It may be damaged or incomplete; try exporting it again.");
-    }
-    const meshes = result.meshes ?? [];
-    if (meshes.length === 0 || meshes.every((m) => m.index.array.length === 0)) {
-      throw new StepImportError('This STEP file has no solid or surface geometry to show.');
-    }
-
-    ctx.progress('Building view', 0, 1);
-    const merged = mergeMeshes(meshes);
-    const edges = faceBoundaryEdges(merged.positions, merged.indices, merged.triFace, (d, t) =>
-      ctx.progress('Building view', d, t),
-    );
-    const { triFace: _tf, ...rest } = merged;
-    const model: StepModel = {
-      ...rest,
-      edges,
-      fileUnits,
-      stats: {
-        faces: merged.faceFirstTri.length,
-        triangles: merged.indices.length / 3,
-        edgeSegments: edges.length / 6,
-        meshes: meshes.length,
-      },
-    };
+    const model: StepModel = { ...extracted, fileUnits };
     ctx.transfer(
       model.positions.buffer,
       model.normals.buffer,
@@ -120,6 +100,7 @@ serve<StepWorkerOps>(self as unknown as Port, {
       model.faceTriCount.buffer,
       model.faceColors.buffer,
       model.edges.buffer,
+      model.edgeOfSegment.buffer,
     );
     return model;
   },
