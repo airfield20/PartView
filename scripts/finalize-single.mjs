@@ -1,0 +1,68 @@
+#!/usr/bin/env node
+/**
+ * Turns dist-single/ into one self-contained HTML file that runs from file://.
+ *
+ *  1. Inlines the entry JS (workers are already inlined as Blob URLs by the Vite build) and CSS.
+ *  2. Pins the inline script and style in the CSP with sha256 hashes, so the policy still
+ *     allows nothing but the app's own code.
+ *  3. Writes dist-single/cad-share-viewer.html and removes the now-unneeded assets.
+ *
+ * M7 injects the package into this template as <script type="application/octet-stream" id="pkg">.
+ */
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+const dir = process.argv[2] ?? 'dist-single';
+const OUT_NAME = 'cad-share-viewer.html';
+const indexPath = join(dir, 'index.html');
+let html = readFileSync(indexPath, 'utf8');
+
+const fail = (msg) => {
+  console.error(`finalize-single: ${msg}`);
+  process.exit(1);
+};
+
+const sha = (text) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
+const scriptHashes = [];
+const styleHashes = [];
+
+// --- inline entry scripts ---
+html = html.replace(/<script type="module"[^>]*\ssrc="\.\/([^"]+)"[^>]*><\/script>/g, (_m, src) => {
+  let code = readFileSync(join(dir, src), 'utf8');
+  // An inline script ends at the first "</script"; "<!--" switches the HTML tokenizer into a special state.
+  code = code.replace(/<\/script/gi, '<\\/script');
+  if (code.includes('<!--')) fail(`${src} contains "<!--", which is unsafe to inline`);
+  scriptHashes.push(sha(code));
+  return `<script type="module">${code}</script>`;
+});
+
+// --- inline stylesheets ---
+html = html.replace(/<link rel="stylesheet"[^>]*\shref="\.\/([^"]+)"[^>]*>/g, (_m, href) => {
+  const css = readFileSync(join(dir, href), 'utf8').replace(/<\/style/gi, '<\\/style');
+  styleHashes.push(sha(css));
+  return `<style>${css}</style>`;
+});
+
+// Drop modulepreload hints for chunks that no longer exist as files.
+html = html.replace(/<link rel="modulepreload"[^>]*>/g, '');
+
+if (scriptHashes.length === 0) fail('no entry script found to inline');
+if (!html.includes('CSP_SCRIPT_EXTRA') || !html.includes('CSP_STYLE_EXTRA')) fail('CSP placeholders missing');
+html = html.replace('CSP_SCRIPT_EXTRA', scriptHashes.join(' ')).replace('CSP_STYLE_EXTRA', styleHashes.join(' '));
+
+// Any remaining reference to a local asset would break under file://.
+const leftover = html.match(/(?:src|href)="\.\/[^"]+"/g);
+if (leftover) fail(`unresolved local references: ${leftover.join(', ')}`);
+
+const outPath = join(dir, OUT_NAME);
+writeFileSync(outPath, html);
+rmSync(indexPath);
+if (existsSync(join(dir, 'assets'))) rmSync(join(dir, 'assets'), { recursive: true });
+
+const remaining = readdirSync(dir).filter((f) => f !== OUT_NAME);
+const size = statSync(outPath).size;
+console.log(
+  `finalize-single: wrote ${outPath} (${(size / 1024).toFixed(0)} KB, ${scriptHashes.length} script, ${styleHashes.length} style)` +
+    (remaining.length ? `; other files left: ${remaining.join(', ')}` : ''),
+);

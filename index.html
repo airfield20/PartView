@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!--
+      CSP (spec: Privacy and IP). GitHub Pages can't send headers, so it lives in a meta tag.
+      The single-file build fills the two placeholders below with sha256 hashes of its inline
+      script and style (scripts/finalize-single.mjs); the hosted build removes them.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' CSP_SCRIPT_EXTRA; style-src 'self' CSP_STYLE_EXTRA; worker-src 'self' blob:; connect-src 'self' https: blob: data:; img-src 'self' blob: data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#101418" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 3 7v10l9 5 9-5V7l-9-5Zm0 0v10m0 0 9-5m-9 5-9-5' fill='none' stroke='%234ea1ff' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <title>CAD Share Viewer</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>CAD Share Viewer needs JavaScript.</noscript>
+    <!-- M7 injects the package here as base64url: <script type="application/octet-stream" id="pkg">…</script> -->
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

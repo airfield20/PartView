@@ -1,0 +1,126 @@
+import { describe, expect, it, vi } from 'vitest';
+import { initialState, reducer, stripExtension, type State } from '../../src/store/state';
+import { createStore } from '../../src/store/store';
+import { startTask, cancelTask } from '../../src/store/tasks';
+
+const add = (s: State, id: string, name: string, bytes = 10) =>
+  reducer(s, { type: 'file/added', file: { id, name, type: 'file', bytes } });
+
+describe('store reducer', () => {
+  it('starts empty with mm, 3 decimals, manifest v1', () => {
+    const s = initialState();
+    expect(s.manifest).toEqual({ v: 1, title: 'Untitled', units: { display: 'mm', decimals: 3 }, files: [] });
+    expect(s.sessionUnits).toEqual({ display: 'mm', decimals: 3 });
+    expect(s.tasks).toEqual([]);
+  });
+
+  it('adds a file to the manifest, marks it loading, and titles the document after the first file', () => {
+    let s = add(initialState(), 'f0', 'cube_hole_AP214IS.step', 19035);
+    expect(s.manifest.files).toEqual([{ id: 'f0', name: 'cube_hole_AP214IS.step', type: 'file', bytes: 19035 }]);
+    expect(s.loaded.f0).toEqual({ status: 'loading' });
+    expect(s.manifest.title).toBe('cube_hole_AP214IS');
+    s = add(s, 'f1', 'print.pdf');
+    expect(s.manifest.title).toBe('cube_hole_AP214IS');
+    expect(s.manifest.files.map((f) => f.id)).toEqual(['f0', 'f1']);
+  });
+
+  it('records loaded, failed and cancelled results', () => {
+    let s = add(add(add(initialState(), 'a', 'a.step'), 'b', 'b.step'), 'c', 'c.step');
+    s = reducer(s, { type: 'file/loaded', id: 'a', info: { bytes: 10 } });
+    s = reducer(s, { type: 'file/failed', id: 'b', error: 'boom' });
+    s = reducer(s, { type: 'file/cancelled', id: 'c' });
+    expect(s.loaded).toEqual({
+      a: { status: 'ready', info: { bytes: 10 } },
+      b: { status: 'error', error: 'boom' },
+      c: { status: 'cancelled' },
+    });
+  });
+
+  it('ignores load results for a file removed while loading', () => {
+    let s = add(initialState(), 'a', 'a.step');
+    s = reducer(s, { type: 'file/removed', id: 'a' });
+    const after = reducer(s, { type: 'file/loaded', id: 'a', info: {} });
+    expect(after).toBe(s);
+    expect(after.loaded).toEqual({});
+    expect(after.manifest.title).toBe('Untitled');
+  });
+
+  it('tracks tasks and their progress', () => {
+    let s = reducer(initialState(), {
+      type: 'task/started',
+      task: { id: 't1', label: 'x', progress: null, startedAt: 0, cancellable: true },
+    });
+    s = reducer(s, { type: 'task/progress', id: 't1', progress: { stage: 'Reading', done: 5, total: 10 } });
+    expect(s.tasks[0].progress).toEqual({ stage: 'Reading', done: 5, total: 10 });
+    s = reducer(s, { type: 'task/ended', id: 't1' });
+    expect(s.tasks).toEqual([]);
+  });
+
+  it('shows and dismisses notices, replacing one with the same id', () => {
+    let s = reducer(initialState(), { type: 'notice/shown', notice: { id: 'n', level: 'info', text: 'a' } });
+    s = reducer(s, { type: 'notice/shown', notice: { id: 'n', level: 'error', text: 'b' } });
+    expect(s.notices).toEqual([{ id: 'n', level: 'error', text: 'b' }]);
+    s = reducer(s, { type: 'notice/dismissed', id: 'n' });
+    expect(s.notices).toEqual([]);
+  });
+
+  it('switches session units without touching the manifest units, clamping decimals', () => {
+    let s = reducer(initialState(), { type: 'units/session', units: { display: 'in', decimals: 9 } });
+    expect(s.sessionUnits).toEqual({ display: 'in', decimals: 6 });
+    expect(s.manifest.units).toEqual({ display: 'mm', decimals: 3 });
+    s = reducer(s, { type: 'units/session', units: { decimals: -2 } });
+    expect(s.sessionUnits).toEqual({ display: 'in', decimals: 0 });
+  });
+
+  it('sets selection and title', () => {
+    let s = reducer(initialState(), { type: 'selection/set', selection: { kind: 'face', id: 3, point: [1, 2, 3] } });
+    expect(s.selection?.id).toBe(3);
+    s = reducer(s, { type: 'title/set', title: '  ' });
+    expect(s.manifest.title).toBe('Untitled');
+    s = reducer(s, { type: 'title/set', title: 'Part 1234 Rev B' });
+    expect(s.manifest.title).toBe('Part 1234 Rev B');
+  });
+
+  it('keeps state JSON-serializable', () => {
+    let s = add(initialState(), 'a', 'a.step');
+    s = reducer(s, { type: 'file/loaded', id: 'a', info: { bytes: 1, detected: 'step' } });
+    expect(JSON.parse(JSON.stringify(s))).toEqual(s);
+  });
+
+  it('strips extensions', () => {
+    expect(stripExtension('a.b.step')).toBe('a.b');
+    expect(stripExtension('.hidden')).toBe('.hidden');
+    expect(stripExtension('noext')).toBe('noext');
+  });
+});
+
+describe('createStore', () => {
+  it('notifies subscribers on change only, and unsubscribes', () => {
+    const st = createStore();
+    const fn = vi.fn();
+    const off = st.subscribe(fn);
+    st.dispatch({ type: 'file/loaded', id: 'missing', info: {} }); // no-op: same state object
+    expect(fn).not.toHaveBeenCalled();
+    st.dispatch({ type: 'title/set', title: 'x' });
+    expect(fn).toHaveBeenCalledTimes(1);
+    off();
+    st.dispatch({ type: 'title/set', title: 'y' });
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(st.getState().manifest.title).toBe('y');
+  });
+});
+
+describe('tasks', () => {
+  it('starts, reports progress, cancels and ends a task', () => {
+    const st = createStore();
+    const t = startTask(st, 'file.step');
+    expect(st.getState().tasks).toHaveLength(1);
+    t.progress({ stage: 'Reading', done: 1, total: 2 });
+    expect(st.getState().tasks[0].progress?.done).toBe(1);
+    expect(t.signal.aborted).toBe(false);
+    cancelTask(t.id);
+    expect(t.signal.aborted).toBe(true);
+    t.end();
+    expect(st.getState().tasks).toHaveLength(0);
+  });
+});

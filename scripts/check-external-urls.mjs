@@ -1,0 +1,58 @@
+#!/usr/bin/env node
+/**
+ * Build check (spec: Self-hosted dependencies): fails if any built file references an
+ * external URL. The only allowed matches are XML namespace identifiers, which browsers
+ * never fetch (e.g. http://www.w3.org/2000/svg).
+ *
+ * Usage: node scripts/check-external-urls.mjs <dir> [<dir> ...]
+ */
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+const ALLOWED = [/^https?:\/\/www\.w3\.org\/(1998\/Math\/MathML|1999\/xhtml|1999\/xlink|2000\/svg|XML\/1998\/namespace|2000\/xmlns\/?)$/];
+const TEXT_EXT = /\.(html?|m?js|css|json|svg|txt|map|webmanifest|xml)$/i;
+// Absolute http(s) URLs and protocol-relative URLs with a host ("//cdn.example.com/...").
+const URL_RE = /\b(?:https?:)?\/\/(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/[^\s"'`)<>\\]*)?/gi;
+
+const dirs = process.argv.slice(2);
+if (dirs.length === 0) {
+  console.error('usage: check-external-urls.mjs <dir> [<dir> ...]');
+  process.exit(2);
+}
+
+function* walk(d) {
+  for (const name of readdirSync(d)) {
+    const p = join(d, name);
+    if (statSync(p).isDirectory()) yield* walk(p);
+    else yield p;
+  }
+}
+
+const problems = [];
+let scanned = 0;
+for (const d of dirs) {
+  if (!existsSync(d)) {
+    console.error(`check-external-urls: ${d} does not exist (build first)`);
+    process.exit(2);
+  }
+  for (const file of walk(d)) {
+    if (!TEXT_EXT.test(file)) continue;
+    scanned++;
+    const text = readFileSync(file, 'utf8');
+    for (const m of text.matchAll(URL_RE)) {
+      const url = m[0].replace(/[.,;]+$/, '');
+      // Protocol-relative matches inside regex sources / comments like "a//b.c" need a host-like start.
+      if (url.startsWith('//') && !/^\/\/[a-z0-9-]+\.[a-z]/i.test(url)) continue;
+      if (ALLOWED.some((re) => re.test(url))) continue;
+      const line = text.slice(0, m.index).split('\n').length;
+      const ctx = text.slice(Math.max(0, m.index - 40), m.index + url.length + 20).replace(/\s+/g, ' ');
+      problems.push(`${relative(process.cwd(), file)}:${line}  ${url}\n      …${ctx}…`);
+    }
+  }
+}
+
+if (problems.length) {
+  console.error(`check-external-urls: ${problems.length} external URL reference(s) found:\n  ${problems.join('\n  ')}`);
+  process.exit(1);
+}
+console.log(`check-external-urls: OK, ${scanned} files scanned in ${dirs.join(', ')}, no external URLs`);
