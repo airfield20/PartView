@@ -160,3 +160,42 @@ export async function appLongTasks(browser: Browser, page: Page, steps: () => Pr
   }
   return out;
 }
+
+/**
+ * Find a screen point where the viewer picks the wanted kind of item (and surface/curve type).
+ * Scans a grid over the 3D view with the viewer's own pick(), as a tap there would.
+ */
+export async function findPick(
+  page: Page,
+  want: 'face' | 'edge' | 'vertex',
+  type: string | null,
+  pointer: 'mouse' | 'touch' = 'mouse',
+  step = 5,
+): Promise<{ x: number; y: number; id: number } | null> {
+  return page.evaluate(
+    ([want, type, pointer, step]) => {
+      const v = (globalThis as any).__csvViewer;
+      const m = v.currentModel();
+      const r = v.renderer.domElement.getBoundingClientRect();
+      for (let y = r.top + 130; y < r.bottom - 90; y += step) {
+        for (let x = r.left + 10; x < r.right - 130; x += step) {
+          if (document.elementFromPoint(x, y) !== v.renderer.domElement) continue; // covered by a panel or button
+          const p = v.pick(x, y, pointer);
+          if (!p || p.kind !== want) continue;
+          const t = !m ? null : want === 'face' ? m.brep.faces[p.id].surface.type : want === 'edge' ? m.brep.edges[p.id].curve.type : 'vertex';
+          if (!type || t === type) return { x, y, id: p.id };
+        }
+      }
+      return null;
+    },
+    [want, type, pointer, step] as const,
+  );
+}
+
+/** Open a STEP file from test-files and wait until it is shown. */
+export async function openStep(page: Page, name: string): Promise<void> {
+  await page.getByTestId('file-input').setInputFiles(resolve(TEST_FILES, name));
+  await waitForFile(page);
+  await expect(page.getByTestId('file-detected')).toBeVisible();
+  await settle(page);
+}

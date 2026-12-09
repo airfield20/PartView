@@ -4,7 +4,7 @@ Everything produced so far for the CAD Share Viewer: a static web app that lets 
 
 Snapshot date: 2026-12-09.
 
-## App (current milestone: M2 STEP viewing)
+## App (current milestone: M3 picking and B-rep data)
 
 Requires Node 22.
 

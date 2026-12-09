@@ -20,10 +20,13 @@ import {
   LineBasicMaterial,
   LineSegments,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
   OrthographicCamera,
   PerspectiveCamera,
+  Points,
+  PointsMaterial,
   Raycaster,
   Scene,
   Sphere,
@@ -32,6 +35,9 @@ import {
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import type { PickResult } from '../store/state';
 import { faceOfTriangle, type StepModel } from '../importers/stepModel';
 
@@ -39,6 +45,11 @@ const BACKGROUND = 0x161b22;
 const MODEL_COLOR = 0x9fb2c6;
 const EDGE_COLOR = 0x0b0f14;
 const ISO_DIR = new Vector3(1, -1, 0.8).normalize();
+const HIGHLIGHT = 0xffb02e;
+
+/** Snap radii in CSS pixels: edges and vertices within this distance of the pointer win over the face. */
+export const SNAP_PX = { mouse: { vertex: 10, edge: 7 }, touch: { vertex: 22, edge: 16 } };
+export type PointerKind = 'mouse' | 'touch';
 const FIT_MARGIN = 1.3;
 
 export type Projection = 'perspective' | 'ortho';
@@ -93,6 +104,8 @@ export class Viewer {
   private resizeObserver: ResizeObserver;
   private disposed = false;
   private cameraListeners = new Set<() => void>();
+  private highlight = new Group();
+  private highlightMaterials: LineMaterial[] = [];
 
   constructor(private readonly container: HTMLElement, events: ViewerEvents = {}) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -118,7 +131,7 @@ export class Viewer {
     this.scene.add(new AmbientLight(0xffffff, 0.35));
     this.scene.add(new HemisphereLight(0xdfe8f2, 0x30363d, 0.9));
     this.scene.add(this.key, this.key.target);
-    this.scene.add(this.helpers, this.content, this.overlays);
+    this.scene.add(this.helpers, this.content, this.overlays, this.highlight);
 
     this.controls = new OrbitControls(this.active, canvas);
     this.controls.enableDamping = true;
@@ -152,6 +165,7 @@ export class Viewer {
 
   /** M1 placeholder content: a 50 mm cube (same size as the test-corpus cube). */
   showDemo(): void {
+    this.setHighlight(null);
     this.clearContent();
     this.model = null;
     const size = 50;
@@ -165,6 +179,7 @@ export class Viewer {
 
   /** Show an imported STEP model: shaded B-rep faces with face-boundary edges. */
   showModel(model: StepModel): void {
+    this.setHighlight(null);
     this.clearContent();
     this.model = model;
     const g = new BufferGeometry();
@@ -321,15 +336,174 @@ export class Viewer {
     this.ortho.updateProjectionMatrix();
   }
 
-  /** Pick the model at client coordinates: the B-rep face under the pointer (M3 adds edges and vertices). */
-  pick(clientX: number, clientY: number): PickResult | null {
+  /** The imported model shown now (null for the demo box). */
+  currentModel(): StepModel | null {
+    return this.model;
+  }
+
+  /** Screen positions of edge segment ends and vertices, reused until the camera or size changes. */
+  private projCache: { seg: Float32Array; vtx: Float32Array; key: string } | null = null;
+
+  private projected(rect: DOMRect): { seg: Float32Array; vtx: Float32Array } {
+    const m = this.model!;
+    const cam = this.active;
+    const k = `${rect.left},${rect.top},${rect.width},${rect.height},${cam.matrixWorld.elements.join(',')},${cam.projectionMatrix.elements.join(',')}`;
+    if (this.projCache?.key === k) return this.projCache;
+    const v = new Vector3();
+    const proj = (src: ArrayLike<number>, n: number) => {
+      const out = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        v.set(src[i * 3], src[i * 3 + 1], src[i * 3 + 2]).project(cam);
+        out[i * 3] = ((v.x + 1) / 2) * rect.width + rect.left;
+        out[i * 3 + 1] = ((1 - v.y) / 2) * rect.height + rect.top;
+        out[i * 3 + 2] = v.z;
+      }
+      return out;
+    };
+    const vflat = new Float32Array(m.brep.vertices.length * 3);
+    m.brep.vertices.forEach((vx, i) => vflat.set(vx.point, i * 3));
+    this.projCache = { seg: proj(m.edges, m.edges.length / 3), vtx: proj(vflat, m.brep.vertices.length), key: k };
+    return this.projCache;
+  }
+
+  /**
+   * Pick at client coordinates (plan: pick(x, y) → {kind, id, point}).
+   * Order: the nearest visible vertex within the snap radius, else the nearest visible edge, else the
+   * face under the pointer. In a face narrower than the snap zone (a fillet band, a countersink ring),
+   * an edge wins only when the pointer is clearly nearer to it than to the face's other side, so the
+   * middle of the band picks the face. Ids are B-rep ids.
+   */
+  pick(clientX: number, clientY: number, pointer: PointerKind = 'mouse'): PickResult | null {
     const rect = this.renderer.domElement.getBoundingClientRect();
-    const ndc = new Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
-    this.raycaster.setFromCamera(ndc, this.active);
-    const hit = this.raycaster.intersectObjects(this.content.children, true).find((h) => h.object instanceof Mesh);
-    if (!hit || hit.faceIndex == null) return null;
-    const id = this.model ? faceOfTriangle(this.model.faceFirstTri, hit.faceIndex) : Math.floor(hit.faceIndex / 2);
-    return { kind: 'face', id, point: [hit.point.x, hit.point.y, hit.point.z] };
+    const toNdc = (x: number, y: number) => new Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
+    this.active.updateMatrixWorld();
+    this.raycaster.setFromCamera(toNdc(clientX, clientY), this.active);
+    const faceHit = this.raycaster.intersectObjects(this.content.children, true).find((h) => h.object instanceof Mesh);
+    const m = this.model;
+    const hitFace = m && faceHit?.faceIndex != null ? faceOfTriangle(m.faceFirstTri, faceHit.faceIndex) : -1;
+
+    if (m) {
+      const snap = SNAP_PX[pointer];
+      const { seg, vtx } = this.projected(rect);
+      const tol = Math.max(this.radius * 2e-3, 1e-4);
+      // Is a model point visible from the camera (not behind another face)?
+      const visible = (pt: Vector3, sx: number, sy: number) => {
+        this.raycaster.setFromCamera(toNdc(sx, sy), this.active);
+        const first = this.raycaster.intersectObjects(this.content.children, true).find((h) => h.object instanceof Mesh);
+        return !first || this.raycaster.ray.origin.distanceTo(pt) <= first.distance + tol;
+      };
+
+      // Vertices.
+      let best: { d: number; id: number } | null = null;
+      for (let i = 0; i < m.brep.vertices.length; i++) {
+        const z = vtx[i * 3 + 2];
+        if (z < -1 || z > 1) continue;
+        const d = Math.hypot(vtx[i * 3] - clientX, vtx[i * 3 + 1] - clientY);
+        if (d <= snap.vertex && (!best || d < best.d)) {
+          const p = m.brep.vertices[i].point;
+          if (visible(new Vector3(p[0], p[1], p[2]), vtx[i * 3], vtx[i * 3 + 1])) best = { d, id: i };
+        }
+      }
+
+      // Edges: distance from the pointer to each projected segment, per edge.
+      const near = new Map<number, { d: number; seg: number; t: number }>();
+      const reach = snap.edge * 3;
+      for (let i = 0; i < m.edgeOfSegment.length; i++) {
+        const ax = seg[i * 6], ay = seg[i * 6 + 1], az = seg[i * 6 + 2];
+        const bx = seg[i * 6 + 3], by = seg[i * 6 + 4], bz = seg[i * 6 + 5];
+        if ((az < -1 || az > 1) && (bz < -1 || bz > 1)) continue;
+        const dx = bx - ax, dy = by - ay;
+        const len2 = dx * dx + dy * dy;
+        const t = len2 > 0 ? Math.max(0, Math.min(1, ((clientX - ax) * dx + (clientY - ay) * dy) / len2)) : 0;
+        const d = Math.hypot(ax + t * dx - clientX, ay + t * dy - clientY);
+        if (d > reach) continue;
+        const id = m.edgeOfSegment[i];
+        const cur = near.get(id);
+        if (!cur || d < cur.d) near.set(id, { d, seg: i, t });
+      }
+      const pointOf = (n: { seg: number; t: number }) => {
+        const e = m.edges, i = n.seg;
+        return new Vector3(e[i * 6], e[i * 6 + 1], e[i * 6 + 2]).lerp(new Vector3(e[i * 6 + 3], e[i * 6 + 4], e[i * 6 + 5]), n.t);
+      };
+      let bestE: { d: number; id: number; p: Vector3 } | null = null;
+      for (const [id, n] of [...near.entries()].sort((a, b) => a[1].d - b[1].d)) {
+        if (n.d > snap.edge) break;
+        const p = pointOf(n);
+        const sx = seg[n.seg * 6] + n.t * (seg[n.seg * 6 + 3] - seg[n.seg * 6]);
+        const sy = seg[n.seg * 6 + 1] + n.t * (seg[n.seg * 6 + 4] - seg[n.seg * 6 + 1]);
+        if (visible(p, sx, sy)) {
+          bestE = { d: n.d, id, p };
+          break;
+        }
+      }
+
+      // Narrow faces: the distance to the hit face's other edges tells how wide the face is here.
+      const sideOk = (d: number, own: number[]) => {
+        if (hitFace < 0) return true;
+        const others = m.brep.faces[hitFace].edges.filter((id) => !own.includes(id) && !m.brep.edges[id].seam && near.has(id));
+        if (!others.length) return true;
+        const d2 = Math.min(...others.map((id) => near.get(id)!.d));
+        return d <= d2 * 0.5;
+      };
+      if (best && sideOk(best.d, m.brep.vertices[best.id].edges)) {
+        const p = m.brep.vertices[best.id].point;
+        return { kind: 'vertex', id: best.id, point: [p[0], p[1], p[2]] };
+      }
+      if (bestE && sideOk(bestE.d, [bestE.id])) return { kind: 'edge', id: bestE.id, point: [bestE.p.x, bestE.p.y, bestE.p.z] };
+    }
+
+    if (!faceHit || faceHit.faceIndex == null) return null;
+    const id = m ? hitFace : Math.floor(faceHit.faceIndex / 2);
+    return { kind: 'face', id, point: [faceHit.point.x, faceHit.point.y, faceHit.point.z] };
+  }
+
+  /** Highlight a picked face, edge or vertex (null clears). Lives in its own group, apart from overlays. */
+  setHighlight(pick: PickResult | null): void {
+    this.highlight.traverse((o) => disposeObject(o, true));
+    this.highlight.clear();
+    this.highlightMaterials = [];
+    const m = this.model;
+    if (pick && pick.kind === 'face') {
+      const mesh = this.content.children.find((o) => o instanceof Mesh) as Mesh | undefined;
+      if (mesh) {
+        const g = new BufferGeometry();
+        g.setAttribute('position', mesh.geometry.getAttribute('position'));
+        g.setIndex(mesh.geometry.getIndex());
+        if (m) g.setDrawRange(m.faceFirstTri[pick.id] * 3, m.faceTriCount[pick.id] * 3);
+        else g.setDrawRange(pick.id * 6, 6); // demo box: 2 triangles per face
+        const hl = new Mesh(
+          g,
+          new MeshBasicMaterial({ color: HIGHLIGHT, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+        );
+        hl.name = 'pick-highlight';
+        hl.userData.sharedGeometry = true;
+        this.highlight.add(hl);
+      }
+    }
+    if (pick && pick.kind === 'edge' && m) {
+      const pos: number[] = [];
+      for (let i = 0; i < m.edgeOfSegment.length; i++) {
+        if (m.edgeOfSegment[i] === pick.id) for (let k = 0; k < 6; k++) pos.push(m.edges[i * 6 + k]);
+      }
+      const g = new LineSegmentsGeometry();
+      g.setPositions(pos);
+      const mat = new LineMaterial({ color: HIGHLIGHT, linewidth: 5, depthTest: false });
+      mat.resolution.set(this.container.clientWidth, this.container.clientHeight);
+      this.highlightMaterials.push(mat);
+      const line = new LineSegments2(g, mat);
+      line.name = 'pick-highlight';
+      line.renderOrder = 20;
+      this.highlight.add(line);
+    }
+    if (pick && pick.kind === 'vertex') {
+      const g = new BufferGeometry();
+      g.setAttribute('position', new Float32BufferAttribute(pick.point, 3));
+      const pts = new Points(g, new PointsMaterial({ color: HIGHLIGHT, size: 14, sizeAttenuation: false, depthTest: false }));
+      pts.name = 'pick-highlight';
+      pts.renderOrder = 21;
+      this.highlight.add(pts);
+    }
+    this.requestRender();
   }
 
   /** Add a 3D overlay (dimension lines, balloons from M4/M8). Returns a function that removes it. */
@@ -359,6 +533,7 @@ export class Viewer {
     this.renderer.domElement.style.height = '100%';
     this.persp.aspect = w / h;
     this.persp.updateProjectionMatrix();
+    this.highlightMaterials.forEach((m) => m.resolution.set(w, h));
     this.updateOrthoFrustum();
     this.requestRender();
   }
@@ -463,7 +638,8 @@ function triad(length: number, origin: Vector3): LineSegments {
 function disposeObject(o: Object3D, includeShared = false): void {
   type Mat = { dispose(): void; userData: { shared?: boolean } };
   const anyO = o as Object3D & { geometry?: BufferGeometry; material?: Mat | Mat[] };
-  anyO.geometry?.dispose();
+  // A highlight's geometry shares the model's buffers: dropping the wrapper must not free them.
+  if (!o.userData.sharedGeometry) anyO.geometry?.dispose();
   const m = anyO.material;
   const drop = (x: Mat) => (includeShared || !x.userData.shared) && x.dispose();
   if (Array.isArray(m)) m.forEach(drop);

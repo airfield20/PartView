@@ -122,7 +122,7 @@ Decision: **drop data URI embeds from M12.** The viewer can't fit in one, and pa
 
 ## Effect on the plan
 
-- **M2 rework (do next, before M3):** replace occt-import-js with the replicad build for display, keeping M2's features and tests. The single file stays about 10 MB.
+- **M2 rework:** replace occt-import-js with the replicad build for display, keeping M2's features and tests. **Done as part of M3**: single file 10.1 MB.
 - **M3:** the geometry service reads exact faces from the same OpenCascade instance. Picking maps triangles to faces as M2 already does. Add edges, vertices and adjacency through `TopExp`.
 - **M5:** codec v1 uses Brotli (codec id 1), with deflate as codec id 0 for decoding. No STEP minify.
 - **M12:** remove "Data URI embeds".

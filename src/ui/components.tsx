@@ -9,6 +9,7 @@ import { displayTitle, shownModelId, type Task } from '../store/state';
 import { modelContent } from '../store/content';
 import type { StepModel } from '../importers/stepModel';
 import { ViewCube } from './ViewCube';
+import { PickPanel } from './PickPanel';
 import { openFiles, removeFile } from '../boot/boot';
 import type { ImporterRegistry } from '../importers/registry';
 import { Viewer, webgl2Available } from '../viewer/viewer';
@@ -47,6 +48,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
         <section class="viewport" aria-label="3D viewer">
           <ViewerPane viewerRef={viewerRef} onViewer={setViewer} />
           <ViewCube viewer={viewer} />
+          <PickPanel />
           <LoadingIndicator />
           <div class="toolbar" role="toolbar" aria-label="View">
             <button type="button" class="btn primary" onClick={() => fileInput.current?.click()} data-testid="open-files">
@@ -134,6 +136,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
   const modelName = useStore((s) => (modelId ? s.manifest.files.find((f) => f.id === modelId)?.name ?? '' : ''));
   const displayUnits = useStore((s) => (modelId ? (s.loaded[modelId]?.info?.displayUnits as 'mm' | 'in' | undefined) : undefined));
   const projection = useStore((s) => s.view.projection);
+  const selection = useStore((s) => s.selection);
   useEffect(() => {
     if (!host.current) return;
     if (!webgl2Available()) {
@@ -163,7 +166,53 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
     const model = modelId ? modelContent.get<StepModel>(modelId) : undefined;
     if (model) v.showModel(model);
     else v.showDemo();
+    store.dispatch({ type: 'selection/set', selection: null });
   }, [modelId, ready]);
+
+  // Highlight whatever is selected.
+  useEffect(() => {
+    viewerRef.current?.setHighlight(selection);
+  }, [selection, ready]);
+
+  // A short tap or click picks; a drag orbits and picks nothing. Escape clears.
+  useEffect(() => {
+    const el = host.current;
+    if (!el || !ready) return;
+    const downs = new Map<number, { x: number; y: number; t: number }>();
+    let multi = false;
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      downs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
+      if (downs.size > 1) multi = true;
+    };
+    const onUp = (e: PointerEvent) => {
+      const d = downs.get(e.pointerId);
+      downs.delete(e.pointerId);
+      const wasMulti = multi;
+      if (downs.size === 0) multi = false;
+      if (!d || wasMulti) return;
+      const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
+      if (moved > 6 || performance.now() - d.t > 600) return;
+      const v = viewerRef.current;
+      if (!v) return;
+      const pick = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 'mouse' : 'touch');
+      store.dispatch({ type: 'selection/set', selection: pick });
+    };
+    const onCancel = (e: PointerEvent) => downs.delete(e.pointerId);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') store.dispatch({ type: 'selection/set', selection: null });
+    };
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [ready]);
 
   // The units badge follows the shown model's file units, and returns to the document's units without one.
   useEffect(() => {
@@ -310,7 +359,7 @@ function FilesPanel({ open, onToggle }: { open: boolean; onToggle: () => void })
           </ul>
         )}
         <p class="build-info" data-testid="build-info">
-          Milestone M2 · {__BUILD_TARGET__} build · v{__APP_VERSION__}
+          Milestone M3 · {__BUILD_TARGET__} build · v{__APP_VERSION__}
         </p>
       </div>
     </aside>
