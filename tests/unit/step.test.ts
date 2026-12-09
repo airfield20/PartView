@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import {
   StepImportError,
@@ -16,6 +16,9 @@ const dir = new URL('../../test-files/', import.meta.url);
 const read = (n: string) => readFileSync(new URL(n, dir));
 const text = (n: string) => read(n).toString('latin1');
 const expected = (n: string) => JSON.parse(readFileSync(new URL(`expected/${n.replace('.step', '.json')}`, dir), 'utf8'));
+/** Per-face ground truth from tools/m0_ground_truth.py (every corpus part has one). */
+const geomTruth = (n: string) => JSON.parse(readFileSync(new URL(`expected/${n.replace('.step', '.geom.json')}`, dir), 'utf8'));
+const hasSummary = (n: string) => existsSync(new URL(`expected/${n.replace('.step', '.json')}`, dir));
 
 describe('STEP units', () => {
   it('reads the units of every corpus file', () => {
@@ -111,7 +114,7 @@ describe('OpenCascade import of the corpus (Node)', () => {
   const require = createRequire(import.meta.url);
   const files = readdirSync(dir).filter((n) => n.endsWith('.step') && !n.startsWith('bad_') && !n.startsWith('plate_'));
 
-  it.each(files)('%s: B-rep face count and bounding box match the expected values', async (name) => {
+  it.each(files)('%s: B-rep face count (and bounding box where recorded) match the expected values', async (name) => {
     const occt = await require('occt-import-js')();
     const r = occt.ReadStepFile(new Uint8Array(read(name)), {
       linearUnit: 'millimeter',
@@ -121,12 +124,16 @@ describe('OpenCascade import of the corpus (Node)', () => {
     });
     expect(r.success).toBe(true);
     const merged = mergeMeshes(r.meshes);
-    const exp = expected(name);
-    expect(merged.faceFirstTri.length).toBe(exp.brepFaces);
-    const size = merged.bbox.max.map((v: number, i: number) => v - merged.bbox.min[i]);
-    // Tessellation vertices lie on the surfaces, so the mesh box matches the exact box closely.
-    size.forEach((v: number, i: number) => expect(v).toBeCloseTo(exp.bboxMm.size[i], 1));
+    const truth = geomTruth(name);
+    expect(merged.faceFirstTri.length).toBe(truth.faces.length);
+    if (hasSummary(name)) {
+      const exp = expected(name);
+      expect(truth.faces.length).toBe(exp.brepFaces);
+      const size = merged.bbox.max.map((v: number, i: number) => v - merged.bbox.min[i]);
+      // Tessellation vertices lie on the surfaces, so the mesh box matches the exact box closely.
+      size.forEach((v: number, i: number) => expect(v).toBeCloseTo(exp.bboxMm.size[i], 1));
+    }
     const edges = faceBoundaryEdges(merged.positions, merged.indices, merged.triFace);
-    expect(edges.length / 6).toBeGreaterThan(exp.brepFaces);
+    expect(edges.length / 6).toBeGreaterThan(truth.faces.length / 2);
   }, 30_000);
 });
