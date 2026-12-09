@@ -27,17 +27,23 @@ export function createStore(state: State = initialState()): Store {
 /** The app's single store. Features talk to each other only through it. */
 export const store = createStore();
 
-/** Preact hook: re-render when the selected slice changes (compared with Object.is). */
+/**
+ * Preact hook: the selected slice of state, re-rendering when it changes (compared with Object.is).
+ * The value is computed during render, so a selector that closes over props or other
+ * hook values (e.g. the shown model's id) is always current, not just after the next store change.
+ */
 export function useStore<T>(selector: (s: State) => T, s: Store = store): T {
-  const [value, setValue] = useState(() => selector(s.getState()));
+  const [, force] = useState(0);
+  const value = selector(s.getState());
   const selectorRef = useRef(selector);
+  const valueRef = useRef(value);
   selectorRef.current = selector;
+  valueRef.current = value;
   useEffect(() => {
     const check = () => {
-      const next = selectorRef.current(s.getState());
-      setValue((prev) => (Object.is(prev, next) ? prev : next));
+      if (!Object.is(selectorRef.current(s.getState()), valueRef.current)) force((n) => n + 1);
     };
-    check();
+    check(); // catch changes between render and subscribe
     return s.subscribe(check);
   }, [s]);
   return value;

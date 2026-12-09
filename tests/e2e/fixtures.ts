@@ -1,6 +1,7 @@
-import { test as base, expect, type Page } from '@playwright/test';
+import { test as base, expect, type Browser, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const SINGLE_FILE_URL = 'file://' + resolve(root, 'dist-single/cad-share-viewer.html');
@@ -56,15 +57,24 @@ export async function openApp(page: Page, url: string): Promise<void> {
 export interface CamState {
   pos: number[];
   target: number[];
+  /** Unit vector from the target to the camera. */
+  dir: number[];
+  /** Visible height at the target, mm: zooming in makes it smaller in both projections. */
   dist: number;
+  ortho: boolean;
 }
 
 export function camera(page: Page): Promise<CamState> {
   return page.evaluate(() => {
     const v = (globalThis as any).__csvViewer;
-    const pos = v.camera.position.toArray();
-    const target = v.controls.target.toArray();
-    return { pos, target, dist: v.camera.position.distanceTo(v.controls.target) };
+    const cam = v.camera;
+    const t = v.controls.target;
+    const d = cam.position.distanceTo(t);
+    const dir = cam.position.clone().sub(t).normalize().toArray();
+    const dist = cam.isOrthographicCamera
+      ? (cam.top - cam.bottom) / cam.zoom
+      : 2 * d * Math.tan((cam.fov * Math.PI) / 360);
+    return { pos: cam.position.toArray(), target: t.toArray(), dir, dist, ortho: !!cam.isOrthographicCamera };
   });
 }
 
@@ -84,9 +94,69 @@ export async function settle(page: Page): Promise<void> {
   }
 }
 
-export const sameDir = (a: CamState, b: CamState) => {
-  const d = (c: CamState) => c.pos.map((p, i) => (p - c.target[i]) / c.dist);
-  const da = d(a);
-  const db = d(b);
-  return da.every((v, i) => Math.abs(v - db[i]) < 1e-3);
-};
+export const sameDir = (a: CamState, b: CamState, tol = 1e-3) => a.dir.every((v, i) => Math.abs(v - b.dir[i]) < tol);
+
+export const TEST_FILES = resolve(root, 'test-files');
+
+/** Expected values for a corpus file (test-files/expected/<name>.json). */
+export function expected(name: string): { units: 'mm' | 'in'; brepFaces: number; bboxMm: { size: number[] } } {
+  return JSON.parse(readFileSync(resolve(TEST_FILES, 'expected', name.replace(/\.step$/, '.json')), 'utf8'));
+}
+
+/** Wait until a file item shows its result (loaded or failed). */
+export async function waitForFile(page: Page, index = 0, timeout = 30_000): Promise<void> {
+  await page
+    .getByTestId('file-item')
+    .nth(index)
+    .locator('[data-testid=file-detected], [data-testid=file-error], .warn')
+    .first()
+    .waitFor({ timeout });
+}
+
+export interface LongTask {
+  ms: number;
+  /** Time the task spent waiting on the GPU process (software GPU readback in headless Chrome). */
+  gpuWaitMs: number;
+  /** ms − gpuWaitMs: the main-thread work that belongs to the app. */
+  ownMs: number;
+  /** The biggest events inside the task, for diagnosing a failure. */
+  top: string[];
+}
+
+/**
+ * Run `steps` under a Chrome trace and return main-thread tasks over 50 ms of the app's own work.
+ *
+ * Why not the Long Tasks API here: headless Chrome renders WebGL in software and reads every
+ * frame back into its compositor (GLES2::ReadPixels), which shows up as 60–120 ms main-thread
+ * tasks that don't exist on a device with a GPU. The trace lets us subtract that GPU wait and
+ * still catch any JavaScript, layout or style work over the limit. Chromium only.
+ */
+export async function appLongTasks(browser: Browser, page: Page, steps: () => Promise<void>, limitMs = 50): Promise<LongTask[]> {
+  await browser.startTracing(page, { categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'gpu', 'v8', 'disabled-by-default-v8.gc', 'blink', 'toplevel'] });
+  await steps();
+  const buf = await browser.stopTracing();
+  type Ev = { name: string; ph: string; ts: number; dur?: number; pid: number; tid: number; args?: { name?: string } };
+  const events: Ev[] = JSON.parse(buf.toString()).traceEvents;
+  const mainThreads = new Set(
+    events.filter((e) => e.name === 'thread_name' && e.args?.name === 'CrRendererMain').map((e) => `${e.pid}:${e.tid}`),
+  );
+  const onMain = (e: Ev) => mainThreads.has(`${e.pid}:${e.tid}`) && e.ph === 'X';
+  const waits = events.filter((e) => onMain(e) && e.name === 'ImplementationBase::WaitForCmd');
+  const out: LongTask[] = [];
+  for (const t of events) {
+    if (!onMain(t) || t.name !== 'RunTask' || (t.dur ?? 0) <= limitMs * 1000) continue;
+    const end = t.ts + t.dur!;
+    const gpu = waits
+      .filter((w) => w.pid === t.pid && w.tid === t.tid && w.ts >= t.ts && w.ts < end)
+      .reduce((a, w) => a + (w.dur ?? 0), 0);
+    const ms = t.dur! / 1000;
+    const top = events
+      .filter((e) => e !== t && e.pid === t.pid && e.tid === t.tid && e.ph === 'X' && e.ts >= t.ts && e.ts < end && (e.dur ?? 0) > 1000)
+      .sort((a, b) => (b.dur ?? 0) - (a.dur ?? 0))
+      .slice(0, 12)
+      .map((e) => `${Math.round((e.dur ?? 0) / 1000)}ms ${e.name}`);
+    const task = { ms: Math.round(ms), gpuWaitMs: Math.round(gpu / 1000), ownMs: Math.round(ms - gpu / 1000), top };
+    if (task.ownMs > limitMs) out.push(task);
+  }
+  return out;
+}

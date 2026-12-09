@@ -12,8 +12,17 @@ export function formatBytes(n: number): string {
   return `${v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)} ${units[i]}`;
 }
 
+/**
+ * 1234567 → "1,234,567". Deliberately not toLocaleString/Intl: the first Intl call loads
+ * ICU number data on the main thread, a 40–50 ms freeze measured in M2.
+ */
+export function formatInt(n: number): string {
+  const s = String(Math.round(n));
+  return s.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
 export function formatExactBytes(n: number): string {
-  return `${n.toLocaleString('en-US')} ${n === 1 ? 'byte' : 'bytes'}`;
+  return `${formatInt(n)} ${n === 1 ? 'byte' : 'bytes'}`;
 }
 
 export function percent(done: number, total: number | null): number | null {

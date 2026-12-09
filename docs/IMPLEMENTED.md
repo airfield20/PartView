@@ -4,6 +4,124 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 
 ---
 
+## M2 — STEP viewing
+
+### Summary
+
+| | |
+|---|---|
+| Milestone | M2 — STEP viewing |
+| Date | 2026-12-09 |
+| Deployed URL | Not yet deployed (repo not pushed); CI deploys `dist/` to GitHub Pages from `main` |
+| Single-file build | `dist-single/cad-share-viewer.html`, **10.5 MB** (app ≈ 0.6 MB + OpenCascade WASM 7.6 MB as base64) |
+| Hosted build | WASM is a separate file (`assets/occt-import-js-*.wasm`, 7.6 MB, 3.1 MB gzip), fetched only when the first STEP file is opened |
+| Package format version | None yet (M5) |
+| New dependency | occt-import-js 0.0.23 (OpenCascade 8 → WASM, LGPL-2.1) |
+
+M0 (spikes) is still open. M2 uses occt-import-js for display meshes, as the spec names it. The exact-geometry library for measuring (M3) still needs the M0 decision.
+
+### What M2 adds
+
+| Plan item | Built |
+|---|---|
+| STEP importer (OCCT WASM in a worker), registered in importers | `src/importers/stepImporter.ts` + `src/workers/step.worker.ts`. Priority 10 over the catch-all. Handles `.step`/`.stp`, or any file with the `ISO-10303-21` header. Stages: Reading → Starting importer (first file only) → Importing model → Building view. Cancel terminates the worker (the OCCT call is one synchronous WASM call) and the next file starts a fresh worker. Mesh buffers are transferred, not copied. |
+| Shaded faces with edge outlines | Triangles grouped by B-rep face (`faceFirstTri`/`faceTriCount`, kept for M3 picking). Per-face STEP colors when present. Edges are **B-rep face boundaries** computed in the worker: triangle edges shared by two different faces, after welding duplicated vertices. Seams inside one face aren't drawn. |
+| View cube, standard views | CSS 3D view cube made of 6 buttons (Front/Back/Left/Right/Top/Bottom), turning with the camera. It works with mouse, touch and keyboard, with no second WebGL context. The Iso button gives the home view. |
+| Ortho/perspective toggle | Toolbar button. **Ortho is the default** (spec V-3). Switching keeps the view direction and the apparent size. |
+| Fit to view | Frames the part's bounding sphere in either projection. Grid and axis triad scale to the part. |
+| Progress bar and readable errors | Empty file, non-STEP file (checked before the importer loads), damaged or truncated STEP, no geometry, out of memory. Each error shows in the file list, plus a notice that closes after 8 s. |
+| Units from the STEP file, units badge | `detectStepUnits()` reads the unit that `GLOBAL_UNIT_ASSIGNED_CONTEXT` points at (mm, cm, m, µm, in, ft). Geometry is always converted to mm. The badge shows **in** for inch/foot files and **mm** otherwise. Its tooltip names the file's own units. |
+
+Other changes:
+
+- Corpus generator `tools/make_m2_corpus.py` (OpenCascade via cadquery-ocp). It writes 4 good parts and 3 bad files, plus expected-value JSON for every part.
+- Worker protocol: transferables, terminate-on-cancel, and stage changes are never dropped by progress throttling.
+- `useStore` bug fix: selectors that depend on props or other hook values now update immediately.
+
+### Implemented (spec requirement IDs, changes since M1)
+
+| ID | Status | Notes |
+|---|---|---|
+| F-1 STEP AP203/AP214/AP242, single parts | **Done** | AP203, AP214IS, AP242DIS corpus files all load. Multi-body or assembly files load flattened, untested on a real assembly. |
+| F-6 IGES, BREP | Not started | Same library supports them; not wired |
+| V-1 Orbit / pan / zoom | **Done** | Unchanged from M1, now with models; zoom to cursor in both projections |
+| V-2 View cube / standard views | **Done** | 6 faces + Iso |
+| V-3 Ortho / perspective, ortho default | **Done** | |
+| V-4 Edge outlines over shaded faces | **Done** | B-rep face boundaries |
+| Units badge from the file | **Done** | |
+| Readable errors for bad files | **Done** | |
+| Responsiveness: progress, stages, cancel | **Done** | |
+| Responsiveness: no main-thread task > 50 ms | **Done** in automated tests; see known issue 3 | |
+| Performance: 1 MB STEP shown in < 5 s on a mid-range phone | **At risk**: see known issue 1 | |
+| Privacy / CSP | **Done** | No `'unsafe-eval'`: see spec deviations |
+
+### Automated tests
+
+Run on 2026-12-09 in the development container (Chrome for Testing 158, software WebGL).
+
+| Suite | Result |
+|---|---|
+| Typecheck (strict) | Pass |
+| Unit (Vitest) | **52 passed, 0 failed**. New: STEP units for every corpus file plus synthetic cm/m/µm/ft; header check; face-boundary edges; mesh merging; face lookup; **OpenCascade import of each corpus part in Node, face count and bounding box against expected JSON**; projection and shown-model store logic; terminate-on-cancel |
+| No-external-URL build check | Pass (6 files, both builds) |
+| E2E, Chromium desktop + Pixel 7 emulation, hosted + single-file | **84 passed, 0 failed, 0 flaky**, 8 skipped by design |
+| E2E, Firefox and WebKit | Not run here (browser downloads blocked); configured for CI |
+
+New M2 e2e tests, on both builds:
+
+- each good corpus file renders, with the expected face count, units badge, title, label and edges, framed in view, with no console/CSP errors or outside requests
+- each bad file gives its readable error and leaves the demo box
+- all 6 view-cube views by keyboard, plus a pointer click
+- ortho default and the toggle
+- removing the model returns to the demo and mm
+- the 1.6 MB plate shows staged progress, cancels mid-import, and a fresh worker loads the next file
+- no main-thread task over 50 ms while importing and viewing (Chrome trace)
+
+Measured load time for `plate_400_holes_mm.step` (1.6 MB, 406 faces, 43k triangles): 6.6–8.4 s here, including first-time WASM start, with tests running in parallel on a shared CPU. Pure OpenCascade time in Node on this machine: 4.4 s.
+
+### Manual checklist
+
+| # | Check | Result | Tester / device |
+|---|---|---|---|
+| 1 | Desktop, single file: each corpus STEP file renders and looks right (cube with hole, bracket with fillet and 2 holes, flange with 6 countersunk holes and chamfer, stepped shaft with groove) | Not yet tested | |
+| 2 | Units badge: **in** for `bracket_inch_AP214.step`, **mm** for the others; tooltip names the file's units | Not yet tested | |
+| 3 | View cube: each face gives the matching view; Iso returns home; the cube turns correctly while orbiting | Not yet tested | |
+| 4 | Ortho/Persp toggle: the part keeps its size and angle; ortho looks "flat" (parallel edges stay parallel) | Not yet tested | |
+| 5 | Bad files (`bad_*.step`): clear message, app keeps working | Not yet tested | |
+| 6 | `plate_400_holes_mm.step`: loading stages visible, Cancel works, time to first view on your desktop | Not yet tested | |
+| 7 | A real part from your CAD system (STEP export): renders, edges look right, units badge right, compare with your CAD | Not yet tested | |
+| 8 | iPhone and Android: load a corpus part from the single file; orbit/pan/pinch; view cube taps; time the plate | Not yet tested | |
+| 9 | M1 items still open: `?perf` badge, Cancel, phones, readability | Not yet tested | |
+
+### Known issues
+
+1. **Load time on phones (high).** The 1.6 MB plate takes about 7 s here. A mid-range phone will be slower, so the spec's "1 MB STEP shown in under 5 s on a phone" is likely missed for parts with hundreds of holes. Time is almost all inside OpenCascade (parse plus tessellation). Coarser display meshes help: 0.005 instead of 0.001 relative chord error halved the time in Node. Options for M11: an adaptive mesh setting, showing the bounding box first (spec), or caching the parsed shape for M3.
+2. **Single-file build is 10.5 MB (info).** As the spec predicted. Mostly the OpenCascade WASM.
+3. **Headless-CI long-task measurement (medium).** Headless Chrome renders WebGL in software, and every frame readback shows up as a 60–120 ms main-thread task that real GPUs don't have. The e2e freeze check therefore uses a Chrome trace and subtracts GPU-wait time; the in-app `?perf` badge is unchanged and is the check on real devices. Two real freezes found and fixed this way:
+   - first-use `toLocaleString`, which loads ICU data (~50 ms)
+   - shader recompiles after disposing the demo material (~60 ms)
+4. **First model draw (low).** On software WebGL, uploading a large model and compiling its shader can still take one long frame. Chunked GPU upload (spec) is still to do.
+5. **No IGES/BREP (low).** F-6 is a Could; the importer supports it but it isn't wired.
+6. **Notice timers (low).** A new notice restarts the 8 s timers of the others.
+7. **Embind patch (medium).** It's tied to occt-import-js 0.0.23. The build fails loudly if an upgrade changes the patched code.
+
+### Spec deviations
+
+- **No `'unsafe-eval'` in the CSP, so OCCT's Embind glue is patched at build time.** Two functions that build JS from strings (`craftInvokerFunction`, `__emval_get_method_caller`) are replaced with closures that do the same calls (`vite.config.ts`, `occtWithoutEval`). The alternative was loosening the spec's CSP.
+- The units badge shows only mm or in. cm, m and µm files display as mm, and foot files as in. The file's own unit appears in the tooltip and the file list.
+- Edges are B-rep face boundaries from the mesh, not exact B-rep curves (M3 adds exact edges for picking).
+- The STEP importer runs `?slow`-free; `?slow` still slows the catch-all importer for non-STEP files.
+
+### Next
+
+M3 — Picking and B-rep data:
+
+- exact surface type and parameters per face, and curve type per edge, from the M0 geometry decision
+- tap to pick faces, edges and vertices, with snapping and highlight
+- a debug panel showing the picked item's data ("cylinder, radius 10.000 mm")
+
+---
+
 ## M1 — Walking skeleton
 
 ### Summary
@@ -90,16 +208,18 @@ The person testing fills this in. Tester and device go in the last column.
 
 | # | Check | Result | Tester / device |
 |---|---|---|---|
-| 1 | Single-file build opens from file:// on desktop: demo box, no error | Not yet tested | |
-| 2 | Mouse: orbit, pan, zoom feel smooth and predictable; Fit and Iso work | Not yet tested | |
-| 3 | Drag a file onto the page: drop overlay, then name and size match the OS | Not yet tested | |
-| 4 | `?slow`: loading card, rising bar, Cancel works | Not yet tested | |
+| 1 | Single-file build opens from file:// on desktop: demo box, no error | **Passed** | User / Chrome or Edge desktop, 2026-12-09 |
+| 2 | Mouse: orbit, pan, zoom feel smooth and predictable; Fit and Iso work | **Passed** | User / Chrome or Edge desktop |
+| 3 | Drag a file onto the page: drop overlay, then name and size match the OS | **Passed after change**: user asked for the short size only (byte count removed) | User / Chrome or Edge desktop |
+| 4 | `?slow`: loading card, rising bar, Cancel works | Partly: card and bar **passed**; Cancel not confirmed | User / Chrome or Edge desktop |
 | 5 | `?perf`: badge stays "No long tasks" while orbiting and adding files | Not yet tested | |
 | 6 | Phone (iPhone): opens; one-finger orbit, two-finger pan, pinch-zoom; Open files works | Not yet tested | |
 | 7 | Phone (Android): same as 6 | Not yet tested | |
 | 8 | Phone: single-file HTML opens from Files / Downloads / mail attachment | Not yet tested | |
 | 9 | Readability: units badge and file size legible at arm's length | Not yet tested | |
 | 10 | Hosted build on GitHub Pages matches the single-file build | Not yet tested (needs deploy) | |
+
+Changes made from M1 QA (commit "M1 QA fixes"): file size shows the short form only; the title is "3D Model Author View - " plus the first 8 characters of the STEP file name, in both the top bar and the browser tab ("Machinist View" in View mode, which arrives in M7).
 
 ### Known issues
 

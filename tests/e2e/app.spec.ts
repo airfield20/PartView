@@ -1,4 +1,4 @@
-import { camera, canvasCenter, expect, openApp, sameDir, settle, STEP_FILE, targets, test } from './fixtures';
+import { camera, canvasCenter, expect, openApp, sameDir, settle, STEP_FILE, targets, test, waitForFile, appLongTasks } from './fixtures';
 
 for (const target of targets) {
   test.describe(`${target.name} build`, () => {
@@ -78,6 +78,7 @@ for (const target of targets) {
       await expect(item.getByTestId('file-name')).toHaveText('cube_hole_AP214IS.step');
       await expect(item.getByTestId('file-size')).toHaveText('18.6 KB');
       await expect(item.getByText(/bytes/)).toHaveCount(0);
+      await waitForFile(page);
       await expect(item.getByTestId('file-detected')).toContainText('STEP model');
       await expect(page.getByTestId('doc-title')).toHaveText('3D Model Author View - cube_hol');
       await expect(page).toHaveTitle('3D Model Author View - cube_hol');
@@ -104,18 +105,20 @@ for (const target of targets) {
     });
 
     test('loading animation follows worker progress and can be cancelled', async ({ page }) => {
+      // A non-STEP file goes through the catch-all importer, which ?slow slows down.
+      const big = { name: 'print.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(200_000, 7) };
       await openApp(page, target.url('?slow'));
-      await page.getByTestId('file-input').setInputFiles(STEP_FILE);
+      await page.getByTestId('file-input').setInputFiles(big);
       const loading = page.getByTestId('loading');
       await expect(loading).toBeVisible();
       await expect(page.getByTestId('loading-stage')).toHaveText('Reading');
       const bar = loading.getByRole('progressbar');
       await expect.poll(async () => Number(await bar.getAttribute('aria-valuenow'))).toBeGreaterThan(20);
       await expect(loading).toBeHidden({ timeout: 10_000 });
-      await expect(page.getByTestId('file-detected')).toContainText('STEP model');
+      await expect(page.getByTestId('file-detected')).toContainText('Unrecognized type');
 
       // Second file: cancel half-way.
-      await page.getByTestId('file-input').setInputFiles(STEP_FILE);
+      await page.getByTestId('file-input').setInputFiles(big);
       await expect(loading).toBeVisible();
       await page.getByTestId('loading-cancel').click();
       await expect(loading).toBeHidden();
@@ -170,25 +173,25 @@ for (const target of targets) {
       expect(await context.cookies()).toEqual([]);
     });
 
-    test('no main-thread task over 50 ms during the test steps', async ({ page, browserName, isMobile }) => {
-      test.skip(browserName !== 'chromium', 'the Long Tasks API exists only in Chromium; other engines are checked by hand with ?perf');
+    test('no main-thread task over 50 ms during the test steps', async ({ page, browser, browserName, isMobile }) => {
+      test.skip(browserName !== 'chromium', 'needs Chrome tracing; other engines are checked by hand with ?perf');
       await openApp(page, target.url('?perf'));
       await expect(page.getByTestId('perf-badge')).toBeVisible();
-      await page.getByTestId('file-input').setInputFiles(STEP_FILE);
-      await expect(page.getByTestId('file-detected')).toBeVisible();
-      if (!isMobile) {
-        const c = await canvasCenter(page);
-        await page.mouse.move(c.x, c.y);
-        await page.mouse.down();
-        await page.mouse.move(c.x + 200, c.y + 50, { steps: 20 });
-        await page.mouse.up();
-        await page.mouse.wheel(0, -400);
-      }
-      await page.getByTestId('fit-view').click();
-      await settle(page);
-      const entries = await page.evaluate(() => (globalThis as any).__csvPerf.entries);
-      expect(entries).toEqual([]);
-      await expect(page.getByTestId('perf-badge')).toHaveText('✓ No long tasks');
+      const long = await appLongTasks(browser, page, async () => {
+        await page.getByTestId('file-input').setInputFiles(STEP_FILE);
+        await waitForFile(page);
+        if (!isMobile) {
+          const c = await canvasCenter(page);
+          await page.mouse.move(c.x, c.y);
+          await page.mouse.down();
+          await page.mouse.move(c.x + 200, c.y + 50, { steps: 20 });
+          await page.mouse.up();
+          await page.mouse.wheel(0, -400);
+        }
+        await page.getByTestId('fit-view').click();
+        await settle(page);
+      });
+      expect(long).toEqual([]);
     });
   });
 }

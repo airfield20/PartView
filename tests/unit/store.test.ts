@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { displayTitle, initialState, reducer, stripExtension, type State } from '../../src/store/state';
+import { displayTitle, initialState, reducer, shownModelId, stripExtension, type State } from '../../src/store/state';
 import { createStore } from '../../src/store/store';
 import { startTask, cancelTask } from '../../src/store/tasks';
 
@@ -102,6 +102,25 @@ describe('store reducer', () => {
     let t = add(initialState(), 'x', 'PART123');
     t = reducer(t, { type: 'file/loaded', id: 'x', info: { detected: 'step' } });
     expect(displayTitle(t)).toBe('3D Model Author View - PART123');
+  });
+
+  it('opens in orthographic projection and toggles', () => {
+    let s = initialState();
+    expect(s.view.projection).toBe('ortho');
+    s = reducer(s, { type: 'view/projection', projection: 'perspective' });
+    expect(s.view.projection).toBe('perspective');
+    expect(reducer(s, { type: 'view/projection', projection: 'perspective' })).toBe(s);
+  });
+
+  it('shows the first loaded STEP model; failed STEP files never name the document', () => {
+    let s = initialState();
+    s = reducer(s, { type: 'file/added', file: { id: 'a', name: 'broken.step', type: 'step', bytes: 1 } });
+    s = reducer(s, { type: 'file/added', file: { id: 'b', name: 'good_part.step', type: 'step', bytes: 1 } });
+    expect(shownModelId(s)).toBeNull(); // neither has loaded yet
+    s = reducer(s, { type: 'file/failed', id: 'a', error: 'bad' });
+    s = reducer(s, { type: 'file/loaded', id: 'b', info: {} });
+    expect(shownModelId(s)).toBe('b');
+    expect(displayTitle(s)).toBe('3D Model Author View - good_par');
   });
 
   it('strips extensions', () => {

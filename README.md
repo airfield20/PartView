@@ -4,7 +4,7 @@ Everything produced so far for the CAD Share Viewer: a static web app that lets 
 
 Snapshot date: 2026-12-09.
 
-## App (current milestone: M1 walking skeleton)
+## App (current milestone: M2 STEP viewing)
 
 Requires Node 22.
 
@@ -18,7 +18,8 @@ npm run test:e2e       # Playwright: Chromium, Firefox, WebKit, phone; both buil
 npm test               # all of the above
 ```
 
-QA URL options: `?slow` makes file loading slow so the loading animation is visible; `?perf` shows the long-task badge.
+QA URL options: `?slow` slows loading of non-STEP files so the loading animation is visible; `?perf` shows the long-task badge.
+Test parts: `test-files/` (expected values in `test-files/expected/`), regenerated with `python tools/make_m2_corpus.py` (needs `pip install cadquery-ocp`).
 Status, test results and the manual checklist live in `docs/IMPLEMENTED.md`.
 
 ## Contents

@@ -11,6 +11,7 @@
 /** Stage names shown by the app-wide loading animation (spec: Responsiveness). */
 export type Stage =
   | 'Reading'
+  | 'Starting importer'
   | 'Downloading'
   | 'Decrypting'
   | 'Decompressing'
@@ -42,6 +43,7 @@ export interface Port {
   addEventListener(type: 'message', listener: (ev: MessageEvent) => void): void;
   removeEventListener?(type: 'message', listener: (ev: MessageEvent) => void): void;
   start?(): void;
+  terminate?(): void;
 }
 
 export class CancelledError extends Error {
@@ -69,13 +71,41 @@ interface Pending {
   cleanup: () => void;
 }
 
+export interface ClientOptions {
+  /**
+   * Cancel by terminating the worker instead of asking it to stop. For workers whose
+   * operations run one long synchronous call (WASM) that can't check for cancellation.
+   * Every call in flight on that worker is cancelled; the next call starts a fresh worker.
+   */
+  terminateOnCancel?: boolean;
+}
+
 /** Main-thread side. Creates its worker lazily on first call. */
 export class WorkerClient<Ops extends OpMap> {
   private port: Port | null = null;
   private nextId = 1;
   private pending = new Map<number, Pending>();
 
-  constructor(private readonly factory: () => Port) {}
+  constructor(
+    private readonly factory: () => Port,
+    private readonly options: ClientOptions = {},
+  ) {}
+
+  private terminate(): void {
+    this.port?.terminate?.();
+    this.port = null;
+    const all = [...this.pending.values()];
+    this.pending.clear();
+    all.forEach((p) => {
+      p.cleanup();
+      p.reject(new CancelledError());
+    });
+  }
+
+  /** Start the worker now if it isn't running (calls start it lazily otherwise). */
+  start(): void {
+    this.ensurePort();
+  }
 
   private ensurePort(): Port {
     if (this.port) return this.port;
@@ -111,7 +141,10 @@ export class WorkerClient<Ops extends OpMap> {
         reject(new CancelledError());
         return;
       }
-      const onAbort = () => port.postMessage({ kind: 'cancel', id } satisfies ToWorker);
+      const onAbort = () => {
+        if (this.options.terminateOnCancel) this.terminate();
+        else port.postMessage({ kind: 'cancel', id } satisfies ToWorker);
+      };
       opts.signal?.addEventListener('abort', onAbort, { once: true });
       this.pending.set(id, {
         resolve: resolve as (v: unknown) => void,
@@ -135,6 +168,8 @@ export interface OpContext {
   signal: AbortSignal;
   /** Throws CancelledError if the caller cancelled. Call between chunks of work. */
   throwIfCancelled(): void;
+  /** Hand these buffers to the main thread with the result instead of copying them. */
+  transfer(...items: Transferable[]): void;
 }
 
 export type Handlers<Ops extends OpMap> = {
@@ -156,7 +191,12 @@ export function serve<Ops extends OpMap>(port: Port, handlers: Handlers<Ops>): v
     const ac = new AbortController();
     controllers.set(msg.id, ac);
     let lastSent = 0;
+    let lastStage: Stage | null = null;
+    const transfers: Transferable[] = [];
     const ctx: OpContext = {
+      transfer(...items) {
+        transfers.push(...items);
+      },
       signal: ac.signal,
       throwIfCancelled() {
         if (ac.signal.aborted) throw new CancelledError();
@@ -164,8 +204,10 @@ export function serve<Ops extends OpMap>(port: Port, handlers: Handlers<Ops>): v
       progress(stage, done, total) {
         const now = Date.now();
         const final = total !== null && done >= total;
-        if (!final && now - lastSent < 50) return;
+        // A new stage is always sent, so the loading card never skips a stage.
+        if (!final && stage === lastStage && now - lastSent < 50) return;
         lastSent = now;
+        lastStage = stage;
         port.postMessage({ kind: 'progress', id: msg.id, stage, done, total } satisfies FromWorker);
       },
     };
@@ -174,7 +216,7 @@ export function serve<Ops extends OpMap>(port: Port, handlers: Handlers<Ops>): v
       const handler = handlers[msg.op as keyof Ops];
       if (!handler) throw new Error(`Unknown worker operation "${msg.op}"`);
       const value = await handler(msg.payload as Ops[keyof Ops]['payload'], ctx);
-      port.postMessage({ kind: 'result', id: msg.id, value } satisfies FromWorker);
+      port.postMessage({ kind: 'result', id: msg.id, value } satisfies FromWorker, transfers);
     } catch (err) {
       const cancelled = isCancelled(err) || ac.signal.aborted;
       const message = err instanceof Error ? err.message : String(err);

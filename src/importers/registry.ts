@@ -13,6 +13,10 @@ export interface ImportContext {
 export interface ImportResult {
   /** Short summary shown in the files panel and kept in store (plain data). */
   info: Record<string, string | number>;
+  /** Displayable content (e.g. a StepModel). Kept beside the store, in memory only. */
+  model?: unknown;
+  /** Display units the file asks for (STEP units), applied when this file is the one shown. */
+  displayUnits?: 'mm' | 'in';
 }
 
 export interface Importer {

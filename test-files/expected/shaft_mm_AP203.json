@@ -1,0 +1,25 @@
+{
+  "file": "shaft_mm_AP203.step",
+  "schema": "AP203",
+  "units": "mm",
+  "brepFaces": 13,
+  "bboxMm": {
+    "min": [
+      0.0,
+      -15.0,
+      -15.0
+    ],
+    "max": [
+      140.0,
+      15.0,
+      15.0
+    ],
+    "size": [
+      140.0,
+      30.0,
+      30.0
+    ]
+  },
+  "bytes": 27788,
+  "note": "140 mm turned shaft with groove and fillets"
+}

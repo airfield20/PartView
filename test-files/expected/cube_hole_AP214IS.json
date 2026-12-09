@@ -1,0 +1,24 @@
+{
+  "file": "cube_hole_AP214IS.step",
+  "units": "mm",
+  "brepFaces": 7,
+  "bboxMm": {
+    "min": [
+      0,
+      0,
+      0
+    ],
+    "max": [
+      50,
+      50,
+      50
+    ],
+    "size": [
+      50,
+      50,
+      50
+    ]
+  },
+  "bytes": 19035,
+  "note": "50 mm cube, 20 mm through hole along Z"
+}

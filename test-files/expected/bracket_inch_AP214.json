@@ -1,0 +1,25 @@
+{
+  "file": "bracket_inch_AP214.step",
+  "schema": "AP214IS",
+  "units": "in",
+  "brepFaces": 17,
+  "bboxMm": {
+    "min": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "max": [
+      76.2,
+      50.8,
+      38.1
+    ],
+    "size": [
+      76.2,
+      50.8,
+      38.1
+    ]
+  },
+  "bytes": 47637,
+  "note": "3 x 2 x 1.5 in L-bracket; file units are inches"
+}

@@ -6,7 +6,7 @@ import { createStore } from '../../src/store/store';
 import { fileContent } from '../../src/store/content';
 import { CancelledError } from '../../src/workers/protocol';
 import { fnv1a, hex32, sniff } from '../../src/workers/inspect';
-import { formatBytes, formatExactBytes, percent } from '../../src/ui/format';
+import { formatBytes, formatExactBytes, formatInt, percent } from '../../src/ui/format';
 
 const fake = (type: string, priority: number, handles: (n: string) => boolean, load?: Importer['load']): Importer => ({
   type,
@@ -124,6 +124,10 @@ describe('format', () => {
     expect(formatBytes(5 * 1024 * 1024)).toBe('5.00 MB');
     expect(formatExactBytes(19035)).toBe('19,035 bytes');
     expect(formatExactBytes(1)).toBe('1 byte');
+    expect(formatExactBytes(1585512)).toBe('1,585,512 bytes');
+  });
+  it('groups thousands without Intl', () => {
+    expect([0, 12, 999, 1000, 43212, 1234567, -1234].map(formatInt)).toEqual(['0', '12', '999', '1,000', '43,212', '1,234,567', '-1,234']);
   });
   it('computes percent', () => {
     expect(percent(5, 10)).toBe(50);

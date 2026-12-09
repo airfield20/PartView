@@ -5,18 +5,33 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
 import { cancelTask } from '../store/tasks';
-import { displayTitle, type Task } from '../store/state';
+import { displayTitle, shownModelId, type Task } from '../store/state';
+import { modelContent } from '../store/content';
+import type { StepModel } from '../importers/stepModel';
+import { ViewCube } from './ViewCube';
 import { openFiles, removeFile } from '../boot/boot';
 import type { ImporterRegistry } from '../importers/registry';
 import { Viewer, webgl2Available } from '../viewer/viewer';
 import type { PerfMonitor } from '../perf/longTasks';
-import { DETECTED_LABEL, formatBytes, percent } from './format';
+import { DETECTED_LABEL, formatBytes, formatInt, percent } from './format';
+
+const UNIT_NAMES: Record<string, string> = {
+  mm: 'millimetres',
+  cm: 'centimetres',
+  m: 'metres',
+  um: 'micrometres',
+  in: 'inches',
+  ft: 'feet',
+  unknown: 'unstated units (read as millimetres)',
+};
 
 /** Show the loading animation only for operations that last longer than this. */
 const LOADING_DELAY_MS = 150;
 
 export function App({ importers, perf }: { importers: ImporterRegistry; perf: PerfMonitor | null }) {
   const viewerRef = useRef<Viewer | null>(null);
+  const [viewer, setViewer] = useState<Viewer | null>(null);
+  const projection = useStore((s) => s.view.projection);
   const fileInput = useRef<HTMLInputElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const add = (files: FileList | File[] | null) => {
@@ -30,7 +45,8 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
       <TopBar />
       <main class="main">
         <section class="viewport" aria-label="3D viewer">
-          <ViewerPane viewerRef={viewerRef} />
+          <ViewerPane viewerRef={viewerRef} onViewer={setViewer} />
+          <ViewCube viewer={viewer} />
           <LoadingIndicator />
           <div class="toolbar" role="toolbar" aria-label="View">
             <button type="button" class="btn primary" onClick={() => fileInput.current?.click()} data-testid="open-files">
@@ -41,6 +57,19 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
             </button>
             <button type="button" class="btn" onClick={() => viewerRef.current?.resetView()} data-testid="reset-view" title="Reset to iso view">
               <Icon d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5" /> Iso
+            </button>
+            <button
+              type="button"
+              class="btn"
+              onClick={() =>
+                store.dispatch({ type: 'view/projection', projection: projection === 'ortho' ? 'perspective' : 'ortho' })
+              }
+              data-testid="projection-toggle"
+              aria-pressed={projection === 'ortho'}
+              title={projection === 'ortho' ? 'Orthographic view (click for perspective)' : 'Perspective view (click for orthographic)'}
+            >
+              <Icon d={projection === 'ortho' ? 'M5 5h14v14H5z' : 'M7 6h10l3 12H4L7 6Z'} />
+              {projection === 'ortho' ? 'Ortho' : 'Persp'}
             </button>
           </div>
         </section>
@@ -68,6 +97,10 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
 function TopBar() {
   const title = useStore(displayTitle);
   const units = useStore((s) => s.sessionUnits.display);
+  const fileUnits = useStore((s) => {
+    const id = shownModelId(s);
+    return id ? String(s.loaded[id]?.info?.fileUnits ?? '') : '';
+  });
   useEffect(() => {
     document.title = title;
   }, [title]);
@@ -82,16 +115,25 @@ function TopBar() {
       <div class="doc-title" data-testid="doc-title" title={title}>
         {title}
       </div>
-      <div class="units-badge" data-testid="units-badge" title="Display units for this session">
+      <div
+        class="units-badge"
+        data-testid="units-badge"
+        title={fileUnits ? `Display units: ${units}. The STEP file is in ${UNIT_NAMES[fileUnits] ?? fileUnits}.` : `Display units: ${units}`}
+      >
         {units}
       </div>
     </header>
   );
 }
 
-function ViewerPane({ viewerRef }: { viewerRef: { current: Viewer | null } }) {
+function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | null }; onViewer: (v: Viewer | null) => void }) {
   const host = useRef<HTMLDivElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const modelId = useStore(shownModelId);
+  const modelName = useStore((s) => (modelId ? s.manifest.files.find((f) => f.id === modelId)?.name ?? '' : ''));
+  const displayUnits = useStore((s) => (modelId ? (s.loaded[modelId]?.info?.displayUnits as 'mm' | 'in' | undefined) : undefined));
+  const projection = useStore((s) => s.view.projection);
   useEffect(() => {
     if (!host.current) return;
     if (!webgl2Available()) {
@@ -101,14 +143,37 @@ function ViewerPane({ viewerRef }: { viewerRef: { current: Viewer | null } }) {
     const v = new Viewer(host.current, {
       onContextLost: () => setProblem('The graphics context was lost. Reload the page to restore the 3D view.'),
     });
+    v.setProjection(store.getState().view.projection);
     v.showDemo();
     viewerRef.current = v;
+    onViewer(v);
+    setReady(true);
     (globalThis as { __csvViewer?: Viewer }).__csvViewer = v;
     return () => {
       v.dispose();
       viewerRef.current = null;
+      onViewer(null);
     };
   }, []);
+
+  // Show the first loaded STEP model, or the demo box when there is none.
+  useEffect(() => {
+    const v = viewerRef.current;
+    if (!v || !ready) return;
+    const model = modelId ? modelContent.get<StepModel>(modelId) : undefined;
+    if (model) v.showModel(model);
+    else v.showDemo();
+  }, [modelId, ready]);
+
+  // The units badge follows the shown model's file units, and returns to the document's units without one.
+  useEffect(() => {
+    const display = displayUnits ?? store.getState().manifest.units.display;
+    store.dispatch({ type: 'units/session', units: { display } });
+  }, [modelId, displayUnits]);
+
+  useEffect(() => {
+    viewerRef.current?.setProjection(projection);
+  }, [projection, ready]);
   return (
     <div class="viewer-host" ref={host} data-testid="viewer">
       {problem && (
@@ -116,7 +181,11 @@ function ViewerPane({ viewerRef }: { viewerRef: { current: Viewer | null } }) {
           {problem}
         </div>
       )}
-      {!problem && <div class="demo-label">Demo box · 50 mm cube</div>}
+      {!problem && (
+        <div class="demo-label" data-testid="shown-label">
+          {modelId ? modelName : 'Demo box · 50 mm cube'}
+        </div>
+      )}
     </div>
   );
 }
@@ -188,8 +257,8 @@ function FilesPanel({ open, onToggle }: { open: boolean; onToggle: () => void })
         <h2 class="panel-title">Files</h2>
         {files.length === 0 ? (
           <p class="empty">
-            Drop any file on the page, or use <strong>Open files</strong>. M1 shows each file's name and size; the STEP
-            model view arrives in M2.
+            Drop a STEP file (.step, .stp) on the page, or use <strong>Open files</strong>. Other files are listed with
+            their size; prints arrive in M9.
           </p>
         ) : (
           <ul class="file-list" data-testid="file-list">
@@ -207,13 +276,23 @@ function FilesPanel({ open, onToggle }: { open: boolean; onToggle: () => void })
                     </div>
                     <div class="file-meta">
                       {l?.status === 'loading' && <span>Reading…</span>}
-                      {l?.status === 'ready' && (
+                      {l?.status === 'ready' && f.type === 'step' && (
+                        <span data-testid="file-detected">
+                          STEP model · {l.info?.faces} faces · {formatInt(Number(l.info?.triangles))} triangles · file units{' '}
+                          <span data-testid="file-units">{String(l.info?.fileUnits)}</span>
+                        </span>
+                      )}
+                      {l?.status === 'ready' && f.type !== 'step' && (
                         <span data-testid="file-detected">
                           {DETECTED_LABEL[detected ?? 'unknown'] ?? detected} · id {String(l.info?.fingerprint ?? '')}
                         </span>
                       )}
                       {l?.status === 'cancelled' && <span class="warn">Cancelled</span>}
-                      {l?.status === 'error' && <span class="err">Error: {l.error}</span>}
+                      {l?.status === 'error' && (
+                        <span class="err" data-testid="file-error">
+                          {l.error}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <button
@@ -231,7 +310,7 @@ function FilesPanel({ open, onToggle }: { open: boolean; onToggle: () => void })
           </ul>
         )}
         <p class="build-info" data-testid="build-info">
-          Milestone M1 · {__BUILD_TARGET__} build · v{__APP_VERSION__}
+          Milestone M2 · {__BUILD_TARGET__} build · v{__APP_VERSION__}
         </p>
       </div>
     </aside>
@@ -290,6 +369,12 @@ function DropZone({ onFiles }: { onFiles: (f: File[]) => void }) {
 
 function Notices() {
   const notices = useStore((s) => s.notices);
+  useEffect(() => {
+    const timers = notices
+      .filter((n) => n.ttlMs)
+      .map((n) => setTimeout(() => store.dispatch({ type: 'notice/dismissed', id: n.id }), n.ttlMs));
+    return () => timers.forEach(clearTimeout);
+  }, [notices]);
   if (notices.length === 0) return null;
   return (
     <div class="notices" aria-live="assertive">

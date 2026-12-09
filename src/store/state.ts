@@ -52,6 +52,8 @@ export interface Notice {
   id: string;
   level: 'info' | 'error';
   text: string;
+  /** Close by itself after this many ms (for messages also shown elsewhere, e.g. in the file list). */
+  ttlMs?: number;
 }
 
 export interface PickResult {
@@ -76,7 +78,7 @@ export const initialState = (): State => ({
   manifest: { v: 1, title: 'Untitled', units: { display: 'mm', decimals: 3 }, files: [] },
   loaded: {},
   selection: null,
-  view: { projection: 'perspective' },
+  view: { projection: 'ortho' },
   sessionUnits: { display: 'mm', decimals: 3 },
   mode: 'author',
   tasks: [],
@@ -96,7 +98,8 @@ export type Action =
   | { type: 'notice/dismissed'; id: string }
   | { type: 'selection/set'; selection: PickResult | null }
   | { type: 'units/session'; units: Partial<Units> }
-  | { type: 'title/set'; title: string };
+  | { type: 'title/set'; title: string }
+  | { type: 'view/projection'; projection: 'perspective' | 'ortho' };
 
 export function reducer(state: State, action: Action): State {
   switch (action.type) {
@@ -141,6 +144,9 @@ export function reducer(state: State, action: Action): State {
       const decimals = clampDecimals(action.units.decimals ?? state.sessionUnits.decimals);
       return { ...state, sessionUnits: { display: action.units.display ?? state.sessionUnits.display, decimals } };
     }
+    case 'view/projection':
+      if (state.view.projection === action.projection) return state;
+      return { ...state, view: { ...state.view, projection: action.projection } };
     case 'title/set':
       return { ...state, manifest: { ...state.manifest, title: action.title.trim() || 'Untitled' } };
     default: {
@@ -159,9 +165,23 @@ function clampDecimals(n: number): number {
   return Math.max(0, Math.min(6, Math.round(n)));
 }
 
-/** A file counts as a STEP model by its extension, or by its header once the importer has read it. */
+/**
+ * A file counts as a STEP model by its extension, or by its header once the importer has read it.
+ * A STEP file that failed or was cancelled doesn't count, so it never names the document.
+ */
 export function isStepFile(state: State, f: ManifestFile): boolean {
+  const status = state.loaded[f.id]?.status;
+  if (status === 'error' || status === 'cancelled') return false;
   return /\.(step|stp)$/i.test(f.name) || f.type === 'step' || state.loaded[f.id]?.info?.detected === 'step';
+}
+
+/**
+ * The model shown in the 3D view: the first STEP file that has loaded.
+ * (v1 targets single parts; the M1 demo box shows while there is none.)
+ */
+export function shownModelId(state: State): string | null {
+  const f = state.manifest.files.find((f) => f.type === 'step' && state.loaded[f.id]?.status === 'ready');
+  return f ? f.id : null;
 }
 
 /**

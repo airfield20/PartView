@@ -47,6 +47,38 @@ afterEach(() => {
 });
 
 describe('worker message layer', () => {
+  it('can cancel by terminating the worker, then starts a fresh one', async () => {
+    let made = 0;
+    let terminated = 0;
+    const client = new WorkerClient<Ops>(
+      () => {
+        made++;
+        const ch = new MessageChannel();
+        channels.push(ch);
+        serve<Ops>(adapt(ch.port2), {
+          echo: ({ x }) => ({ y: x * 2 }),
+          // Never checks for cancellation, like a long synchronous WASM call.
+          count: ({ n, delayMs }) => new Promise((r) => setTimeout(() => r(n), delayMs)),
+          fail: () => {
+            throw new Error('x');
+          },
+        });
+        return { ...adapt(ch.port1), terminate: () => terminated++ };
+      },
+      { terminateOnCancel: true },
+    );
+    const ac = new AbortController();
+    const p = client.call('count', { n: 1, delayMs: 10_000 }, { signal: ac.signal });
+    ac.abort();
+    await expect(p).rejects.toBeInstanceOf(CancelledError);
+    expect(terminated).toBe(1);
+    expect(client.inFlight).toBe(0);
+    client.start(); // a fresh worker exists before the next call is built
+    expect(made).toBe(2);
+    await expect(client.call('echo', { x: 2 })).resolves.toEqual({ y: 4 });
+    expect(made).toBe(2);
+  });
+
   it('returns results', async () => {
     const c = setup();
     await expect(c.call('echo', { x: 21 })).resolves.toEqual({ y: 42 });

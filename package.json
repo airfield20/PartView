@@ -17,6 +17,7 @@
     "preview": "vite preview --outDir dist"
   },
   "dependencies": {
+    "occt-import-js": "^0.0.23",
     "preact": "^10.27.0",
     "three": "^0.180.0"
   },

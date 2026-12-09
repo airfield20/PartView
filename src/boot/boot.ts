@@ -9,7 +9,7 @@
  * openPackage(bytes) stays the single entry point for every package source.
  */
 import type { Store } from '../store/store';
-import { fileContent } from '../store/content';
+import { fileContent, modelContent } from '../store/content';
 import { startTask } from '../store/tasks';
 import type { ImporterRegistry } from '../importers/registry';
 import { isCancelled } from '../workers/protocol';
@@ -80,7 +80,9 @@ async function openOneFile(file: File, { store, importers }: BootDeps): Promise<
   const task = startTask(store, file.name);
   try {
     const result = await importer.load(file, file.name, { onProgress: task.progress, signal: task.signal });
-    store.dispatch({ type: 'file/loaded', id, info: result.info });
+    if (result.model !== undefined) modelContent.set(id, result.model);
+    const info = result.displayUnits ? { ...result.info, displayUnits: result.displayUnits } : result.info;
+    store.dispatch({ type: 'file/loaded', id, info });
   } catch (err) {
     if (isCancelled(err)) {
       store.dispatch({ type: 'file/cancelled', id });
@@ -89,7 +91,8 @@ async function openOneFile(file: File, { store, importers }: BootDeps): Promise<
       store.dispatch({ type: 'file/failed', id, error: message });
       store.dispatch({
         type: 'notice/shown',
-        notice: { id: `fail-${id}`, level: 'error', text: `Couldn't open "${file.name}": ${message}` },
+        // The error also stays in the file list, so the notice closes itself.
+        notice: { id: `fail-${id}`, level: 'error', text: `Couldn't open "${file.name}": ${message}`, ttlMs: 8000 },
       });
     }
   } finally {
@@ -99,6 +102,7 @@ async function openOneFile(file: File, { store, importers }: BootDeps): Promise<
 
 export function removeFile(id: string, store: Store): void {
   fileContent.delete(id);
+  modelContent.delete(id);
   store.dispatch({ type: 'file/removed', id });
 }
 
