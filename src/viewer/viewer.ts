@@ -84,7 +84,7 @@ const VIEW_DIRS: Record<StandardView, Vector3> = {
 };
 
 /** How long a view cube click takes to turn the camera (slow enough to follow, user request). */
-const VIEW_ANIM_MS = 800;
+const VIEW_ANIM_MS = 500;
 /** Shape of the view turn's ease in and out: lower is quicker to start and stop, with a lower top speed. */
 const VIEW_EASE_POWER = 1.5;
 

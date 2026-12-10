@@ -120,12 +120,12 @@ for (const target of targets) {
       expect((await camera(page)).dir[2]).toBeCloseTo(1, 2);
     });
 
-    test('a view cube click turns the camera smoothly (about 0.8 s); reduced motion jumps', async ({ page }) => {
+    test('a view cube click turns the camera smoothly (0.5 s); reduced motion jumps', async ({ page }) => {
       await openApp(page, target.url());
       await settle(page);
       const start = await camera(page);
       await page.getByTestId('view-top').click();
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(150);
       const mid = await camera(page);
       expect(await page.evaluate(() => (globalThis as any).__csvViewer.animating)).toBe(true);
       // Part way: neither where it started nor at the top yet.
@@ -137,7 +137,7 @@ for (const target of targets) {
       // Grabbing the view stops the animation where it is.
       await page.getByTestId('view-front').focus(); // edge-on from the top, so use the keyboard
       await page.keyboard.press('Enter');
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(120);
       const c = await canvasCenter(page);
       await page.mouse.move(c.x, c.y);
       await page.mouse.down();
