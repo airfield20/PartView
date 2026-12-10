@@ -27,6 +27,7 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 | Edge data | Curve type and parameters: line (ends), circle (centre, axis, radius, arc angle), ellipse; length; the faces on each side; seam flag; end vertices. |
 | Vertices and adjacency | Vertex points and the edges meeting at each one; faces ↔ edges ↔ vertices. |
 | Exact bounding box | From the B-rep (not the mesh): matches the CAD box to 1×10⁻⁶ mm. |
+| Demo box | The startup demo box is a real model with B-rep data (`src/viewer/demoModel.ts`): its edges, corners and faces hover and pick like an imported part's. |
 | Drawing | B-rep edges drawn **2 px** wide (screen-space lines), corners as **6 px dots** (QA request). |
 | Test parts in the app | Files panel → **Test parts**: all corpus parts and the three bad files, opened with one tap through the normal file path. Packed at build time by `scripts/sample-parts.mjs` (QA request: no unzipping or uploading). |
 | Hover preview | With a mouse, the item a click would pick is highlighted light orange, and the cursor becomes a pointer. |
@@ -53,7 +54,7 @@ Run on 2026-12-09 (Chrome for Testing 158, software WebGL).
 | Typecheck (strict) | Pass |
 | Unit (Vitest) | **53 passed**. New: every generated corpus part extracted in Node with the app's code and compared face by face with the OpenCascade ground truth (types and parameters within 10⁻³ mm / 10⁻³°, circle radii and line lengths, exact bounding box); cube topology (8 corners, 12 × 50 mm edges, 2 × R10 circles, every edge between 2 faces); circle fit; readable error for a damaged file |
 | No-external-URL check | Pass |
-| E2E, Chromium desktop + Pixel 7, hosted + single-file | **110 passed, 0 failed, 0 flaky**, 30 skipped by design |
+| E2E, Chromium desktop + Pixel 7, hosted + single-file | **114 passed, 0 failed, 0 flaky**, 30 skipped by design |
 | E2E, Firefox and WebKit | Not run here; configured for CI |
 
 New M3 e2e tests (both builds):
@@ -77,6 +78,7 @@ Load time for the 1.6 MB plate: 6.9–9.5 s here (tests in parallel, software re
 
 | # | Check | Result | Tester / device |
 |---|---|---|---|
+| 0b | M3 second build: QA "hovering an edge doesn't light up or click" | **Failed → fixed**: the startup demo box had no B-rep data, so its edges and corners weren't pickable. The demo box is now a real model (6 faces, 12 edges, 8 corners) and picks like a part. | User / desktop, 2026-12-09 |
 | 0 | M3 first build: QA feedback "edges and vertices aren't clickable; parts must be inside the HTML" | **Failed → changed**: 2× thicker edges, visible corner dots, mouse zones 2× drawn width, hover preview, Test parts list | User / desktop, 2026-12-09 |
 | 1 | Desktop: open `cube_hole_AP214IS.step`, click the hole → "cylinder, radius 10.000 mm"; click the top face → normal (0, 0, 1) | Not yet tested | |
 | 2 | Desktop: click edges and corners of each test part; the highlight matches what you clicked | Not yet tested | |

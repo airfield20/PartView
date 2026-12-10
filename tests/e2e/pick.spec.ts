@@ -10,6 +10,27 @@ const highlighted = (page: import('@playwright/test').Page) =>
 
 for (const target of targets) {
   test.describe(`${target.name} build · picking`, () => {
+    test('demo box (first thing users see): edges, corners and faces hover and pick', async ({ page, isMobile }) => {
+      await openApp(page, target.url());
+      if (!isMobile) {
+        const e = (await findPick(page, 'edge', 'line'))!;
+        await page.mouse.move(e.x, e.y);
+        await expect.poll(() => page.evaluate(() => (globalThis as any).__csvViewer.renderer.domElement.style.cursor)).toBe('pointer');
+        await page.mouse.click(e.x, e.y);
+        await expect(panel(page)).toHaveText('line, length 50.000 mm');
+        const c = (await findPick(page, 'vertex', null))!;
+        await page.mouse.click(c.x, c.y);
+        await expect(panel(page)).toHaveText(/^vertex \((-?25\.000, ){2}-?25\.000\) mm$/);
+        const f = (await findPick(page, 'face', 'plane'))!;
+        await page.mouse.click(f.x, f.y);
+        await expect(panel(page)).toHaveText(/^plane, normal /);
+      } else {
+        const e = (await findPick(page, 'edge', 'line', 'touch'))!;
+        await page.touchscreen.tap(e.x, e.y);
+        await expect(panel(page)).toHaveText('line, length 50.000 mm');
+      }
+    });
+
     test('cube: hole, flat face, rim, straight edge and corner', async ({ page, isMobile, problems }) => {
       test.skip(isMobile, 'mouse clicks; touch is covered below');
       await openApp(page, target.url());

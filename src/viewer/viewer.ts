@@ -7,13 +7,11 @@
 import {
   AmbientLight,
   Box3,
-  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
   Color,
   DirectionalLight,
-  EdgesGeometry,
   Float32BufferAttribute,
   GridHelper,
   Group,
@@ -41,6 +39,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import type { PickResult } from '../store/state';
 import { faceOfTriangle, type StepModel } from '../importers/stepModel';
+import { demoModel } from './demoModel';
 
 const BACKGROUND = 0x161b22;
 const MODEL_COLOR = 0x9fb2c6;
@@ -107,6 +106,7 @@ export class Viewer {
   private radius = 43;
   private center = new Vector3();
   private model: StepModel | null = null;
+  private isDemo = false;
   private dirty = true;
   private frame = 0;
   private firstFrameDone = false;
@@ -175,24 +175,15 @@ export class Viewer {
     return () => this.cameraListeners.delete(fn);
   }
 
-  /** M1 placeholder content: a 50 mm cube (same size as the test-corpus cube). */
+  /** The demo box: a 50 mm cube with real B-rep data, so edges, corners and faces pick like a part's. */
   showDemo(): void {
-    this.setHighlight(null);
-    this.clearContent();
-    this.model = null;
-    const size = 50;
-    const geom = new BoxGeometry(size, size, size);
-    const mesh = new Mesh(geom, modelMaterial(MODEL_COLOR));
-    mesh.name = 'demo-box';
-    const eg = new EdgesGeometry(geom);
-    const edges = this.fatLines(eg.getAttribute('position').array as Float32Array, edgeMaterial(), 'demo-edges');
-    eg.dispose();
-    this.content.add(mesh, edges);
-    this.afterContentChange();
+    this.showModel(demoModel());
+    this.isDemo = true;
   }
 
   /** Show an imported STEP model: shaded B-rep faces with face-boundary edges. */
   showModel(model: StepModel): void {
+    this.isDemo = false;
     this.setHighlight(null);
     this.clearContent();
     this.model = model;
@@ -233,10 +224,8 @@ export class Viewer {
 
   /** Triangle and edge counts of what is shown (for tests and the files panel). */
   stats(): { triangles: number; edgeSegments: number; kind: 'demo' | 'model' | 'none' } {
-    if (this.model) {
-      return { triangles: this.model.stats.triangles, edgeSegments: this.model.stats.edgeSegments, kind: 'model' };
-    }
-    return { triangles: this.content.children.length ? 12 : 0, edgeSegments: 12, kind: this.content.children.length ? 'demo' : 'none' };
+    if (!this.model) return { triangles: 0, edgeSegments: 0, kind: 'none' };
+    return { triangles: this.model.stats.triangles, edgeSegments: this.model.stats.edgeSegments, kind: this.isDemo ? 'demo' : 'model' };
   }
 
   clearContent(): void {

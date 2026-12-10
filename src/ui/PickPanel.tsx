@@ -7,6 +7,7 @@ import { shownModelId } from '../store/state';
 import { modelContent } from '../store/content';
 import type { StepModel } from '../importers/stepModel';
 import { Geometry, describeEdge, describeFace, describeVertex } from '../geometry/brep';
+import { demoModel } from '../viewer/demoModel';
 
 export function PickPanel() {
   const sel = useStore((s) => s.selection);
@@ -14,15 +15,15 @@ export function PickPanel() {
   if (!sel) return null;
   // On phones the panel starts as just the headline, so it covers little of the model.
   const narrow = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches;
-  const model = modelId ? modelContent.get<StepModel>(modelId) : undefined;
+  // No STEP file shown: the demo box, which has real B-rep data too.
+  const model = modelId ? modelContent.get<StepModel>(modelId) : demoModel();
   const geo = model ? new Geometry(model.brep) : null;
 
   let headline = '';
   let lines: { label: string; value: string }[] = [];
   let raw: unknown = sel;
   if (!geo) {
-    headline = `Demo box face ${sel.id}`;
-    lines = [{ label: 'Note', value: 'The demo box has no B-rep data. Open a STEP file.' }];
+    headline = `${sel.kind} ${sel.id}`;
   } else if (sel.kind === 'face' && geo.face(sel.id)) {
     ({ headline, lines } = describeFace(geo.face(sel.id)!));
     raw = geo.face(sel.id);
