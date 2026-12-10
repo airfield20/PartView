@@ -173,7 +173,7 @@ async function download(entry: Manifest['files'][number], { store }: BootDeps): 
 const taskOfFile = new Map<string, string>();
 
 const isStepName = (n: string) => /\.(step|stp)$/i.test(n);
-const isPrintName = (n: string) => /\.(pdf|dxf|png|jpe?g|webp|gif|svg)$/i.test(n);
+const isPrintName = (n: string) => /\.(pdf|dxf|png|jpe?g|webp|gif|svg)$|\.drawing\.json$/i.test(n);
 
 /**
  * Open files (drop, file picker or test part). One part at a time (M9): a part is one STEP model

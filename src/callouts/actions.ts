@@ -6,13 +6,15 @@
 import { store } from '../store/store';
 import { toolById, resultFor, type ToolId } from '../tools/registry';
 import { currentGeometry } from '../tools/current';
-import { viewerRef } from '../ui/viewerRef';
+import { pickSource, viewerRef } from '../ui/viewerRef';
 import type { Ref } from '../measure/measure';
 import { anchorFor, isOn3d, newCalloutId, type Callout, type CalloutView, type Pin } from './model';
 import { hasModelFile } from '../store/state';
+import { isPinnable } from '../prints/printImporter';
 
 function cameraView(): CalloutView {
-  const v = viewerRef.current?.savedView();
+  // Measured in a drawing view: the callout keeps that view, so it shows there and the 3D view turns to it.
+  const v = (pickSource.current ?? viewerRef.current)?.savedView();
   return v ?? { cam: [100, -100, 80], target: [0, 0, 0], ortho: true };
 }
 
@@ -70,7 +72,7 @@ export function setPin(id: string, pin: Pin): void {
 /** Start placing a callout's pin: show a print (beside the model when there is one), the next tap places it. */
 export function startPinning(id: string): void {
   const st = store.getState();
-  const prints = st.manifest.files.filter((f) => f.type === 'pdf' || f.type === 'image' || f.type === 'dxf');
+  const prints = st.manifest.files.filter((f) => isPinnable(f.type));
   if (prints.length === 0) return;
   const c = st.manifest.callouts?.find((x) => x.id === id);
   const file = c?.pin?.file && prints.some((p) => p.id === c.pin!.file) ? c.pin.file : prints.some((p) => p.id === st.workspace.tab) ? st.workspace.tab : prints[0].id;

@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
 import { NOTEPAD_MAX, type Units } from '../store/state';
-import { isPrintType } from '../prints/printImporter';
+import { isPinnable, isPrintType } from '../prints/printImporter';
 import { NOTE_MAX, calloutTitle, isOn3d, toleranceText, type Callout, type Severity, type Tolerance } from '../callouts/model';
 import { setAllCallouts, showCallout, startPinning } from '../callouts/actions';
 import { formatValue } from './format';
@@ -56,7 +56,7 @@ export function CalloutEditor() {
   const units = useStore((s) => s.sessionUnits);
   const files = useStore((s) => s.manifest.files);
   const hasModel = files.some((f) => !isPrintType(f.type));
-  const hasPrints = files.some((f) => isPrintType(f.type));
+  const hasPrints = files.some((f) => isPinnable(f.type));
   const pinName = files.find((f) => f.id === c?.pin?.file)?.name;
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {

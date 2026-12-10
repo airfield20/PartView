@@ -380,7 +380,7 @@ function clampDecimals(n: number): number {
 /** The latest pick (what the hover preview compares against). */
 /** Print files (PDF, image, DXF), in the order they were added. */
 export function printFiles(state: State): ManifestFile[] {
-  return state.manifest.files.filter((f) => f.type === 'pdf' || f.type === 'image' || f.type === 'dxf');
+  return state.manifest.files.filter((f) => f.type === 'pdf' || f.type === 'image' || f.type === 'dxf' || f.type === 'drawing');
 }
 
 /** The tab really shown: a print tab whose file is gone falls back to the model. */
@@ -395,7 +395,7 @@ export function activeTab(state: State): string {
 
 /** A model (or other non-print file) is part of the open part. */
 export function hasModelFile(state: State): boolean {
-  return state.manifest.files.some((f) => f.type !== 'pdf' && f.type !== 'image' && f.type !== 'dxf');
+  return state.manifest.files.some((f) => f.type !== 'pdf' && f.type !== 'image' && f.type !== 'dxf' && f.type !== 'drawing');
 }
 
 /** The general notepad's length limit (characters). */

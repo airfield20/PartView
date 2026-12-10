@@ -11,6 +11,7 @@ import { measureDxf, pickDxf, type DxfPick, type P2 } from '../prints/dxf';
 import type { Value } from '../measure/measure';
 import { store, useStore } from '../store/store';
 import { PrintPane } from './PrintPane';
+import { DrawingPane } from './DrawingPane';
 import { addPrintMeasurement, addPrintNote, setPin, showCallout } from '../callouts/actions';
 import { calloutTitle } from '../callouts/model';
 
@@ -19,7 +20,14 @@ type PrintTool = 'pan' | 'note' | 'measure';
 /** Screen pixels around a tap that still pick a line or circle on a DXF (finger vs mouse). */
 const pickPx = () => (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 22 : 10);
 
-export function PrintArea({ fileId }: { fileId: string }) {
+export function PrintArea({ fileId, modelShown }: { fileId: string; modelShown: boolean }) {
+  const type = useStore((s) => s.manifest.files.find((f) => f.id === fileId)?.type);
+  // A drawing made from the model draws its views live, with the 3D view's tools.
+  if (type === 'drawing') return <DrawingPane fileId={fileId} withTools={!modelShown} />;
+  return <PrintSheetArea fileId={fileId} />;
+}
+
+function PrintSheetArea({ fileId }: { fileId: string }) {
   const callouts = useStore((s) => s.manifest.callouts);
   const visible = useStore((s) => s.calloutUi.visible);
   const selected = useStore((s) => s.calloutUi.selected);

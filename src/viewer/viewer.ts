@@ -20,6 +20,8 @@ import {
   LineSegments,
   Mesh,
   MeshBasicMaterial,
+  MOUSE,
+  TOUCH,
   MeshStandardMaterial,
   Object3D,
   OrthographicCamera,
@@ -160,6 +162,7 @@ export class Viewer {
   private lineMaterials = new Set<LineMaterial>();
 
   constructor(private readonly container: HTMLElement, events: ViewerEvents = {}) {
+    Viewer.live++;
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setClearColor(BACKGROUND);
@@ -622,6 +625,7 @@ export class Viewer {
   }
 
   private applyDisplay(): void {
+    if (this.drawingMode) return; // drawing views keep their own look
     const wire = this.display.style === 'wireframe';
     // With no faces behind them, dark edges would vanish into the background: draw them light.
     edgeMaterial().color.setHex(wire ? WIRE_COLOR : EDGE_COLOR);
@@ -1056,6 +1060,7 @@ export class Viewer {
       const cam = this.active;
       this.key.position.copy(cam.position).add(new Vector3(0.4, 0.3, 1).applyQuaternion(cam.quaternion).multiplyScalar(this.radius));
       this.key.target.position.copy(this.controls.target);
+      this.prepareLines();
       this.renderer.render(this.scene, cam);
       this.placeLabels();
       this.placeBalloons();
@@ -1071,7 +1076,14 @@ export class Viewer {
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
     this.controls.dispose();
-    this.scene.traverse((o) => disposeObject(o, true));
+    // Shared materials outlive a viewer while others (drawing views) still use them.
+    const last = --Viewer.live === 0;
+    this.scene.traverse((o) => disposeObject(o, last));
+    this.labelLayer.remove();
+    this.calloutLayer?.remove();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+    if (!last) return;
     sharedMaterials.clear();
     sharedEdgeMaterial = null;
     sharedVertexMaterial = null;
@@ -1080,10 +1092,88 @@ export class Viewer {
     sharedDim = null;
     sharedAxis = null;
     sharedDimDot = null;
-    this.labelLayer.remove();
-    this.calloutLayer?.remove();
-    this.renderer.dispose();
-    this.renderer.domElement.remove();
+  }
+
+  /** Viewers alive on the page (the 3D view, drawing views, thumbnail makers). */
+  private static live = 0;
+
+  /**
+   * Fat-line materials are shared between viewers, and each draws at its canvas size: set it just
+   * before rendering.
+   */
+  private prepareLines(): void {
+    const w = Math.max(1, this.container.clientWidth);
+    const h = Math.max(1, this.container.clientHeight);
+    this.lineMaterials.forEach((m) => m.resolution.set(w, h));
+  }
+
+  /* ---------------------------------------------------------------------------------------------
+   * Drawing style (M9d: drawings made from the model)
+   * ------------------------------------------------------------------------------------------- */
+
+  private drawingMode = false;
+
+  /**
+   * Show the model as a drawing view: white sheet, white faces, black B-rep edges, silhouette lines
+   * (added by the caller as overlays), no grid or triad, and no orbiting (pan and zoom only).
+   * Picking and measuring work exactly as in the 3D view.
+   */
+  setDrawingStyle(): void {
+    this.drawingMode = true;
+    this.scene.background = new Color(0xffffff);
+    this.renderer.setClearColor(0xffffff);
+    this.helpers.visible = false;
+    this.controls.enableRotate = false;
+    this.controls.mouseButtons = { LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN };
+    this.controls.touches = { ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_PAN };
+    this.renderer.domElement.setAttribute('aria-label', 'Drawing view. Drag to pan, wheel or pinch to zoom, tap to measure.');
+    const white = new MeshBasicMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const ink = new LineMaterial({ color: 0x111111, linewidth: 1.6 });
+    this.lineMaterials.add(ink);
+    for (const o of this.content.children) {
+      if (isFaces(o)) o.material = white;
+      else if (o.name === 'step-edges') (o as LineSegments2).material = ink;
+      else if (o.name === 'step-vertices') o.visible = false;
+    }
+    this.projCache = null;
+    this.requestRender();
+  }
+
+  /** Visible half-height of the ortho view (model units): one scale for every view of a drawing. */
+  get orthoHalf(): number {
+    return this.orthoHalfHeight / this.ortho.zoom;
+  }
+  setOrthoHalf(h: number): void {
+    this.orthoHalfHeight = h;
+    this.ortho.zoom = 1;
+    this.updateOrthoFrustum();
+    this.controls.update();
+    this.requestRender();
+    this.cameraListeners.forEach((l) => l());
+  }
+
+  /** Render now and return the canvas (thumbnails: read it right away, before the next frame). */
+  renderNow(): HTMLCanvasElement {
+    this.prepareLines();
+    this.active.updateMatrixWorld();
+    this.renderer.render(this.scene, this.active);
+    return this.renderer.domElement;
+  }
+
+  /** A fat-line overlay in this viewer's line set (silhouettes, hidden lines of drawing views). */
+  lineOverlay(positions: ArrayLike<number>, mat: LineMaterial, name: string): () => void {
+    const l = this.fatLines(positions, mat, name);
+    if (mat.dashed) l.computeLineDistances();
+    const off = this.addOverlay(l);
+    return () => {
+      this.lineMaterials.delete(mat);
+      off();
+    };
+  }
+
+  /** The model's bounding radius and centre (drawing layouts). */
+  get bounds(): { radius: number; center: [number, number, number] } {
+    return { radius: this.radius, center: [this.center.x, this.center.y, this.center.z] };
   }
 }
 

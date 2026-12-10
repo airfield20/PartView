@@ -2218,3 +2218,192 @@ button {
 .print-area.panel-open .print-result {
   left: 352px;
 }
+
+/* ---- M9d: drawings made from the model ---- */
+.make-drawing {
+  width: min(760px, 100%);
+}
+.make-drawing h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.dv-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.dv-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 10px;
+  border: 2px solid var(--border, #30363d);
+  background: var(--bg, #0d1117);
+  color: var(--text, #e6edf3);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.dv-choice.on {
+  border-color: var(--accent, #2f81f7);
+  background: rgba(47, 129, 247, 0.1);
+}
+.dv-thumb {
+  display: block;
+  aspect-ratio: 4 / 3;
+  background: #fff;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.dv-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.dv-thumb-wait {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #f1f3f5, #e6e9ed, #f1f3f5);
+  background-size: 200% 100%;
+  animation: dv-wait 1.2s linear infinite;
+}
+@keyframes dv-wait {
+  to {
+    background-position: -200% 0;
+  }
+}
+.dv-choice-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.dv-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  border: 2px solid var(--border, #30363d);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  flex: none;
+}
+.dv-choice.on .dv-check {
+  background: var(--accent, #2f81f7);
+  border-color: var(--accent, #2f81f7);
+  color: #fff;
+}
+.md-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.md-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 220px;
+}
+.md-name input {
+  flex: 1;
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border, #30363d);
+  background: var(--bg, #0d1117);
+  color: var(--text, #e6edf3);
+}
+.drawing-pane {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: #3a3f47;
+  padding: 10px;
+  display: flex;
+}
+.drawing-sheet {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: #111;
+  border-radius: 2px;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.45);
+  min-height: 0;
+  overflow: hidden;
+}
+.drawing-views {
+  flex: 1;
+  display: grid;
+  min-height: 0;
+}
+.dv-cell {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid #d8dde3;
+  border-bottom: 1px solid #d8dde3;
+}
+.dv-host {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.dv-label {
+  position: absolute;
+  left: 10px;
+  bottom: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #333;
+  pointer-events: none;
+}
+.dv-fit {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  opacity: 0.6;
+  background: #fff;
+  color: #333;
+  border: 1px solid #ccd2d9;
+}
+.dv-fit:hover {
+  opacity: 1;
+}
+.drawing-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  align-items: baseline;
+  padding: 6px 12px;
+  border-top: 2px solid #111;
+  font-size: 12px;
+  color: #333;
+}
+.dt-name {
+  font-weight: 700;
+  font-size: 14px;
+  color: #111;
+}
+.drawing-pane .sheet-placeholder {
+  position: static;
+  flex: 1;
+}
+.ws-make {
+  border: 1px dashed var(--border, #30363d);
+}
+.drawing-pane.with-tools {
+  padding-bottom: calc(58px + env(safe-area-inset-bottom));
+}

@@ -4,6 +4,8 @@
  */
 import { WorkspaceTabs } from './PrintPane';
 import { PrintArea } from './PrintArea';
+import { importersRef } from './importersRef';
+import { isPrintType } from '../prints/printImporter';
 import { isOn3d } from '../callouts/model';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
@@ -18,7 +20,7 @@ import { currentGeometry } from '../tools/current';
 import { DisplayMenu } from './DisplayMenu';
 import { SharePanel } from './SharePanel';
 import { AuthorPanel, CalloutEditor, CalloutStrip, NotepadBox, ViewsMenu } from './Callouts';
-import { viewerRef as sharedViewerRef } from './viewerRef';
+import { pickSource, viewerRef as sharedViewerRef } from './viewerRef';
 import { addNoteAt, showCallout } from '../callouts/actions';
 import { calloutTitle } from '../callouts/model';
 import { loadSamples, sampleFiles, sampleKey, type SamplePart } from '../boot/samples';
@@ -53,6 +55,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
     const c = id ? s.loaded[id]?.info?.colours : undefined;
     return c !== undefined && c !== 'none';
   });
+  importersRef.current = importers;
   const tab = useStore(activeTab);
   const split = useStore((s) => s.workspace.split);
   const hasModel = useStore(hasModelFile);
@@ -74,10 +77,10 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
           <ViewerPane viewerRef={viewerRef} onViewer={setViewer} />
           <ViewCube viewer={viewer} />
           <DisplayMenu hasColours={hasColours} />
-          <ResultCard />
+          {showModel && <ResultCard />}
           {showModel && mode === 'author' && <AuthorPanel />}
           {showModel && mode === 'view' && <CalloutStrip />}
-          <ToolStrip />
+          {showModel && <ToolStrip />}
           <LoadingIndicator />
           <button type="button" class="btn fit-btn" onClick={() => viewerRef.current?.fit()} data-testid="fit-view" title="Fit the part to the view">
             <Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /> <span class="btn-label">Fit</span>
@@ -107,7 +110,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
         </section>
         {showPrint && (
           <section class={`print-area${!showModel && panelOpen ? ' panel-open' : ''}${!showModel && hasStrip ? ' has-strip' : ''}`} aria-label="Print">
-            <PrintArea key={tab} fileId={tab} />
+            <PrintArea key={tab} fileId={tab} modelShown={showModel} />
             {/* With the model hidden, the callout list, cards and notepad show over the print. */}
             {!showModel && mode === 'author' && <AuthorPanel />}
             {!showModel && mode === 'view' && <CalloutStrip />}
@@ -312,6 +315,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
       const v = viewerRef.current;
       if (!v) return;
       const st = store.getState();
+      pickSource.current = null;
       const tool = toolById(st.measure.tool as ToolId);
       const pick = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 'mouse' : 'touch', tool.kinds);
       // A tap on the model leaves a selected callout.
@@ -468,8 +472,8 @@ function CalloutsButton() {
 function FileCard() {
   const files = useStore((s) => s.manifest.files);
   // The part's main file: the model, or the first print when there's no model.
-  const f = files.find((x) => !['pdf', 'image', 'dxf'].includes(x.type)) ?? files[0];
-  const prints = files.filter((x) => x !== f && ['pdf', 'image', 'dxf'].includes(x.type)).length;
+  const f = files.find((x) => !isPrintType(x.type)) ?? files[0];
+  const prints = files.filter((x) => x !== f && isPrintType(x.type)).length;
   const l = useStore((s) => (f ? s.loaded[f.id] : undefined));
   if (!f) {
     return (
@@ -503,12 +507,12 @@ function FileCard() {
               <span data-testid="file-units">{String(l.info?.fileUnits)}</span>
             </span>
           )}
-          {l?.status === 'ready' && (f.type === 'pdf' || f.type === 'image' || f.type === 'dxf') && (
+          {l?.status === 'ready' && isPrintType(f.type) && (
             <span data-testid="file-detected">
-              {f.type === 'pdf' ? `PDF print · ${l.info?.pages} page${Number(l.info?.pages) > 1 ? 's' : ''}` : f.type === 'dxf' ? 'DXF drawing' : `Image print${l.info?.width ? ` · ${l.info.width} × ${l.info.height} px` : ''}`} · no 3D model
+              {f.type === 'drawing' ? 'Drawing' : f.type === 'pdf' ? `PDF print · ${l.info?.pages} page${Number(l.info?.pages) > 1 ? 's' : ''}` : f.type === 'dxf' ? 'DXF drawing' : `Image print${l.info?.width ? ` · ${l.info.width} × ${l.info.height} px` : ''}`} · no 3D model
             </span>
           )}
-          {l?.status === 'ready' && f.type !== 'step' && f.type !== 'pdf' && f.type !== 'image' && f.type !== 'dxf' && (
+          {l?.status === 'ready' && f.type !== 'step' && !isPrintType(f.type) && (
             <span data-testid="file-detected">
               {DETECTED_LABEL[detected ?? 'unknown'] ?? detected} · id {String(l.info?.fingerprint ?? '')}
             </span>

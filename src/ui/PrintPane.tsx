@@ -11,6 +11,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
 import { fileContent } from '../store/content';
 import { activeTab, hasModelFile } from '../store/state';
+import { isPrintType } from '../prints/printImporter';
+import { MakeDrawingDialog } from './MakeDrawing';
+import { openFiles } from '../boot/boot';
+import { importersRef } from './importersRef';
 import { openPdf } from '../prints/pdf';
 import { dxfDrawing, sheetFrame, type DxfDrawing, type Shape } from '../prints/dxfSheet';
 
@@ -375,15 +379,36 @@ function drawShape(s: Shape, i: number) {
 /** Tabs over the work area: the 3D model, each print; Split shows model and print together (M9). */
 export function WorkspaceTabs() {
   const files = useStore((s) => s.manifest.files);
-  const prints = files.filter((f) => f.type === 'pdf' || f.type === 'image' || f.type === 'dxf');
+  const prints = files.filter((f) => isPrintType(f.type));
+  const [making, setMaking] = useState(false);
   const split = useStore((s) => s.workspace.split);
   const hasModel = useStore(hasModelFile);
   const mode = useStore((s) => s.mode);
   const def = useStore((s) => s.manifest.defaultView);
   const active = useStore(activeTab);
-  if (prints.length === 0) return null;
+  const canMake = mode === 'author' && hasModel && files.some((f) => f.type === 'step');
+  if (prints.length === 0 && !canMake) return null;
+  const make = (
+    <>
+      {canMake && (
+        <button type="button" class="ws-tab ws-make" onClick={() => setMaking(true)} data-testid="make-drawing-open" title="Make a 2D drawing from the 3D model">
+          <span aria-hidden="true">＋</span> Drawing
+        </button>
+      )}
+      {making && <MakeDrawingDialog onClose={() => setMaking(false)} onMake={(f) => void openFiles([f], { store, importers: importersRef.current! })} />}
+    </>
+  );
+  if (prints.length === 0)
+    return (
+      <div class="workspace-tabs" role="tablist" aria-label="Model and prints" data-testid="workspace-tabs">
+        <button type="button" role="tab" aria-selected class="ws-tab on" data-testid="tab-model">
+          <span aria-hidden="true">⬡</span> 3D model
+        </button>
+        {make}
+      </div>
+    );
   const go = (t: string) => store.dispatch({ type: 'workspace/tab', tab: t });
-  const icon = (t: string) => (t === 'pdf' ? '📄' : t === 'dxf' ? '📐' : '🖼');
+  const icon = (t: string) => (t === 'pdf' ? '📄' : t === 'dxf' ? '📐' : t === 'drawing' ? '✏' : '🖼');
   return (
     <div class="workspace-tabs" role="tablist" aria-label="Model and prints" data-testid="workspace-tabs">
       {hasModel && (
@@ -399,6 +424,7 @@ export function WorkspaceTabs() {
           </button>
         </span>
       ))}
+      {make}
       {hasModel && (
         <button
           type="button"

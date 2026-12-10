@@ -5,12 +5,13 @@
 import type { Importer } from '../importers/registry';
 import { openPdf } from './pdf';
 
-export type PrintKind = 'pdf' | 'image' | 'dxf';
+export type PrintKind = 'pdf' | 'image' | 'dxf' | 'drawing';
 
 const ascii = (head: Uint8Array, n = 64) => String.fromCharCode(...head.subarray(0, n));
 
 export function printKindOf(name: string, head: Uint8Array): PrintKind | null {
   const n = name.toLowerCase();
+  if (n.endsWith('.drawing.json')) return 'drawing';
   if (n.endsWith('.pdf') || ascii(head, 5) === '%PDF-') return 'pdf';
   if (/\.(png|jpe?g|webp|gif|svg)$/.test(n)) return 'image';
   if (head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) return 'image';
@@ -19,7 +20,9 @@ export function printKindOf(name: string, head: Uint8Array): PrintKind | null {
   return null;
 }
 
-export const isPrintType = (t: string): t is PrintKind => t === 'pdf' || t === 'image' || t === 'dxf';
+export const isPrintType = (t: string): t is PrintKind => t === 'pdf' || t === 'image' || t === 'dxf' || t === 'drawing';
+/** Prints a callout's pin can go on (a drawing shows the model's own callouts instead). */
+export const isPinnable = (t: string) => t === 'pdf' || t === 'image' || t === 'dxf';
 
 let seq = 0;
 
@@ -71,5 +74,15 @@ export function createPrintImporters(): Importer[] {
       return { info: { kind: 'dxf', pages: 1 } };
     },
   };
-  return [pdf, image, dxf];
+  const drawing: Importer = {
+    type: 'drawing',
+    priority: 60,
+    canHandle: (name, head) => printKindOf(name, head) === 'drawing',
+    async load(file) {
+      const { parseDrawing } = await import('./drawing');
+      const def = parseDrawing(await file.text());
+      return { info: { kind: 'drawing', pages: 1, views: def.views.length } };
+    },
+  };
+  return [pdf, image, dxf, drawing];
 }
