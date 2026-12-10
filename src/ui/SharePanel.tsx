@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
 import { fileContent } from '../store/content';
-import { shownModelId, type Manifest } from '../store/state';
+import { type Manifest } from '../store/state';
 import { encodeInWorker, type EncodeResult } from '../codec/client';
 import { CODEC_NAME, CODEC } from '../codec/header';
 import { AI_CHANNEL, fitChannel, fitChannels, preselect, shortfallBytes, type Channel, type ChannelFit } from '../share/tiers';
@@ -26,8 +26,13 @@ type Status = { kind: 'packing' } | { kind: 'ready'; result: EncodeResult; raw: 
 
 export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose: () => void }) {
   const title = useStore((s) => s.manifest.title);
-  const modelId = useStore(shownModelId);
-  const file = useStore((s) => s.manifest.files.find((f) => f.id === modelId));
+  // The whole part: the model and its prints (M9), or prints alone.
+  const allFiles = useStore((s) => s.manifest.files);
+  const loaded = useStore((s) => s.loaded);
+  const parts = allFiles.filter((f) => fileContent.get(f.id) && loaded[f.id]?.status !== 'error');
+  const partKey = parts.map((f) => f.id).join(',');
+  const defaultView = useStore((s) => s.manifest.defaultView);
+  const file = parts[0];
   const units = useStore((s) => s.sessionUnits);
   const savedViews = useStore((s) => s.manifest.views);
   const callouts = useStore((s) => s.manifest.callouts);
@@ -57,8 +62,6 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
   // Pack (again) when the title settles.
   useEffect(() => {
     if (!file) return;
-    const blob = fileContent.get(file.id);
-    if (!blob) return;
     const me = ++run.current;
     const ac = new AbortController();
     const t = setTimeout(async () => {
@@ -68,17 +71,18 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
           v: 1,
           title: draft.trim() || 'Untitled',
           units: { ...units },
-          files: [{ id: file.id, name: file.name, type: file.type, bytes: file.bytes }],
+          files: parts.map((f) => ({ id: f.id, name: f.name, type: f.type, bytes: f.bytes })),
+          ...(defaultView && parts.some((f) => f.id === defaultView || defaultView === 'model') ? { defaultView } : {}),
           views: extras.views,
           ...(view ? { start: { name: 'Opening view', ...view } } : {}),
           callouts: extras.callouts,
           ...(extras.notepad ? { notepad: extras.notepad } : {}),
           replies: [],
         };
-        const bytes = await blob.arrayBuffer();
-        const result = await encodeInWorker(manifest, [{ id: file.id, bytes }], { signal: ac.signal });
+        const contents = await Promise.all(parts.map(async (f) => ({ id: f.id, bytes: await fileContent.get(f.id)!.arrayBuffer() })));
+        const result = await encodeInWorker(manifest, contents, { signal: ac.signal });
         if (me !== run.current) return;
-        setStatus({ kind: 'ready', result, raw: file.bytes });
+        setStatus({ kind: 'ready', result, raw: parts.reduce((n, f) => n + f.bytes, 0) });
       } catch (err) {
         if (me === run.current && !ac.signal.aborted) setStatus({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
       }
@@ -87,7 +91,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
       clearTimeout(t);
       ac.abort();
     };
-  }, [draft, file?.id, units.display, units.decimals, savedViews, callouts, notepad]);
+  }, [draft, partKey, defaultView, units.display, units.decimals, savedViews, callouts, notepad]);
 
   const commitTitle = () => store.dispatch({ type: 'title/set', title: draft });
   const url = status.kind === 'ready' ? `${linkBase()}#${status.result.fragment}` : '';

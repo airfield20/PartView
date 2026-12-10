@@ -2,10 +2,11 @@
  * ui: panels, sheets and dialogs. Components only read the store and dispatch actions
  * (or call boot), never reach into other modules' internals.
  */
+import { PrintPane, WorkspaceTabs } from './PrintPane';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
 import { cancelTask } from '../store/tasks';
-import { displayTitle, shownModelId, type Task } from '../store/state';
+import { activeTab, displayTitle, hasModelFile, shownModelId, type Task } from '../store/state';
 import { modelContent } from '../store/content';
 import type { StepModel } from '../importers/stepModel';
 import { ViewCube } from './ViewCube';
@@ -18,7 +19,7 @@ import { AuthorPanel, CalloutEditor, CalloutStrip, NotepadBox, ViewsMenu } from 
 import { viewerRef as sharedViewerRef } from './viewerRef';
 import { addNoteAt, showCallout } from '../callouts/actions';
 import { calloutTitle } from '../callouts/model';
-import { loadSamples, sampleFile, type SamplePart } from '../boot/samples';
+import { loadSamples, sampleFiles, sampleKey, type SamplePart } from '../boot/samples';
 import { openFiles, removeFile } from '../boot/boot';
 import type { ImporterRegistry } from '../importers/registry';
 import { Viewer, webgl2Available } from '../viewer/viewer';
@@ -50,6 +51,11 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
     const c = id ? s.loaded[id]?.info?.colours : undefined;
     return c !== undefined && c !== 'none';
   });
+  const tab = useStore(activeTab);
+  const split = useStore((s) => s.workspace.split);
+  const hasModel = useStore(hasModelFile);
+  const showPrint = tab !== 'model';
+  const showModel = !showPrint || (split && hasModel);
   const fileInput = useRef<HTMLInputElement>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const add = (files: FileList | File[] | null) => {
@@ -60,7 +66,8 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   return (
     <div class="app">
       <TopBar onOpen={(f) => add(f)} onPick={() => fileInput.current?.click()} onShare={() => setShareOpen(true)} />
-      <main class="main">
+      <WorkspaceTabs />
+      <main class={`main${showPrint ? (showModel ? ' split' : ' print-only') : ''}`}>
         <section class={`viewport${panelOpen ? ' panel-open' : ''}${hasStrip ? ' has-strip' : ''}`} aria-label="3D viewer">
           <ViewerPane viewerRef={viewerRef} onViewer={setViewer} />
           <ViewCube viewer={viewer} />
@@ -96,6 +103,11 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
             </div>
           )}
         </section>
+        {showPrint && (
+          <section class="print-area" aria-label="Print">
+            <PrintPane key={tab} fileId={tab} />
+          </section>
+        )}
       </main>
       <input
         ref={fileInput}
@@ -119,7 +131,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
 }
 
 function TopBar({ onOpen, onPick, onShare }: { onOpen: (files: File[]) => void; onPick: () => void; onShare: () => void }) {
-  const canShare = useStore((s) => shownModelId(s) !== null);
+  const canShare = useStore((s) => shownModelId(s) !== null || s.manifest.files.some((f) => s.loaded[f.id]?.status === 'ready'));
   const title = useStore(displayTitle);
   const mode = useStore((s) => s.mode);
   const units = useStore((s) => s.sessionUnits.display);
@@ -443,12 +455,15 @@ function CalloutsButton() {
 
 /** The open file, in the header (one file at a time): name, size, what was found, remove. */
 function FileCard() {
-  const f = useStore((s) => s.manifest.files[0]);
+  const files = useStore((s) => s.manifest.files);
+  // The part's main file: the model, or the first print when there's no model.
+  const f = files.find((x) => !['pdf', 'image', 'dxf'].includes(x.type)) ?? files[0];
+  const prints = files.filter((x) => x !== f && ['pdf', 'image', 'dxf'].includes(x.type)).length;
   const l = useStore((s) => (f ? s.loaded[f.id] : undefined));
   if (!f) {
     return (
       <div class="file-card empty" data-testid="file-empty">
-        No file open · drop a STEP file or use <strong>Open files</strong>
+        No file open · drop a STEP file or prints, or use <strong>Open files</strong>
       </div>
     );
   }
@@ -463,6 +478,11 @@ function FileCard() {
           <span class="file-size" data-testid="file-size">
             {formatBytes(f.bytes)}
           </span>
+          {prints > 0 && (
+            <span class="file-prints" data-testid="file-prints">
+              + {prints} print{prints > 1 ? 's' : ''}
+            </span>
+          )}
         </div>
         <div class="file-meta">
           {l?.status === 'loading' && <span>Reading…</span>}
@@ -472,7 +492,12 @@ function FileCard() {
               <span data-testid="file-units">{String(l.info?.fileUnits)}</span>
             </span>
           )}
-          {l?.status === 'ready' && f.type !== 'step' && (
+          {l?.status === 'ready' && (f.type === 'pdf' || f.type === 'image' || f.type === 'dxf') && (
+            <span data-testid="file-detected">
+              {f.type === 'pdf' ? `PDF print · ${l.info?.pages} page${Number(l.info?.pages) > 1 ? 's' : ''}` : f.type === 'dxf' ? 'DXF drawing' : `Image print${l.info?.width ? ` · ${l.info.width} × ${l.info.height} px` : ''}`} · no 3D model
+            </span>
+          )}
+          {l?.status === 'ready' && f.type !== 'step' && f.type !== 'pdf' && f.type !== 'image' && f.type !== 'dxf' && (
             <span data-testid="file-detected">
               {DETECTED_LABEL[detected ?? 'unknown'] ?? detected} · id {String(l.info?.fingerprint ?? '')}
             </span>
@@ -485,7 +510,7 @@ function FileCard() {
           )}
         </div>
       </div>
-      <button type="button" class="btn icon small" aria-label={`Remove ${f.name}`} title="Close file" onClick={() => removeFile(f.id, store)}>
+      <button type="button" class="btn icon small" aria-label={`Remove ${f.name}`} title={files.length > 1 ? 'Close the part and its prints' : 'Close file'} onClick={() => files.forEach((x) => removeFile(x.id, store))}>
         <Icon d="M6 6l12 12M18 6 6 18" />
       </button>
     </div>
@@ -526,7 +551,7 @@ function TestPartsMenu({ onOpen }: { onOpen: (files: File[]) => void }) {
           }}
         />
         <p class="build-info" data-testid="build-info">
-          Milestone M5 · {__BUILD_TARGET__} build · v{__APP_VERSION__} · test parts are temporary
+          Milestone M9 · {__BUILD_TARGET__} build · v{__APP_VERSION__} · test parts are temporary
         </p>
       </div>
     </div>
@@ -551,9 +576,9 @@ function TestParts({ onOpen }: { onOpen: (files: File[]) => void }) {
           {parts
             .filter((p) => p.group === g)
             .map((p) => (
-              <button type="button" class="test-part" key={p.name} onClick={() => onOpen([sampleFile(p)])} data-testid={`sample-${p.name}`}>
+              <button type="button" class="test-part" key={sampleKey(p)} onClick={() => onOpen(sampleFiles(p))} data-testid={`sample-${sampleKey(p)}`}>
                 <span class="test-part-label">{p.label}</span>
-                <span class="test-part-name">{p.name}</span>
+                <span class="test-part-name">{[p.name, ...(p.with ?? [])].map((n) => n.slice(n.lastIndexOf('/') + 1)).join(' + ')}</span>
               </button>
             ))}
         </div>

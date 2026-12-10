@@ -5,16 +5,29 @@ import { store } from './store/store';
 import { ImporterRegistry } from './importers/registry';
 import { createFileImporter } from './importers/fileImporter';
 import { createStepImporter } from './importers/stepImporter';
+import { createPrintImporters } from './prints/printImporter';
+import lexendUrl from '@fontsource-variable/lexend/files/lexend-latin-wght-normal.woff2?url';
 import { boot } from './boot/boot';
 import { perfMonitorEnabled, startPerfMonitor } from './perf/longTasks';
 
 const params = new URLSearchParams(location.search);
+
+// Lexend (OFL-1.1): designed to make reading easier, including for people with dyslexia, and
+// professional to look at. Bundled (single file: a data URI), so nothing is fetched from elsewhere.
+try {
+  const lexend = new FontFace('Lexend', `url(${lexendUrl}) format('woff2')`, { weight: '100 900', display: 'swap' });
+  document.fonts.add(lexend);
+  void lexend.load().catch(() => undefined);
+} catch {
+  /* the system font stays */
+}
 const root = document.getElementById('app')!;
 
 // Importers: STEP (M2), then a catch-all that lists any other file with its size.
 // `?slow` slows the catch-all down so the loading animation can be checked by hand on small files.
 const importers = new ImporterRegistry();
 importers.register(createStepImporter());
+for (const imp of createPrintImporters()) importers.register(imp);
 importers.register(createFileImporter({ slowMsPerChunk: params.has('slow') ? 150 : undefined }));
 
 render(<App importers={importers} perf={null} />, root);

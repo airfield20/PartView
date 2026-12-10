@@ -14,7 +14,7 @@
   --radius: 10px;
   --touch: 48px;
   color-scheme: dark;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Lexend', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   font-size: 15px;
   color: var(--text);
   background: var(--bg);
@@ -1853,4 +1853,202 @@ button {
   .notepad-toggle {
     min-height: var(--touch);
   }
+}
+
+/* ---- M9: prints, tabs, split view ---- */
+.workspace-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  background: var(--panel, #161b22);
+  border-bottom: 1px solid var(--border, #30363d);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  flex: none;
+}
+.ws-tab,
+.ws-split {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted, #8b949e);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  min-height: 32px;
+}
+.ws-tab:hover,
+.ws-split:hover {
+  color: var(--text, #e6edf3);
+  background: rgba(255, 255, 255, 0.05);
+}
+.ws-tab.on {
+  color: var(--text, #e6edf3);
+  background: rgba(79, 179, 255, 0.12);
+  border-color: rgba(79, 179, 255, 0.45);
+}
+.ws-split {
+  margin-left: auto;
+  border-color: var(--border, #30363d);
+}
+.ws-split.on {
+  color: #fff;
+  background: var(--accent, #2f81f7);
+  border-color: var(--accent, #2f81f7);
+}
+.ws-name {
+  max-width: 22ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ws-star {
+  color: #e3b341;
+  font-size: 12px;
+}
+.ws-default {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted, #8b949e);
+  white-space: nowrap;
+}
+.ws-default select {
+  font: inherit;
+  font-size: 12px;
+  background: var(--bg, #0d1117);
+  color: var(--text, #e6edf3);
+  border: 1px solid var(--border, #30363d);
+  border-radius: 6px;
+  padding: 4px 6px;
+  max-width: 18ch;
+}
+.main {
+  min-height: 0;
+}
+.main.print-only .viewport {
+  display: none;
+}
+.print-area {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.main.split .print-area {
+  border-left: 2px solid var(--border, #30363d);
+}
+@media (orientation: portrait) {
+  .main.split {
+    flex-direction: column;
+  }
+  .main.split .print-area {
+    border-left: none;
+    border-top: 2px solid var(--border, #30363d);
+  }
+}
+.print-pane {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: #3a3f47;
+}
+.print-canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+.print-canvas:active {
+  cursor: grabbing;
+}
+.sheet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  background: #fff;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.45);
+}
+.sheet > img,
+.sheet > canvas.pdf-page {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.sheet-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #444;
+  font-size: 14px;
+  padding: 24px;
+  min-width: 320px;
+  min-height: 200px;
+}
+.sheet-placeholder.err {
+  color: #b42318;
+}
+.print-status {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translateX(-50%);
+  background: rgba(13, 17, 23, 0.85);
+  color: var(--text, #e6edf3);
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.print-status.err {
+  color: #ff7b72;
+}
+.print-controls {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(13, 17, 23, 0.85);
+  border: 1px solid var(--border, #30363d);
+  border-radius: 8px;
+  padding: 4px 6px;
+  color: var(--text, #e6edf3);
+  font-size: 13px;
+}
+.print-controls .pages {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 6px;
+  margin-right: 2px;
+  border-right: 1px solid var(--border, #30363d);
+}
+@media (pointer: coarse) {
+  .print-controls .btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .ws-tab,
+  .ws-split {
+    min-height: 40px;
+  }
+}
+.file-prints {
+  font-size: 12px;
+  color: var(--accent, #4fb3ff);
+  white-space: nowrap;
 }

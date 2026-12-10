@@ -104,7 +104,7 @@ for (const target of targets) {
         { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') },
         { name: 'part.step', mimeType: 'application/step', buffer: (await import('node:fs')).readFileSync(new URL('../../test-files/cube_hole_AP214IS.step', import.meta.url)) },
       ]);
-      await expect(page.getByTestId('notice')).toContainText('One file at a time: opened "part.step" and ignored 1 other.');
+      await expect(page.getByTestId('notice')).toContainText('One part at a time: opened "part.step" and ignored 1 other file.');
       await expect(page.getByTestId('file-item')).toHaveCount(1);
       await expect(page.getByTestId('file-name')).toHaveText('part.step');
     });

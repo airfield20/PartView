@@ -20,7 +20,10 @@
     "test:e2e:phone": "E2E_TARGET=single playwright test --project=mobile-chromium"
   },
   "dependencies": {
+    "@fontsource-variable/lexend": "^5.3.1",
     "brotli-wasm": "^3.0.1",
+    "dxf-viewer": "^1.0.51",
+    "pdfjs-dist": "^6.5.438",
     "preact": "^10.27.0",
     "replicad-opencascadejs": "^1.2.1",
     "three": "^0.180.0"

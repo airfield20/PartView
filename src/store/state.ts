@@ -50,8 +50,17 @@ export interface Manifest {
   callouts?: Callout[];
   /** The author's general notes for the machinist (M8). */
   notepad?: string;
+  /** What the machinist sees first: the 3D model, or a print (its manifest file id) (M9). */
+  defaultView?: string;
   /** Reserved for M10 (replies). */
   replies?: unknown[];
+}
+
+/** The work area: which tab shows, and model and print side by side (or stacked) (M9). */
+export interface Workspace {
+  /** 'model', or a print's file id. */
+  tab: string;
+  split: boolean;
 }
 
 /** What the screen shows of the callouts (session only, not packaged). */
@@ -131,6 +140,7 @@ export interface State {
   /** A saved view to show once the package's model is on screen (then cleared). */
   openView: SavedView | null;
   calloutUi: CalloutUi;
+  workspace: Workspace;
   /** A view to turn to smoothly (a callout card, a saved view, Show/Hide all); the viewer clears it. */
   flyTo: { view: SavedView | 'iso'; seq: number } | null;
   tasks: Task[];
@@ -147,6 +157,7 @@ export const initialState = (): State => ({
   mode: 'author',
   openView: null,
   calloutUi: { selected: null, visible: true, panel: false, editing: null, notepad: true },
+  workspace: { tab: 'model', split: false },
   flyTo: null,
   tasks: [],
   notices: [],
@@ -179,6 +190,9 @@ export type Action =
   | { type: 'views/add'; view: SavedView }
   | { type: 'views/rename'; index: number; name: string }
   | { type: 'views/remove'; index: number }
+  | { type: 'workspace/tab'; tab: string }
+  | { type: 'workspace/split'; split: boolean }
+  | { type: 'manifest/defaultView'; view: string | undefined }
   | { type: 'fly/to'; view: SavedView | 'iso' }
   | { type: 'fly/done' }
   | { type: 'view/projection'; projection: 'perspective' | 'ortho' }
@@ -214,7 +228,9 @@ export function reducer(state: State, action: Action): State {
       const files = state.manifest.files.filter((f) => f.id !== action.id);
       const { [action.id]: _removed, ...loaded } = state.loaded;
       const title = files.length === 0 ? 'Untitled' : state.manifest.title;
-      return { ...state, manifest: { ...state.manifest, title, files }, loaded };
+      const workspace = state.workspace.tab === action.id ? { ...state.workspace, tab: 'model' } : state.workspace;
+      const defaultView = state.manifest.defaultView === action.id ? undefined : state.manifest.defaultView;
+      return { ...state, manifest: { ...state.manifest, title, files, defaultView }, loaded, workspace };
     }
     case 'task/started':
       return { ...state, tasks: [...state.tasks.filter((t) => t.id !== action.task.id), action.task] };
@@ -302,6 +318,12 @@ export function reducer(state: State, action: Action): State {
       };
     case 'views/remove':
       return { ...state, manifest: { ...state.manifest, views: (state.manifest.views ?? []).filter((_, i) => i !== action.index) } };
+    case 'workspace/tab':
+      return state.workspace.tab === action.tab ? state : { ...state, workspace: { ...state.workspace, tab: action.tab } };
+    case 'workspace/split':
+      return state.workspace.split === action.split ? state : { ...state, workspace: { ...state.workspace, split: action.split } };
+    case 'manifest/defaultView':
+      return { ...state, manifest: { ...state.manifest, defaultView: action.view } };
     case 'fly/to':
       return { ...state, flyTo: { view: action.view, seq: (state.flyTo?.seq ?? 0) + 1 } };
     case 'fly/done':
@@ -329,6 +351,26 @@ function clampDecimals(n: number): number {
  * A STEP file that failed or was cancelled doesn't count, so it never names the document.
  */
 /** The latest pick (what the hover preview compares against). */
+/** Print files (PDF, image, DXF), in the order they were added. */
+export function printFiles(state: State): ManifestFile[] {
+  return state.manifest.files.filter((f) => f.type === 'pdf' || f.type === 'image' || f.type === 'dxf');
+}
+
+/** The tab really shown: a print tab whose file is gone falls back to the model. */
+export function activeTab(state: State): string {
+  const t = state.workspace.tab;
+  const prints = printFiles(state);
+  if (t !== 'model' && prints.some((f) => f.id === t)) return t;
+  // Prints only (no model): show the first print rather than the demo box.
+  if (prints.length > 0 && prints.length === state.manifest.files.length) return prints[0].id;
+  return 'model';
+}
+
+/** A model (or other non-print file) is part of the open part. */
+export function hasModelFile(state: State): boolean {
+  return state.manifest.files.some((f) => f.type !== 'pdf' && f.type !== 'image' && f.type !== 'dxf');
+}
+
 /** The general notepad's length limit (characters). */
 export const NOTEPAD_MAX = 4000;
 

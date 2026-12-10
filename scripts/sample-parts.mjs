@@ -17,6 +17,16 @@ export const SAMPLE_PARTS = [
   { name: 'colored_block_AP214.step', group: 'Parts', label: 'Coloured block: blue body, red top, green hole' },
   { name: 'two_bodies_AP242.step', group: 'Parts', label: 'Two bodies, two colours (AP242)' },
   { name: 'plate_400_holes_mm.step', group: 'Parts', label: '1.6 MB plate with 400 holes (load time)' },
+  {
+    name: 'flange_mm_AP242.step',
+    id: 'flange-with-prints',
+    group: 'Parts with prints (M9)',
+    label: 'Flange + 2-page PDF drawing + DXF + scanned print',
+    with: ['prints/flange_drawing.pdf', 'prints/flange_drawing.dxf', 'prints/flange_print.jpg'],
+  },
+  { name: 'prints/flange_drawing.pdf', group: 'Prints only (no model)', label: 'Flange drawing, 2-page PDF (A3)' },
+  { name: 'prints/flange_drawing.dxf', group: 'Prints only (no model)', label: 'Flange drawing, DXF at 1:1 mm' },
+  { name: 'prints/flange_print.jpg', group: 'Prints only (no model)', label: 'Scanned print, JPEG 2481 × 1754' },
   { name: 'bad_truncated.step', group: 'Bad files (error messages)', label: 'Damaged STEP (cut in half)' },
   { name: 'bad_not_step.step', group: 'Bad files (error messages)', label: 'Text file named .step' },
   { name: 'bad_empty.step', group: 'Bad files (error messages)', label: 'Empty file' },
@@ -26,7 +36,11 @@ let cached = null;
 export function samplePartsGzip() {
   if (cached) return cached;
   const dir = new URL('../test-files/', import.meta.url);
-  const parts = SAMPLE_PARTS.map((p) => ({ ...p, text: readFileSync(fileURLToPath(new URL(p.name, dir)), 'latin1') }));
+  const read = (n) => readFileSync(fileURLToPath(new URL(n, dir)), 'latin1');
+  // Files are stored once by name; an entry may open several (a part with its prints).
+  const files = {};
+  for (const p of SAMPLE_PARTS) for (const n of [p.name, ...(p.with ?? [])]) files[n] ??= read(n);
+  const parts = { files, parts: SAMPLE_PARTS };
   cached = gzipSync(Buffer.from(JSON.stringify(parts), 'latin1'), { level: 9 });
   return cached;
 }

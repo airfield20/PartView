@@ -56,6 +56,7 @@ export function manifestJson(m: Manifest): string {
   if (m.start) o.start = view(m.start);
   o.callouts = (m.callouts ?? []).map(calloutJson);
   if (m.notepad) o.notepad = m.notepad;
+  if (m.defaultView) o.defaultView = m.defaultView;
   o.replies = m.replies ?? [];
   return JSON.stringify(o);
 }
@@ -139,6 +140,7 @@ export function parseManifest(json: string): Manifest {
   };
   if (m.start && vec3(m.start.cam) && vec3(m.start.target)) out.start = { name: String(m.start.name ?? 'Opening view'), cam: m.start.cam, target: m.start.target, ortho: !!m.start.ortho };
   if (typeof m.notepad === 'string' && m.notepad) out.notepad = m.notepad.slice(0, 4000);
+  if (typeof m.defaultView === 'string' && m.defaultView && (m.defaultView === 'model' || files.some((f) => f.id === m.defaultView))) out.defaultView = m.defaultView;
   return out;
 }
 

@@ -91,14 +91,33 @@ describe('boot', () => {
     expect(Object.keys(s.loaded)).toEqual([s.manifest.files[0].id]);
   });
 
-  it('opens only the first STEP file when several arrive at once, and says so', async () => {
+  it('opens the first STEP file with its prints when several arrive at once, and says so (M9)', async () => {
     const store = createStore();
     const importers = new ImporterRegistry();
     importers.register(fake('file', 0, () => true));
     await openFiles([new File(['x'], 'print.pdf'), new File(['y'], 'part.STEP'), new File(['z'], 'other.stp')], { store, importers });
     const s = store.getState();
-    expect(s.manifest.files.map((f) => f.name)).toEqual(['part.STEP']);
-    expect(s.notices[0].text).toMatch(/One file at a time: opened "part.STEP" and ignored 2 others/);
+    expect(s.manifest.files.map((f) => f.name).sort()).toEqual(['part.STEP', 'print.pdf']);
+    expect(s.notices[0].text).toBe('One part at a time: opened "part.STEP" with 1 print and ignored 1 other file.');
+  });
+
+  it('adds prints to the open part; a new STEP replaces the part and its prints (M9)', async () => {
+    const store = createStore();
+    const importers = new ImporterRegistry();
+    importers.register(fake('file', 0, () => true));
+    await openFiles([new File(['a'], 'one.step')], { store, importers });
+    await openFiles([new File(['b'], 'sheet.pdf'), new File(['c'], 'photo.jpg')], { store, importers });
+    expect(store.getState().manifest.files.map((f) => f.name)).toEqual(['one.step', 'sheet.pdf', 'photo.jpg']);
+    await openFiles([new File(['d'], 'two.stp')], { store, importers });
+    expect(store.getState().manifest.files.map((f) => f.name)).toEqual(['two.stp']);
+  });
+
+  it('opens prints alone, without a model (M9)', async () => {
+    const store = createStore();
+    const importers = new ImporterRegistry();
+    importers.register(fake('file', 0, () => true));
+    await openFiles([new File(['b'], 'sheet.dxf')], { store, importers });
+    expect(store.getState().manifest.files.map((f) => f.name)).toEqual(['sheet.dxf']);
   });
 
   it('cancels a file that is still loading when it is replaced', async () => {

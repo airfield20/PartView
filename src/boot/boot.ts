@@ -79,17 +79,62 @@ async function openDecoded(manifest: Manifest, bytes: Map<string, Uint8Array>, d
   store.dispatch({ type: 'view/open', view: start ?? null });
   // On a phone the notes box would cover half the part: it starts folded ("Notes" opens it).
   if (typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches) store.dispatch({ type: 'callout/ui', ui: { notepad: false } });
-  const entry = manifest.files.find((f) => f.type === 'step') ?? manifest.files[0];
-  if (!entry) {
+  if (manifest.files.length === 0) {
     store.dispatch({ type: 'title/set', title: manifest.title });
     store.dispatch({ type: 'notice/shown', notice: { id: 'package', level: 'info', text: 'The shared package holds no files.' } });
     return;
   }
-  let data = bytes.get(entry.id);
-  if (!data && entry.url) data = await download(entry, deps);
-  if (!data) return;
-  const file = new File([data as BlobPart], entry.name, { type: 'application/octet-stream' });
-  await openOneFile(file, deps, () => store.dispatch({ type: 'title/set', title: manifest.title }));
+  // The model first, then the prints. New file ids here; references to the package's ids (the
+  // default view, print pins) are mapped across.
+  const order = [...manifest.files].sort((a, b) => (a.type === 'step' ? -1 : 0) - (b.type === 'step' ? -1 : 0));
+  const idMap = new Map<string, string>();
+  const jobs: Promise<void>[] = [];
+  let titled = false;
+  for (const entry of order) {
+    let data = bytes.get(entry.id);
+    if (!data && entry.url) data = await download(entry, deps);
+    if (!data) continue;
+    const file = new File([data as BlobPart], entry.name, { type: 'application/octet-stream' });
+    jobs.push(
+      openOneFile(file, deps, (id) => {
+        idMap.set(entry.id, id);
+        if (!titled) {
+          titled = true;
+          store.dispatch({ type: 'title/set', title: manifest.title });
+        }
+      }),
+    );
+  }
+  const remap = () => {
+    const dv = manifest.defaultView;
+    if (dv && dv !== 'model' && idMap.has(dv)) {
+      store.dispatch({ type: 'manifest/defaultView', view: idMap.get(dv) });
+      store.dispatch({ type: 'workspace/tab', tab: idMap.get(dv)! });
+    } else if (dv === 'model') store.dispatch({ type: 'manifest/defaultView', view: 'model' });
+    else if (!manifest.files.some((f) => f.type === 'step')) {
+      const first = order.find((f) => idMap.has(f.id));
+      if (first) store.dispatch({ type: 'workspace/tab', tab: idMap.get(first.id)! });
+    }
+    remapPins(store, idMap);
+  };
+  // All ids are known once every file has been added: wait for that, not for the imports.
+  await waitFor(() => idMap.size >= order.filter((e) => bytes.has(e.id) || e.url).length, 5000);
+  remap();
+  await Promise.all(jobs);
+}
+
+/** Wait until a condition holds (checked each tick), or the time runs out. */
+async function waitFor(cond: () => boolean, ms: number): Promise<void> {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+}
+
+/** Point callouts pinned to prints at the files' new ids (M9). */
+function remapPins(store: BootDeps['store'], idMap: Map<string, string>): void {
+  for (const c of store.getState().manifest.callouts ?? []) {
+    const pin = (c as { pin?: { file: string } }).pin;
+    if (pin && idMap.has(pin.file)) store.dispatch({ type: 'callout/update', id: c.id, patch: { pin: { ...pin, file: idMap.get(pin.file)! } } as never });
+  }
 }
 
 /** A file referenced by URL: download it, and warn if it changed since the package was made. */
@@ -127,27 +172,55 @@ async function download(entry: Manifest['files'][number], { store }: BootDeps): 
 /** The loading task of each file, so removing a file can cancel its import. */
 const taskOfFile = new Map<string, string>();
 
+const isStepName = (n: string) => /\.(step|stp)$/i.test(n);
+const isPrintName = (n: string) => /\.(pdf|dxf|png|jpe?g|webp|gif|svg)$/i.test(n);
+
 /**
- * Open a file (drop, file picker or test part). The viewer has one active file at a time:
- * the new file replaces whatever is open, cancelling it if it is still loading.
- * If several files arrive at once, the first STEP file (else the first file) opens and a notice says so.
+ * Open files (drop, file picker or test part). One part at a time (M9): a part is one STEP model
+ * plus its prints (PDF, DXF, images), or prints alone.
+ *   - A STEP file starts a new part: it replaces everything open (cancelling what's still loading).
+ *   - Prints join the part that's open (or start one with no model).
+ *   - Any other file replaces the part, as before (it's listed with its size).
+ * Several STEP files at once: the first opens and a notice says the rest were ignored.
  */
 export function openFiles(files: Iterable<File>, deps: BootDeps): Promise<void> {
   const list = [...files];
   if (list.length === 0) return Promise.resolve();
-  const file = list.find((f) => /\.(step|stp)$/i.test(f.name)) ?? list[0];
-  if (list.length > 1) {
+  const steps = list.filter((f) => isStepName(f.name));
+  const prints = list.filter((f) => isPrintName(f.name));
+  const others = list.filter((f) => !isStepName(f.name) && !isPrintName(f.name));
+  const model = steps[0] ?? (prints.length === 0 ? others[0] : undefined);
+  const ignored = list.length - (model ? 1 : 0) - prints.length;
+  if (ignored > 0) {
     deps.store.dispatch({
       type: 'notice/shown',
-      notice: { id: 'one-file', level: 'info', text: `One file at a time: opened "${file.name}" and ignored ${list.length - 1} other${list.length > 2 ? 's' : ''}.`, ttlMs: 8000 },
+      notice: {
+        id: 'one-file',
+        level: 'info',
+        text: `One part at a time: opened ${model ? `"${model.name}"` : 'the prints'}${prints.length && model ? ` with ${prints.length} print${prints.length > 1 ? 's' : ''}` : ''} and ignored ${ignored} other file${ignored > 1 ? 's' : ''}.`,
+        ttlMs: 8000,
+      },
     });
   }
-  for (const f of deps.store.getState().manifest.files) removeFile(f.id, deps.store);
-  // A file opened by hand: the page is no longer the shared link, and the user is the author.
+  // Files opened by hand: the page is no longer the shared link, and the user is the author.
   clearPackageFragment();
   deps.store.dispatch({ type: 'mode/set', mode: 'author' });
-  deps.store.dispatch({ type: 'view/open', view: null });
-  return openOneFile(file, deps);
+  const jobs: Promise<void>[] = [];
+  if (model) {
+    for (const f of deps.store.getState().manifest.files) removeFile(f.id, deps.store);
+    deps.store.dispatch({ type: 'view/open', view: null });
+    deps.store.dispatch({ type: 'workspace/tab', tab: 'model' });
+    jobs.push(openOneFile(model, deps));
+  }
+  prints.forEach((p, i) =>
+    jobs.push(
+      openOneFile(p, deps, (id) => {
+        // Show the first new print, unless a model came with it.
+        if (i === 0 && !model) deps.store.dispatch({ type: 'workspace/tab', tab: id });
+      }),
+    ),
+  );
+  return Promise.all(jobs).then(() => undefined);
 }
 
 /** Drop a package from the address bar, so a reload doesn't reopen it over the user's own file. */
@@ -156,7 +229,7 @@ function clearPackageFragment(): void {
   if (/^#\d+\./.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
 }
 
-async function openOneFile(file: File, { store, importers }: BootDeps, afterAdded?: () => void): Promise<void> {
+async function openOneFile(file: File, { store, importers }: BootDeps, afterAdded?: (id: string) => void): Promise<void> {
   const id = nextFileId();
   let head: Uint8Array;
   try {
@@ -179,7 +252,7 @@ async function openOneFile(file: File, { store, importers }: BootDeps, afterAdde
 
   fileContent.set(id, file);
   store.dispatch({ type: 'file/added', file: { id, name: file.name, type: importer.type, bytes: file.size } });
-  afterAdded?.();
+  afterAdded?.(id);
 
   const task = startTask(store, file.name);
   taskOfFile.set(id, task.id);
