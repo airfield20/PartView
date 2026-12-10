@@ -1130,9 +1130,12 @@ export class Viewer {
     const white = new MeshBasicMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const ink = new LineMaterial({ color: 0x111111, linewidth: 1.6 });
     this.lineMaterials.add(ink);
+    // Draw order: faces, then hidden lines (only where behind faces), then visible lines on top.
     for (const o of this.content.children) {
-      if (isFaces(o)) o.material = white;
-      else if (o.name === 'step-edges') (o as LineSegments2).material = ink;
+      if (isFaces(o)) {
+        o.material = white;
+        o.renderOrder = -2;
+      } else if (o.name === 'step-edges') (o as LineSegments2).material = ink;
       else if (o.name === 'step-vertices') o.visible = false;
     }
     this.projCache = null;
@@ -1161,8 +1164,9 @@ export class Viewer {
   }
 
   /** A fat-line overlay in this viewer's line set (silhouettes, hidden lines of drawing views). */
-  lineOverlay(positions: ArrayLike<number>, mat: LineMaterial, name: string): () => void {
+  lineOverlay(positions: ArrayLike<number>, mat: LineMaterial, name: string, renderOrder = 0): () => void {
     const l = this.fatLines(positions, mat, name);
+    l.renderOrder = renderOrder;
     if (mat.dashed) l.computeLineDistances();
     const off = this.addOverlay(l);
     return () => {

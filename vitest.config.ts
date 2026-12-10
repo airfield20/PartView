@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -23,6 +24,7 @@ export default defineConfig({
       },
     },
   ],
+  resolve: { alias: { loglevel: fileURLToPath(new URL('./src/shims/loglevel.ts', import.meta.url)) } },
   test: {
     include: ['tests/unit/**/*.test.ts'],
     environment: 'node',

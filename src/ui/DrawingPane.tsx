@@ -52,7 +52,7 @@ export function addDrawingLines(v: Viewer, model: StepModel, dir: readonly numbe
     m.polygonOffset = true;
     m.polygonOffsetFactor = -4;
     m.polygonOffsetUnits = -8;
-    offs.push(v.lineOverlay(all, m, 'drawing-hidden'));
+    offs.push(v.lineOverlay(all, m, 'drawing-hidden', -1));
   }
   return () => offs.forEach((o) => o());
 }

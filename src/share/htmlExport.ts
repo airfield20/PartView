@@ -15,11 +15,17 @@ import { templateInWorker } from '../codec/client';
 const ORIGINAL_TITLE = typeof document !== 'undefined' ? document.title : '';
 const BIG_BLOCKS = ['occt-wasm', 'brotli-wasm'];
 
+let ownTemplate: Promise<{ before: BlobPart[]; after: BlobPart[] }> | null = null;
 let hostedTemplate: Promise<{ blob: Blob; bodyEnd: number }> | null = null;
 
 /** The template, as pieces with the package block going between `before` and `after`. */
 async function templateParts(): Promise<{ before: BlobPart[]; after: BlobPart[] }> {
-  if (document.getElementById('occt-wasm')) return fromThisDocument();
+  if (document.getElementById('occt-wasm')) {
+    // Built once per session: this document's template doesn't change.
+    ownTemplate ??= fromThisDocument();
+    ownTemplate.catch(() => (ownTemplate = null));
+    return ownTemplate;
+  }
   // Hosted: the codec worker fetches the 11 MB template and hands back a Blob; slicing a Blob costs
   // nothing, while fetching or decoding it here blocked the main thread for 50–200 ms.
   hostedTemplate ??= templateInWorker(new URL('viewer-template.html', document.baseURI).href);
@@ -28,8 +34,34 @@ async function templateParts(): Promise<{ before: BlobPart[]; after: BlobPart[] 
   return { before: [blob.slice(0, bodyEnd)], after: [blob.slice(bodyEnd)] };
 }
 
-function fromThisDocument(): { before: BlobPart[]; after: BlobPart[] } {
+/** Let other work (and the next frame) run between the steps, so none is a long task. */
+const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
+
+async function fromThisDocument(): Promise<{ before: BlobPart[]; after: BlobPart[] }> {
   const clone = document.documentElement.cloneNode(true) as HTMLElement;
+  await yieldNow();
+  // Leave every big inline block (the WASM blocks, the app's script) out of the serialized text:
+  // markers now, their own text back in as Blob parts. Copying megabytes into one new string here
+  // blocked the main thread for over 50 ms.
+  for (const id of BIG_BLOCKS) if (!document.getElementById(id)) throw new Error(`this copy of the app is missing its ${id} block`);
+  // Kept as Blobs, encoded 1 MB at a time: one Blob made from 13 MB of text is a 50 ms task.
+  const texts: Blob[] = [];
+  const live = [...document.querySelectorAll('script, style')];
+  const copies = [...clone.querySelectorAll('script, style')];
+  for (let i = 0; i < live.length; i++) {
+    const el = live[i];
+    const copy = copies[i];
+    if (!copy || el.id === 'sample-parts' || el.id === 'pkg') continue;
+    const text = el.textContent ?? '';
+    if (text.length < 64 * 1024) continue;
+    copy.textContent = `@@BIG${texts.length}@@`;
+    const parts: Blob[] = [];
+    for (let at = 0; at < text.length; at += 1 << 20) {
+      parts.push(new Blob([text.slice(at, at + (1 << 20))]));
+      await yieldNow();
+    }
+    texts.push(new Blob(parts));
+  }
   // Undo what the app did at run time: rendered UI, ready flag, title; drop test parts and any old package.
   clone.removeAttribute('data-ready');
   clone.querySelector('#app')?.replaceChildren();
@@ -38,28 +70,19 @@ function fromThisDocument(): { before: BlobPart[]; after: BlobPart[] } {
   clone.querySelector('#sample-parts')?.remove();
   clone.querySelector('#pkg')?.remove();
   const body = clone.querySelector('body');
-  if (body) for (const el of [...body.children]) if (!/^(SCRIPT|NOSCRIPT)$/.test(el.tagName) && el.id !== 'app') el.remove();
-  // Leave the big blocks out of the serialized text: markers now, their own text back in as Blob parts.
-  const texts: Record<string, string> = {};
-  for (const id of BIG_BLOCKS) {
-    const live = document.getElementById(id);
-    const copy = clone.querySelector(`#${id}`);
-    if (!live || !copy) throw new Error(`this copy of the app is missing its ${id} block`);
-    texts[id] = live.textContent ?? '';
-    copy.textContent = `@@${id}@@`;
-  }
+  if (body) for (const el of [...body.children]) if (!/^(SCRIPT|NOSCRIPT|STYLE)$/.test(el.tagName) && el.id !== 'app') el.remove();
+  await yieldNow();
   const html = `<!DOCTYPE html>\n${clone.outerHTML}`;
   const end = html.lastIndexOf('</body>');
   const split = (s: string): BlobPart[] => {
     const out: BlobPart[] = [];
-    let rest = s;
-    for (;;) {
-      const m = /@@(occt-wasm|brotli-wasm)@@/.exec(rest);
-      if (!m) break;
-      out.push(rest.slice(0, m.index), texts[m[1]]);
-      rest = rest.slice(m.index + m[0].length);
+    const re = /@@BIG(\d+)@@/g;
+    let at = 0;
+    for (let m = re.exec(s); m; m = re.exec(s)) {
+      out.push(s.slice(at, m.index), texts[Number(m[1])]);
+      at = m.index + m[0].length;
     }
-    out.push(rest);
+    out.push(s.slice(at));
     return out;
   };
   return { before: split(html.slice(0, end)), after: split(html.slice(end)) };
@@ -67,8 +90,9 @@ function fromThisDocument(): { before: BlobPart[]; after: BlobPart[] } {
 
 /** A file name from the title: letters, digits, spaces, dots, dashes and underscores only. */
 export function exportFileName(title: string): string {
-  const base = title.normalize('NFKC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
-  return `${base || 'part'}.html`;
+  // Every shared file ends in ".PartView.html" (user request), so people can tell it's a part view.
+  const base = title.normalize('NFKC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/(\.PartView)?(\.html?)?$/i, '').slice(0, 80).trim();
+  return `${base || 'part'}.PartView.html`;
 }
 
 export interface HtmlExport {

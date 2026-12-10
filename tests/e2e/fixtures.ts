@@ -200,8 +200,10 @@ export async function findPick(
         const p = new P(x, y, z).project(cam);
         return { x: ((p.x + 1) / 2) * r.width + r.left, y: ((1 - p.y) / 2) * r.height + r.top, z: p.z };
       };
+      // Not where the result card appears after a first pick (top left), so a second tap can't land on it.
+      const underCard = (x: number, y: number) => r.width > 600 && x < r.left + 310 && y < r.top + 330;
       const usable = (x: number, y: number) =>
-        x > r.left + 10 && x < r.right - 130 && y > r.top + 130 && y < r.bottom - 90 && document.elementFromPoint(x, y) === canvas;
+        x > r.left + 10 && x < r.right - 130 && y > r.top + 130 && y < r.bottom - 90 && !underCard(x, y) && document.elementFromPoint(x, y) === canvas;
       if (m && want === 'vertex') {
         for (const vx of m.brep.vertices) {
           const s = screen(vx.point[0], vx.point[1], vx.point[2]);

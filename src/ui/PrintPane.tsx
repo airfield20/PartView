@@ -419,7 +419,7 @@ export function WorkspaceTabs() {
       {prints.map((p) => (
         <span key={p.id} class={`ws-tab-wrap ${active === p.id ? 'on' : ''}`}>
           <button type="button" role="tab" aria-selected={active === p.id} class={`ws-tab ${active === p.id ? 'on' : ''}`} onClick={() => go(p.id)} data-testid={`tab-${p.name}`} title={p.name}>
-            <span aria-hidden="true">{icon(p.type)}</span> <span class="ws-name">{p.name}</span>
+            <span aria-hidden="true">{icon(p.type)}</span> <span class="ws-name">{p.name.replace(/\.drawing\.json$/i, '')}</span>
             {def === p.id && <span class="ws-star" title="The machinist opens on this">★</span>}
           </button>
         </span>

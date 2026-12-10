@@ -31,3 +31,13 @@ describe('share tiers (spec: Size budgets, Share panel)', () => {
     expect(markdownLink('https://x.io/v#1.ab', 'Part [1]')).toBe('[Part \\[1\\]](https://x.io/v#1.ab)');
   });
 });
+
+import { exportFileName } from '../../src/share/htmlExport';
+describe('exported file names', () => {
+  it('always end in .PartView.html', () => {
+    expect(exportFileName('Flange — 2 callouts')).toBe('Flange 2 callouts.PartView.html');
+    expect(exportFileName('bracket.html')).toBe('bracket.PartView.html');
+    expect(exportFileName('bracket.PartView.html')).toBe('bracket.PartView.html');
+    expect(exportFileName('')).toBe('part.PartView.html');
+  });
+});

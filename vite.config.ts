@@ -195,6 +195,8 @@ export default defineConfig(({ mode, command }) => {
   const single = mode === 'single';
   return {
     base: './',
+    // dxf-parser's logger keeps its level in localStorage; the app uses no browser storage.
+    resolve: { alias: { loglevel: fileURLToPath(new URL('./src/shims/loglevel.ts', import.meta.url)) } },
     plugins: [preact(), inlineWorkersForSingleFile(single), cspPlaceholders(mode, command), replicadWithoutEval(), occtWasm(mode, command), brotliWasm(mode, command), sampleParts(mode, command)],
     define: {
       __BUILD_TARGET__: JSON.stringify(single ? 'single-file' : command === 'serve' ? 'dev' : 'hosted'),
