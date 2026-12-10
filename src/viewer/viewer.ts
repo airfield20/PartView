@@ -83,6 +83,29 @@ const VIEW_DIRS: Record<StandardView, Vector3> = {
   iso: ISO_DIR,
 };
 
+/** How long a view cube click takes to turn the camera (slow enough to follow, user request). */
+const VIEW_ANIM_MS = 800;
+
+interface ViewState {
+  t: Vector3;
+  d: Vector3;
+  h: number;
+}
+
+/** Spherical interpolation between unit directions. Opposite directions turn about the vertical axis. */
+function slerpDir(a: Vector3, b: Vector3, e: number): Vector3 {
+  const dot = Math.max(-1, Math.min(1, a.dot(b)));
+  if (dot > 0.999999) return b.clone();
+  let axis = a.clone().cross(b);
+  let angle = Math.acos(dot);
+  if (axis.lengthSq() < 1e-12) {
+    // Front to back, say: go round the part, about Z (or about X between top and bottom).
+    axis = Math.abs(a.z) < 0.9 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0);
+    angle = Math.PI;
+  }
+  return a.clone().applyAxisAngle(axis.normalize(), angle * e).normalize();
+}
+
 export function webgl2Available(): boolean {
   try {
     const c = document.createElement('canvas');
@@ -171,6 +194,10 @@ export class Viewer {
     this.controls.dampingFactor = 0.15;
     this.controls.screenSpacePanning = true;
     this.controls.zoomToCursor = true;
+    // Grabbing the view stops a view-cube animation: the user's hand wins.
+    this.controls.addEventListener('start', () => {
+      this.anim = null;
+    });
     this.controls.addEventListener('change', () => {
       this.requestRender();
       this.cameraListeners.forEach((l) => l());
@@ -311,9 +338,13 @@ export class Viewer {
     this.cameraListeners.forEach((l) => l());
   }
 
-  /** Look at the part from a standard direction, framed to fit. */
-  setView(view: StandardView): void {
-    this.fit(VIEW_DIRS[view]);
+  /**
+   * Look at the part from a standard direction, framed to fit. With `animate` (view cube clicks),
+   * the camera turns there smoothly so the eye can follow the rotation (user request).
+   */
+  setView(view: StandardView, opts: { animate?: boolean } = {}): void {
+    if (opts.animate) this.animateTo(VIEW_DIRS[view]);
+    else this.fit(VIEW_DIRS[view]);
   }
 
   resetView(): void {
@@ -321,10 +352,72 @@ export class Viewer {
   }
 
   /** Look along any direction (view cube corners and edges), framed to fit. Straight up/down is nudged like Top. */
-  setViewDir(d: [number, number, number]): void {
+  setViewDir(d: [number, number, number], opts: { animate?: boolean } = {}): void {
     const v = new Vector3(...d).normalize();
     if (Math.abs(v.z) > 0.9999) v.set(0, -1e-4, Math.sign(v.z)).normalize();
-    this.fit(v);
+    if (opts.animate) this.animateTo(v);
+    else this.fit(v);
+  }
+
+  /** A view-change animation in progress (view cube clicks). */
+  private anim: { from: ViewState; to: ViewState; start: number } | null = null;
+
+  /** True while the camera is turning to a view (tests wait for it). */
+  get animating(): boolean {
+    return this.anim !== null;
+  }
+
+  /** Where the camera is now: orbit target, direction from the target, and visible half-height. */
+  private viewState(): ViewState {
+    const t = this.controls.target.clone();
+    const d = this.active.position.clone().sub(t).normalize();
+    const tanHalf = Math.tan((this.persp.fov * Math.PI) / 360);
+    const h = this.active === this.ortho ? this.orthoHalfHeight / this.ortho.zoom : this.persp.position.distanceTo(t) * tanHalf;
+    return { t, d, h };
+  }
+
+  /** Put both cameras at a view state, keeping the current projection. */
+  private placeState(v: ViewState): void {
+    const tanHalf = Math.tan((this.persp.fov * Math.PI) / 360);
+    const dist = v.h / tanHalf;
+    this.controls.target.copy(v.t);
+    this.persp.position.copy(v.t).addScaledVector(v.d, dist);
+    this.persp.near = Math.max(dist / 1000, 1e-3);
+    this.persp.far = Math.max(dist * 100, this.radius * 100);
+    this.persp.zoom = 1;
+    this.persp.updateProjectionMatrix();
+    this.orthoHalfHeight = v.h;
+    this.ortho.zoom = 1;
+    this.placeOrtho(v.d);
+    this.updateOrthoFrustum();
+    this.controls.update();
+    this.requestRender();
+    this.cameraListeners.forEach((l) => l());
+  }
+
+  /** Turn smoothly to a direction, framed to fit (instant when the user prefers reduced motion). */
+  private animateTo(dir: Vector3): void {
+    const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      this.anim = null;
+      this.fit(dir);
+      return;
+    }
+    const from = this.viewState();
+    this.fit(dir); // the end state, computed the same way as an instant view change
+    const to = this.viewState();
+    this.placeState(from);
+    this.anim = { from, to, start: performance.now() };
+    this.requestRender();
+  }
+
+  private stepAnimation(now: number): void {
+    const a = this.anim;
+    if (!a) return;
+    const k = Math.min(1, (now - a.start) / VIEW_ANIM_MS);
+    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; // ease in and out
+    this.placeState({ t: a.from.t.clone().lerp(a.to.t, e), d: slerpDir(a.from.d, a.to.d, e), h: a.from.h + (a.to.h - a.from.h) * e });
+    if (k >= 1) this.anim = null;
   }
 
   /** Switch between perspective and orthographic, keeping the view direction and apparent size. */
@@ -858,6 +951,7 @@ export class Viewer {
   private loop = (): void => {
     if (this.disposed) return;
     this.frame = requestAnimationFrame(this.loop);
+    this.stepAnimation(performance.now());
     this.controls.update(); // advances damping; fires 'change' while moving
     if (this.dirty) {
       this.dirty = false;

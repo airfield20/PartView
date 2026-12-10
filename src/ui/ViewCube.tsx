@@ -73,7 +73,7 @@ export function ViewCube({ viewer }: { viewer: Viewer | null }) {
               key={f.view}
               class={`viewcube-face face-${f.view}`}
               style={{ transform: faceMatrix(f), width: `${SIZE}px`, height: `${SIZE}px` }}
-              onClick={() => viewer?.setView(f.view)}
+              onClick={() => viewer?.setView(f.view, { animate: true })}
               aria-label={`${f.label} view`}
               title={`${f.label} view`}
               data-testid={`view-${f.view}`}
@@ -91,7 +91,7 @@ export function ViewCube({ viewer }: { viewer: Viewer | null }) {
                 dots.current[i] = b;
               }}
               class="viewcube-corner"
-              onClick={() => viewer?.setViewDir(c.s)}
+              onClick={() => viewer?.setViewDir(c.s, { animate: true })}
               aria-label={`${c.name.replace(/-/g, ' ')} corner view`}
               title={`${c.name.replace(/-/g, ' ')} corner view`}
               data-testid={`view-corner-${c.name}`}

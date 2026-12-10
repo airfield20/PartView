@@ -97,6 +97,8 @@ export async function canvasCenter(page: Page): Promise<{ x: number; y: number }
 
 /** Wait until orbit damping settles. */
 export async function settle(page: Page): Promise<void> {
+  // A view cube click turns the camera for 0.8 s: wait for that first.
+  await page.waitForFunction(() => !(globalThis as any).__csvViewer?.animating, undefined, { timeout: 5000 });
   let last = '';
   for (let i = 0; i < 40; i++) {
     const now = JSON.stringify(await camera(page));

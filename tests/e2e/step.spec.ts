@@ -2,7 +2,7 @@
  * M2 — STEP viewing. Runs on both builds (hosted and single-file from file://) with other hosts blocked.
  */
 import { resolve } from 'node:path';
-import { appLongTasks, camera, expect, expected, openApp, sameDir, settle, targets, test, TEST_FILES, waitForFile, openSample } from './fixtures';
+import { appLongTasks, camera, expect, expected, openApp, sameDir, settle, targets, test, TEST_FILES, waitForFile, openSample, canvasCenter } from './fixtures';
 
 const GOOD = ['cube_hole_AP214IS.step', 'cube_hole_AP242DIS.step', 'bracket_inch_AP214.step', 'flange_mm_AP242.step', 'shaft_mm_AP203.step'];
 const BAD: [string, RegExp][] = [
@@ -118,6 +118,37 @@ for (const target of targets) {
       await page.getByTestId('view-top').click();
       await settle(page);
       expect((await camera(page)).dir[2]).toBeCloseTo(1, 2);
+    });
+
+    test('a view cube click turns the camera smoothly (about 0.8 s); reduced motion jumps', async ({ page }) => {
+      await openApp(page, target.url());
+      await settle(page);
+      const start = await camera(page);
+      await page.getByTestId('view-top').click();
+      await page.waitForTimeout(250);
+      const mid = await camera(page);
+      expect(await page.evaluate(() => (globalThis as any).__csvViewer.animating)).toBe(true);
+      // Part way: neither where it started nor at the top yet.
+      expect(sameDir(mid, start, 1e-2)).toBe(false);
+      expect(mid.dir[2]).toBeLessThan(0.99);
+      await settle(page);
+      expect((await camera(page)).dir[2]).toBeCloseTo(1, 2);
+
+      // Grabbing the view stops the animation where it is.
+      await page.getByTestId('view-front').focus(); // edge-on from the top, so use the keyboard
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(200);
+      const c = await canvasCenter(page);
+      await page.mouse.move(c.x, c.y);
+      await page.mouse.down();
+      expect(await page.evaluate(() => (globalThis as any).__csvViewer.animating)).toBe(false);
+      await page.mouse.up();
+
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.getByTestId('view-corner-top-front-right').click();
+      expect(await page.evaluate(() => (globalThis as any).__csvViewer.animating)).toBe(false);
+      const d = (await camera(page)).dir;
+      [1, -1, 1].forEach((v, i) => expect(d[i]).toBeCloseTo(v / Math.sqrt(3), 2));
     });
 
     test('ortho by default; the toggle keeps direction and apparent size', async ({ page }) => {
