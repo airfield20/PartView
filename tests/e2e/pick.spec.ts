@@ -40,6 +40,43 @@ for (const target of targets) {
       expect(problems).toEqual([]);
     });
 
+    test('mouse zones are twice the drawn width: 1.5 px from an edge picks it, 5 px picks the face; same for corners', async ({ page, isMobile }) => {
+      test.skip(isMobile, 'mouse');
+      await openApp(page, target.url());
+      await openStep(page, 'cube_hole_AP214IS.step');
+      const e = (await findPick(page, 'edge', 'line'))!;
+      const at = (d: number) => page.evaluate(([x, y]) => (globalThis as any).__csvViewer.pick(x, y, 'mouse'), [e.x + e.nx! * d, e.y + e.ny! * d]);
+      expect((await at(1.5))?.kind).toBe('edge');
+      expect((await at(-1.5))?.kind).toBe('edge');
+      expect((await at(5))?.kind).not.toBe('edge');
+      expect((await at(-5))?.kind).not.toBe('edge');
+      const c = (await findPick(page, 'vertex', null))!;
+      const near = await page.evaluate(([x, y]) => (globalThis as any).__csvViewer.pick(x + 4, y, 'mouse'), [c.x, c.y]);
+      const far = await page.evaluate(([x, y]) => (globalThis as any).__csvViewer.pick(x + 9, y + 9, 'mouse'), [c.x, c.y]);
+      expect(near?.kind).toBe('vertex');
+      expect(far?.kind).not.toBe('vertex');
+      // The drawn sizes the zones are based on: 2 px edges, 6 px corner dots.
+      const drawn = await page.evaluate(() => {
+        const v = (globalThis as any).__csvViewer;
+        return { edge: v.scene.getObjectByName('step-edges').material.linewidth, dot: v.scene.getObjectByName('step-vertices').material.size };
+      });
+      expect(drawn).toEqual({ edge: 2, dot: 6 });
+    });
+
+    test('hover shows what a click would pick', async ({ page, isMobile }) => {
+      test.skip(isMobile, 'mouse');
+      await openApp(page, target.url());
+      await openStep(page, 'cube_hole_AP214IS.step');
+      const cursor = () => page.evaluate(() => (globalThis as any).__csvViewer.renderer.domElement.style.cursor);
+      const e = (await findPick(page, 'edge', 'circle'))!;
+      await page.mouse.move(e.x, e.y);
+      await expect.poll(cursor).toBe('pointer');
+      expect(await page.evaluate(() => !!(globalThis as any).__csvViewer.scene.getObjectByName('hover-highlight'))).toBe(true);
+      const box = (await page.getByTestId('viewer').boundingBox())!;
+      await page.mouse.move(box.x + box.width - 40, box.y + box.height / 2);
+      await expect.poll(cursor).toBe('');
+    });
+
     test('clear with Escape or a tap on empty space; dragging never picks', async ({ page, isMobile }) => {
       test.skip(isMobile, 'mouse');
       await openApp(page, target.url());
@@ -49,7 +86,7 @@ for (const target of targets) {
       await expect(panel(page)).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('pick-panel')).toBeHidden();
-      expect(await highlighted(page)).toBe(false);
+      await expect.poll(() => highlighted(page)).toBe(false); // the highlight clears in an effect right after render
 
       await page.mouse.click(hole.x, hole.y);
       await expect(panel(page)).toBeVisible();
@@ -112,6 +149,11 @@ for (const target of targets) {
       test.setTimeout(120_000);
       await openApp(page, target.url());
       await openStep(page, 'plate_400_holes_mm.step');
+      // Zoom in on the middle, as a user would to work on 8 mm holes in a 400 mm plate.
+      const vb = (await page.getByTestId('viewer').boundingBox())!;
+      await page.mouse.move(vb.x + vb.width / 2, vb.y + vb.height / 2);
+      for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -500);
+      await settle(page);
       const pts = [await findPick(page, 'face', 'cylinder', 'mouse', 3), await findPick(page, 'edge', 'circle', 'mouse', 6), await findPick(page, 'face', 'plane', 'mouse', 6)];
       expect(pts.every(Boolean)).toBe(true);
       const long = await appLongTasks(browser, page, async () => {

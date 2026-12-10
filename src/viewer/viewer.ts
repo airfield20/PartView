@@ -10,6 +10,7 @@ import {
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
+  CanvasTexture,
   Color,
   DirectionalLight,
   EdgesGeometry,
@@ -46,9 +47,17 @@ const MODEL_COLOR = 0x9fb2c6;
 const EDGE_COLOR = 0x0b0f14;
 const ISO_DIR = new Vector3(1, -1, 0.8).normalize();
 const HIGHLIGHT = 0xffb02e;
+const HOVER = 0xffd88a;
 
-/** Snap radii in CSS pixels: edges and vertices within this distance of the pointer win over the face. */
-export const SNAP_PX = { mouse: { vertex: 10, edge: 7 }, touch: { vertex: 22, edge: 16 } };
+/** Drawn sizes, CSS pixels: edge lines and vertex dots. */
+export const EDGE_PX = 2;
+export const VERTEX_PX = 6;
+/**
+ * Pick zones, CSS pixels from the pointer to the item. With a mouse the zone is twice the drawn width
+ * (half-width = drawn width): a 4 px band across a 2 px edge, a 12 px circle around a 6 px dot.
+ * Touch keeps finger-sized zones.
+ */
+export const SNAP_PX = { mouse: { vertex: VERTEX_PX, edge: EDGE_PX }, touch: { vertex: 22, edge: 16 } };
 export type PointerKind = 'mouse' | 'touch';
 const FIT_MARGIN = 1.3;
 
@@ -105,7 +114,10 @@ export class Viewer {
   private disposed = false;
   private cameraListeners = new Set<() => void>();
   private highlight = new Group();
-  private highlightMaterials: LineMaterial[] = [];
+  private hover = new Group();
+  private hoverKey = '';
+  /** Every fat-line material in use; they need the canvas size to draw at a fixed pixel width. */
+  private lineMaterials = new Set<LineMaterial>();
 
   constructor(private readonly container: HTMLElement, events: ViewerEvents = {}) {
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -131,7 +143,7 @@ export class Viewer {
     this.scene.add(new AmbientLight(0xffffff, 0.35));
     this.scene.add(new HemisphereLight(0xdfe8f2, 0x30363d, 0.9));
     this.scene.add(this.key, this.key.target);
-    this.scene.add(this.helpers, this.content, this.overlays, this.highlight);
+    this.scene.add(this.helpers, this.content, this.overlays, this.hover, this.highlight);
 
     this.controls = new OrbitControls(this.active, canvas);
     this.controls.enableDamping = true;
@@ -172,7 +184,9 @@ export class Viewer {
     const geom = new BoxGeometry(size, size, size);
     const mesh = new Mesh(geom, modelMaterial(MODEL_COLOR));
     mesh.name = 'demo-box';
-    const edges = new LineSegments(new EdgesGeometry(geom), edgeMaterial());
+    const eg = new EdgesGeometry(geom);
+    const edges = this.fatLines(eg.getAttribute('position').array as Float32Array, edgeMaterial(), 'demo-edges');
+    eg.dispose();
     this.content.add(mesh, edges);
     this.afterContentChange();
   }
@@ -208,11 +222,12 @@ export class Viewer {
     const mesh = new Mesh(g, materials.length === 1 ? materials[0] : materials);
     mesh.name = 'step-model';
 
-    const eg = new BufferGeometry();
-    eg.setAttribute('position', new BufferAttribute(model.edges, 3));
-    const edges = new LineSegments(eg, edgeMaterial());
-    edges.name = 'step-edges';
-    this.content.add(mesh, edges);
+    const edges = this.fatLines(model.edges, edgeMaterial(), 'step-edges');
+    const vg = new BufferGeometry();
+    vg.setAttribute('position', new Float32BufferAttribute(model.brep.vertices.flatMap((v) => v.point), 3));
+    const vertices = new Points(vg, vertexMaterial());
+    vertices.name = 'step-vertices';
+    this.content.add(mesh, edges, vertices);
     this.afterContentChange();
   }
 
@@ -225,7 +240,12 @@ export class Viewer {
   }
 
   clearContent(): void {
-    this.content.traverse((o) => disposeObject(o));
+    this.projCache = null;
+    this.content.traverse((o) => {
+      const mat = (o as { material?: unknown }).material;
+      if (mat instanceof LineMaterial && !mat.userData.shared) this.lineMaterials.delete(mat);
+      disposeObject(o);
+    });
     this.content.clear();
     this.requestRender();
   }
@@ -334,6 +354,27 @@ export class Viewer {
     this.ortho.top = h;
     this.ortho.bottom = -h;
     this.ortho.updateProjectionMatrix();
+  }
+
+  /** Line segments drawn EDGE_PX wide (WebGL lines are always 1 px, so these are screen-space quads). */
+  private fatLines(positions: ArrayLike<number>, mat: LineMaterial, name: string): LineSegments2 {
+    const g = new LineSegmentsGeometry();
+    g.setPositions(Array.from(positions));
+    mat.resolution.set(this.container.clientWidth, this.container.clientHeight);
+    this.lineMaterials.add(mat);
+    const line = new LineSegments2(g, mat);
+    line.name = name;
+    return line;
+  }
+
+  /** Preview of what a click would pick (mouse hover). Cleared when it matches the selection. */
+  setHover(pick: PickResult | null, selection: PickResult | null = null): void {
+    const same = (a: PickResult | null, b: PickResult | null) => !!a && !!b && a.kind === b.kind && a.id === b.id;
+    const k = pick && !same(pick, selection) ? `${pick.kind}:${pick.id}` : '';
+    if (k === this.hoverKey) return;
+    this.hoverKey = k;
+    this.fillPickGroup(this.hover, k ? pick : null, HOVER, 0.3, 4, 12, 'hover-highlight');
+    this.renderer.domElement.style.cursor = k ? 'pointer' : '';
   }
 
   /** The imported model shown now (null for the demo box). */
@@ -459,9 +500,18 @@ export class Viewer {
 
   /** Highlight a picked face, edge or vertex (null clears). Lives in its own group, apart from overlays. */
   setHighlight(pick: PickResult | null): void {
-    this.highlight.traverse((o) => disposeObject(o, true));
-    this.highlight.clear();
-    this.highlightMaterials = [];
+    this.fillPickGroup(this.highlight, pick, HIGHLIGHT, 0.55, 6, 16);
+    this.hoverKey = '';
+    this.fillPickGroup(this.hover, null, HOVER, 0, 0, 0, 'hover-highlight');
+  }
+
+  private fillPickGroup(group: Group, pick: PickResult | null, color: number, faceOpacity: number, edgePx: number, vertexPx: number, name = 'pick-highlight'): void {
+    group.traverse((o) => {
+      const mat = (o as { material?: unknown }).material;
+      if (mat instanceof LineMaterial) this.lineMaterials.delete(mat);
+      disposeObject(o, true);
+    });
+    group.clear();
     const m = this.model;
     if (pick && pick.kind === 'face') {
       const mesh = this.content.children.find((o) => o instanceof Mesh) as Mesh | undefined;
@@ -473,11 +523,11 @@ export class Viewer {
         else g.setDrawRange(pick.id * 6, 6); // demo box: 2 triangles per face
         const hl = new Mesh(
           g,
-          new MeshBasicMaterial({ color: HIGHLIGHT, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+          new MeshBasicMaterial({ color, transparent: true, opacity: faceOpacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
         );
-        hl.name = 'pick-highlight';
+        hl.name = name;
         hl.userData.sharedGeometry = true;
-        this.highlight.add(hl);
+        group.add(hl);
       }
     }
     if (pick && pick.kind === 'edge' && m) {
@@ -485,23 +535,17 @@ export class Viewer {
       for (let i = 0; i < m.edgeOfSegment.length; i++) {
         if (m.edgeOfSegment[i] === pick.id) for (let k = 0; k < 6; k++) pos.push(m.edges[i * 6 + k]);
       }
-      const g = new LineSegmentsGeometry();
-      g.setPositions(pos);
-      const mat = new LineMaterial({ color: HIGHLIGHT, linewidth: 5, depthTest: false });
-      mat.resolution.set(this.container.clientWidth, this.container.clientHeight);
-      this.highlightMaterials.push(mat);
-      const line = new LineSegments2(g, mat);
-      line.name = 'pick-highlight';
+      const line = this.fatLines(pos, new LineMaterial({ color, linewidth: edgePx, depthTest: false }), name);
       line.renderOrder = 20;
-      this.highlight.add(line);
+      group.add(line);
     }
     if (pick && pick.kind === 'vertex') {
       const g = new BufferGeometry();
       g.setAttribute('position', new Float32BufferAttribute(pick.point, 3));
-      const pts = new Points(g, new PointsMaterial({ color: HIGHLIGHT, size: 14, sizeAttenuation: false, depthTest: false }));
-      pts.name = 'pick-highlight';
+      const pts = new Points(g, new PointsMaterial({ color, size: vertexPx, sizeAttenuation: false, depthTest: false, map: dotTexture(), alphaTest: 0.5, transparent: true }));
+      pts.name = name;
       pts.renderOrder = 21;
-      this.highlight.add(pts);
+      group.add(pts);
     }
     this.requestRender();
   }
@@ -533,7 +577,7 @@ export class Viewer {
     this.renderer.domElement.style.height = '100%';
     this.persp.aspect = w / h;
     this.persp.updateProjectionMatrix();
-    this.highlightMaterials.forEach((m) => m.resolution.set(w, h));
+    this.lineMaterials.forEach((m) => m.resolution.set(w, h));
     this.updateOrthoFrustum();
     this.requestRender();
   }
@@ -564,6 +608,9 @@ export class Viewer {
     this.scene.traverse((o) => disposeObject(o, true));
     sharedMaterials.clear();
     sharedEdgeMaterial = null;
+    sharedVertexMaterial = null;
+    sharedDot?.dispose();
+    sharedDot = null;
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -575,7 +622,32 @@ export class Viewer {
  * main thread (60–120 ms), freezing the first frame. Keyed by color.
  */
 const sharedMaterials = new Map<number, MeshStandardMaterial>();
-let sharedEdgeMaterial: LineBasicMaterial | null = null;
+let sharedEdgeMaterial: LineMaterial | null = null;
+let sharedVertexMaterial: PointsMaterial | null = null;
+let sharedDot: CanvasTexture | null = null;
+
+/** A round dot for vertex points (PointsMaterial draws squares otherwise). */
+function dotTexture(): CanvasTexture {
+  if (!sharedDot) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.arc(32, 32, 30, 0, Math.PI * 2);
+    g.fill();
+    sharedDot = new CanvasTexture(c);
+  }
+  return sharedDot;
+}
+
+function vertexMaterial(): PointsMaterial {
+  if (!sharedVertexMaterial) {
+    sharedVertexMaterial = new PointsMaterial({ color: EDGE_COLOR, size: VERTEX_PX, sizeAttenuation: false, map: dotTexture(), alphaTest: 0.5, transparent: true });
+    sharedVertexMaterial.userData.shared = true;
+  }
+  return sharedVertexMaterial;
+}
 
 function modelMaterial(color: number): MeshStandardMaterial {
   let m = sharedMaterials.get(color);
@@ -587,9 +659,9 @@ function modelMaterial(color: number): MeshStandardMaterial {
   return m;
 }
 
-function edgeMaterial(): LineBasicMaterial {
+function edgeMaterial(): LineMaterial {
   if (!sharedEdgeMaterial) {
-    sharedEdgeMaterial = new LineBasicMaterial({ color: EDGE_COLOR });
+    sharedEdgeMaterial = new LineMaterial({ color: EDGE_COLOR, linewidth: EDGE_PX });
     sharedEdgeMaterial.userData.shared = true;
   }
   return sharedEdgeMaterial;

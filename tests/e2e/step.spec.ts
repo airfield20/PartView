@@ -64,6 +64,27 @@ for (const target of targets) {
       });
     }
 
+    test('every test part opens from the Test parts list', async ({ page, isMobile }) => {
+      test.setTimeout(120_000);
+      await openApp(page, target.url());
+      if (isMobile) await page.getByTestId('files-toggle').click();
+      await expect(page.getByTestId('test-parts')).toBeVisible();
+      let i = 0;
+      for (const name of [...GOOD, 'spike_mixed_mm.step']) {
+        await page.getByTestId(`sample-${name}`).click();
+        await waitForFile(page, i);
+        const faces = name === 'spike_mixed_mm.step' ? 8 : expected(name).brepFaces;
+        await expect(page.getByTestId('file-item').nth(i)).toContainText(`STEP model · ${faces} faces`);
+        i++;
+      }
+      for (const [name, message] of BAD) {
+        await page.getByTestId(`sample-${name}`).click();
+        await waitForFile(page, i);
+        await expect(page.getByTestId('file-item').nth(i).getByTestId('file-error')).toHaveText(message);
+        i++;
+      }
+    });
+
     test('view cube and standard views', async ({ page }) => {
       await openApp(page, target.url());
       await page.getByTestId('file-input').setInputFiles(file('bracket_inch_AP214.step'));

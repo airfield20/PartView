@@ -671,3 +671,49 @@ button {
     font-size: 20px;
   }
 }
+
+/* ---------- test parts (manual QA) ---------- */
+.test-parts {
+  margin-top: 16px;
+}
+.test-parts summary {
+  cursor: pointer;
+  min-height: 32px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+.test-parts-group {
+  margin: 10px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.test-part {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: var(--touch);
+  margin-bottom: 6px;
+  padding: 8px 12px;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.test-part:hover,
+.test-part:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+.test-part-label {
+  font-weight: 600;
+}
+.test-part-name {
+  font-size: 11px;
+  color: var(--muted);
+}

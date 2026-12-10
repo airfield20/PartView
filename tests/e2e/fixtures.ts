@@ -163,7 +163,8 @@ export async function appLongTasks(browser: Browser, page: Page, steps: () => Pr
 
 /**
  * Find a screen point where the viewer picks the wanted kind of item (and surface/curve type).
- * Scans a grid over the 3D view with the viewer's own pick(), as a tap there would.
+ * Edges and vertices: aims at each one's projected position (their mouse zones are only a few pixels).
+ * Faces: scans a grid over the 3D view. Uses the viewer's own pick(), as a click there would.
  */
 export async function findPick(
   page: Page,
@@ -171,18 +172,56 @@ export async function findPick(
   type: string | null,
   pointer: 'mouse' | 'touch' = 'mouse',
   step = 5,
-): Promise<{ x: number; y: number; id: number } | null> {
+): Promise<{ x: number; y: number; id: number; nx?: number; ny?: number } | null> {
   return page.evaluate(
     ([want, type, pointer, step]) => {
       const v = (globalThis as any).__csvViewer;
       const m = v.currentModel();
-      const r = v.renderer.domElement.getBoundingClientRect();
+      const canvas = v.renderer.domElement;
+      const r = canvas.getBoundingClientRect();
+      const cam = v.camera;
+      cam.updateMatrixWorld();
+      const P = cam.position.constructor; // THREE.Vector3
+      const screen = (x: number, y: number, z: number) => {
+        const p = new P(x, y, z).project(cam);
+        return { x: ((p.x + 1) / 2) * r.width + r.left, y: ((1 - p.y) / 2) * r.height + r.top, z: p.z };
+      };
+      const usable = (x: number, y: number) =>
+        x > r.left + 10 && x < r.right - 130 && y > r.top + 130 && y < r.bottom - 90 && document.elementFromPoint(x, y) === canvas;
+      if (m && want === 'vertex') {
+        for (const vx of m.brep.vertices) {
+          const s = screen(vx.point[0], vx.point[1], vx.point[2]);
+          if (!usable(s.x, s.y)) continue;
+          const p = v.pick(s.x, s.y, pointer);
+          if (p && p.kind === 'vertex' && p.id === vx.id) return { x: s.x, y: s.y, id: vx.id };
+        }
+        return null;
+      }
+      if (m && want === 'edge') {
+        const segsOf = new Map<number, number[]>();
+        m.edgeOfSegment.forEach((id: number, i: number) => (segsOf.get(id) ?? segsOf.set(id, []).get(id)!).push(i));
+        for (const e of m.brep.edges) {
+          if (e.seam || (type && e.curve.type !== type)) continue;
+          const segs = segsOf.get(e.id);
+          if (!segs) continue;
+          const i = segs[Math.floor(segs.length / 2)];
+          const E = m.edges;
+          const a = screen(E[i * 6], E[i * 6 + 1], E[i * 6 + 2]);
+          const b = screen(E[i * 6 + 3], E[i * 6 + 4], E[i * 6 + 5]);
+          const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+          const len = Math.hypot(b.x - a.x, b.y - a.y);
+          if (!usable(x, y) || len < 1) continue;
+          const p = v.pick(x, y, pointer);
+          if (p && p.kind === 'edge' && p.id === e.id) return { x, y, id: e.id, nx: -(b.y - a.y) / len, ny: (b.x - a.x) / len };
+        }
+        return null;
+      }
       for (let y = r.top + 130; y < r.bottom - 90; y += step) {
         for (let x = r.left + 10; x < r.right - 130; x += step) {
-          if (document.elementFromPoint(x, y) !== v.renderer.domElement) continue; // covered by a panel or button
+          if (document.elementFromPoint(x, y) !== canvas) continue; // covered by a panel or button
           const p = v.pick(x, y, pointer);
           if (!p || p.kind !== want) continue;
-          const t = !m ? null : want === 'face' ? m.brep.faces[p.id].surface.type : want === 'edge' ? m.brep.edges[p.id].curve.type : 'vertex';
+          const t = !m ? null : m.brep.faces[p.id].surface.type;
           if (!type || t === type) return { x, y, id: p.id };
         }
       }

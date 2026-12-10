@@ -9,3 +9,9 @@ declare module 'virtual:occt-wasm' {
   const url: string | null;
   export default url;
 }
+
+/** URL of the packed test parts (hosted build, dev server), or null in the single-file build. */
+declare module 'virtual:sample-parts' {
+  const url: string | null;
+  export default url;
+}

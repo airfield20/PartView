@@ -10,6 +10,7 @@ import { modelContent } from '../store/content';
 import type { StepModel } from '../importers/stepModel';
 import { ViewCube } from './ViewCube';
 import { PickPanel } from './PickPanel';
+import { loadSamples, sampleFile, type SamplePart } from '../boot/samples';
 import { openFiles, removeFile } from '../boot/boot';
 import type { ImporterRegistry } from '../importers/registry';
 import { Viewer, webgl2Available } from '../viewer/viewer';
@@ -75,7 +76,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
             </button>
           </div>
         </section>
-        <FilesPanel open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)} />
+        <FilesPanel open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)} onOpen={(f) => add(f)} />
       </main>
       <input
         ref={fileInput}
@@ -199,17 +200,38 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
       store.dispatch({ type: 'selection/set', selection: pick });
     };
     const onCancel = (e: PointerEvent) => downs.delete(e.pointerId);
+    // Mouse hover previews what a click would pick (at most once per frame, never while dragging).
+    let hoverFrame = 0;
+    let last: PointerEvent | null = null;
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      last = e;
+      if (hoverFrame) return;
+      hoverFrame = requestAnimationFrame(() => {
+        hoverFrame = 0;
+        const v = viewerRef.current;
+        if (!v || !last) return;
+        if (last.buttons !== 0) return v.setHover(null);
+        v.setHover(v.pick(last.clientX, last.clientY, 'mouse'), store.getState().selection);
+      });
+    };
+    const onLeave = () => viewerRef.current?.setHover(null);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') store.dispatch({ type: 'selection/set', selection: null });
     };
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointerup', onUp);
     el.addEventListener('pointercancel', onCancel);
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerleave', onLeave);
     window.addEventListener('keydown', onKey);
     return () => {
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointerup', onUp);
       el.removeEventListener('pointercancel', onCancel);
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerleave', onLeave);
+      cancelAnimationFrame(hoverFrame);
       window.removeEventListener('keydown', onKey);
     };
   }, [ready]);
@@ -293,7 +315,7 @@ function LoadingCard({ task, more }: { task: Task; more: number }) {
   );
 }
 
-function FilesPanel({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+function FilesPanel({ open, onToggle, onOpen }: { open: boolean; onToggle: () => void; onOpen: (files: File[]) => void }) {
   const files = useStore((s) => s.manifest.files);
   const loaded = useStore((s) => s.loaded);
   return (
@@ -306,8 +328,8 @@ function FilesPanel({ open, onToggle }: { open: boolean; onToggle: () => void })
         <h2 class="panel-title">Files</h2>
         {files.length === 0 ? (
           <p class="empty">
-            Drop a STEP file (.step, .stp) on the page, or use <strong>Open files</strong>. Other files are listed with
-            their size; prints arrive in M9.
+            Drop a STEP file (.step, .stp) on the page, use <strong>Open files</strong>, or open one of the test parts
+            below. Other files are listed with their size; prints arrive in M9.
           </p>
         ) : (
           <ul class="file-list" data-testid="file-list">
@@ -358,11 +380,42 @@ function FilesPanel({ open, onToggle }: { open: boolean; onToggle: () => void })
             })}
           </ul>
         )}
+        <TestParts onOpen={onOpen} />
         <p class="build-info" data-testid="build-info">
           Milestone M3 · {__BUILD_TARGET__} build · v{__APP_VERSION__}
         </p>
       </div>
     </aside>
+  );
+}
+
+/** Test parts carried inside the app, for manual QA: one tap opens one, like a dropped file. */
+function TestParts({ onOpen }: { onOpen: (files: File[]) => void }) {
+  const [parts, setParts] = useState<SamplePart[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    loadSamples().then(setParts, (e) => setError(String(e?.message ?? e)));
+  }, []);
+  if (error) return <p class="err">Test parts couldn't be loaded: {error}</p>;
+  if (!parts || parts.length === 0) return null;
+  const groups = [...new Set(parts.map((p) => p.group))];
+  return (
+    <details class="test-parts" open data-testid="test-parts">
+      <summary>Test parts</summary>
+      {groups.map((g) => (
+        <div key={g}>
+          <h3 class="test-parts-group">{g}</h3>
+          {parts
+            .filter((p) => p.group === g)
+            .map((p) => (
+              <button type="button" class="test-part" key={p.name} onClick={() => onOpen([sampleFile(p)])} data-testid={`sample-${p.name}`}>
+                <span class="test-part-label">{p.label}</span>
+                <span class="test-part-name">{p.name}</span>
+              </button>
+            ))}
+        </div>
+      ))}
+    </details>
   );
 }
 

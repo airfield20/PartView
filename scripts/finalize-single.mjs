@@ -14,6 +14,7 @@ import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync 
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { samplePartsGzip } from './sample-parts.mjs';
 
 const dir = process.argv[2] ?? 'dist-single';
 const OUT_NAME = 'cad-share-viewer.html';
@@ -63,7 +64,12 @@ const wasm = readFileSync(fileURLToPath(new URL('../node_modules/replicad-openca
 const wasmB64 = gzipSync(wasm, { level: 9 }).toString('base64');
 const bodyEnd = html.lastIndexOf('</body>');
 if (bodyEnd < 0) fail('no </body> to insert the WASM block before');
-html = html.slice(0, bodyEnd) + `<script type="application/octet-stream" id="occt-wasm">${wasmB64}</script>\n` + html.slice(bodyEnd);
+const samplesB64 = samplePartsGzip().toString('base64');
+html =
+  html.slice(0, bodyEnd) +
+  `<script type="application/octet-stream" id="occt-wasm">${wasmB64}</script>\n` +
+  `<script type="application/octet-stream" id="sample-parts">${samplesB64}</script>\n` +
+  html.slice(bodyEnd);
 
 const outPath = join(dir, OUT_NAME);
 writeFileSync(outPath, html);

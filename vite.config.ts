@@ -3,6 +3,8 @@ import preact from '@preact/preset-vite';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+// @ts-expect-error plain ESM helper shared with scripts/finalize-single.mjs
+import { samplePartsGzip } from './scripts/sample-parts.mjs';
 
 /**
  * Two outputs from one source (plan: "Every build produces both outputs"):
@@ -129,11 +131,33 @@ function cspPlaceholders(mode: string, command: string): Plugin {
   };
 }
 
+/**
+ * virtual:sample-parts: test parts for manual QA, packed by scripts/sample-parts.mjs.
+ *   hosted build -> assets/sample-parts-*.bin;  dev -> /@sample-parts.bin;  single-file -> null (embedded block)
+ */
+function sampleParts(mode: string, command: string): Plugin {
+  const ID = '\0virtual:sample-parts';
+  return {
+    name: 'csv:sample-parts',
+    resolveId: (id) => (id === 'virtual:sample-parts' ? ID : null),
+    load(id) {
+      if (id !== ID) return null;
+      if (mode === 'single') return 'export default null;';
+      if (command === 'serve') return 'export default "/@sample-parts.bin";';
+      const ref = this.emitFile({ type: 'asset', name: 'sample-parts.bin', source: samplePartsGzip() });
+      return `export default import.meta.ROLLUP_FILE_URL_${ref};`;
+    },
+    configureServer(server) {
+      server.middlewares.use('/@sample-parts.bin', (_req, res) => res.end(samplePartsGzip()));
+    },
+  };
+}
+
 export default defineConfig(({ mode, command }) => {
   const single = mode === 'single';
   return {
     base: './',
-    plugins: [preact(), inlineWorkersForSingleFile(single), cspPlaceholders(mode, command), replicadWithoutEval(), occtWasm(mode, command)],
+    plugins: [preact(), inlineWorkersForSingleFile(single), cspPlaceholders(mode, command), replicadWithoutEval(), occtWasm(mode, command), sampleParts(mode, command)],
     define: {
       __BUILD_TARGET__: JSON.stringify(single ? 'single-file' : command === 'serve' ? 'dev' : 'hosted'),
       __BUILD_TIME__: JSON.stringify(new Date().toISOString()),

@@ -13,7 +13,7 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 | Milestone | M3 — Picking and B-rep data |
 | Date | 2026-12-09 |
 | Deployed URL | Not yet deployed (repo not pushed) |
-| Single-file build | `dist-single/cad-share-viewer.html`, **10.1 MB** (was 10.5 MB): OpenCascade WASM stored gzip + base64 |
+| Single-file build | `dist-single/cad-share-viewer.html`, **10.5 MB**: OpenCascade WASM (gzip + base64) plus the test parts (278 KB gzip) |
 | Hosted build | OpenCascade as `assets/occt-wasm-gz-*.bin` (**7.2 MB**), fetched when the first STEP file opens |
 | Geometry library | `replicad-opencascadejs` 1.2.1 (M0 decision); `occt-import-js` removed |
 
@@ -27,7 +27,10 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 | Edge data | Curve type and parameters: line (ends), circle (centre, axis, radius, arc angle), ellipse; length; the faces on each side; seam flag; end vertices. |
 | Vertices and adjacency | Vertex points and the edges meeting at each one; faces ↔ edges ↔ vertices. |
 | Exact bounding box | From the B-rep (not the mesh): matches the CAD box to 1×10⁻⁶ mm. |
-| Picking | A tap or click picks the nearest visible **vertex** (10 px mouse / 22 px touch), else the nearest visible **edge** (7 / 16 px), else the **face** under the pointer. Hidden items are skipped. In narrow faces (fillet bands, countersink rings) an edge wins only when the pointer is clearly nearer to it, so the middle of the band picks the face. Drags orbit and never pick. Escape or a tap on empty space clears. |
+| Drawing | B-rep edges drawn **2 px** wide (screen-space lines), corners as **6 px dots** (QA request). |
+| Test parts in the app | Files panel → **Test parts**: all corpus parts and the three bad files, opened with one tap through the normal file path. Packed at build time by `scripts/sample-parts.mjs` (QA request: no unzipping or uploading). |
+| Hover preview | With a mouse, the item a click would pick is highlighted light orange, and the cursor becomes a pointer. |
+| Picking | A tap or click picks the nearest visible **vertex**, else the nearest visible **edge**, else the **face** under the pointer. Mouse zones are **twice the drawn width** (QA request): 4 px across a 2 px edge, 12 px across a 6 px dot. Touch zones: 44 px (vertex), 32 px (edge). Hidden items are skipped. In narrow faces (fillet bands, countersink rings) an edge wins only when the pointer is clearly nearer to it, so the middle of the band picks the face. Drags orbit and never pick. Escape or a tap on empty space clears. |
 | Highlight | Picked face tinted, edge drawn as a thick line, vertex as a dot (orange). |
 | Debug panel (temporary) | Headline (e.g. "cylinder, radius 10.000 mm"), detail lines, picked point and raw data. On phones it shows only the headline, with details folded. |
 
@@ -50,7 +53,7 @@ Run on 2026-12-09 (Chrome for Testing 158, software WebGL).
 | Typecheck (strict) | Pass |
 | Unit (Vitest) | **53 passed**. New: every generated corpus part extracted in Node with the app's code and compared face by face with the OpenCascade ground truth (types and parameters within 10⁻³ mm / 10⁻³°, circle radii and line lengths, exact bounding box); cube topology (8 corners, 12 × 50 mm edges, 2 × R10 circles, every edge between 2 faces); circle fit; readable error for a damaged file |
 | No-external-URL check | Pass |
-| E2E, Chromium desktop + Pixel 7, hosted + single-file | **102 passed, 0 failed, 0 flaky**, 26 skipped by design |
+| E2E, Chromium desktop + Pixel 7, hosted + single-file | **110 passed, 0 failed, 0 flaky**, 30 skipped by design |
 | E2E, Firefox and WebKit | Not run here; configured for CI |
 
 New M3 e2e tests (both builds):
@@ -64,6 +67,9 @@ New M3 e2e tests (both builds):
 - **Clearing and dragging:** Escape and a tap on empty space clear; a drag never picks
 - **Touch:** taps pick the hole and snap to an edge
 - **Responsiveness:** no main-thread task over 50 ms while picking on the 400-hole plate
+- **Zones (after QA):** 1.5 px off an edge picks it and 5 px off doesn't; 4 px from a corner picks it, 12 px doesn't; drawn widths are 2 px and 6 px
+- **Hover:** the pointer cursor and hover highlight over an edge, nothing over the background
+- **Test parts:** every test part opens from the list with the expected face count; bad files show their messages
 
 Load time for the 1.6 MB plate: 6.9–9.5 s here (tests in parallel, software rendering), about 1 s more than M2 because exact B-rep data is now extracted too.
 
@@ -71,6 +77,7 @@ Load time for the 1.6 MB plate: 6.9–9.5 s here (tests in parallel, software re
 
 | # | Check | Result | Tester / device |
 |---|---|---|---|
+| 0 | M3 first build: QA feedback "edges and vertices aren't clickable; parts must be inside the HTML" | **Failed → changed**: 2× thicker edges, visible corner dots, mouse zones 2× drawn width, hover preview, Test parts list | User / desktop, 2026-12-09 |
 | 1 | Desktop: open `cube_hole_AP214IS.step`, click the hole → "cylinder, radius 10.000 mm"; click the top face → normal (0, 0, 1) | Not yet tested | |
 | 2 | Desktop: click edges and corners of each test part; the highlight matches what you clicked | Not yet tested | |
 | 3 | Flange countersink → 90.000°; shaft fillet → tube radius 1.000 mm; bracket fillet → 3.175 mm | Not yet tested | |
@@ -85,7 +92,8 @@ Load time for the 1.6 MB plate: 6.9–9.5 s here (tests in parallel, software re
 2. **Load time on phones (high, carried from M2).** The plate now takes 6.9–9.5 s here. M11 performance work.
 3. **Debug panel shows mm only (low).** The session mm/inch switch arrives with measurements in M4.
 4. **Edge identity by geometry (low).** This build has no OpenCascade shape map, so shared edges are matched by their exact end and middle points. Two distinct edges with identical geometry would merge, which doesn't happen in valid solids.
-5. **Tap only, no hover preview (low).** On desktop, nothing previews under the mouse before a click.
+5. **Narrow mouse zones (by request).** Edge zones are 4 px wide with a mouse. If that proves too tight, the multiplier is one constant (`SNAP_PX` in `src/viewer/viewer.ts`).
+7. **Test parts ship in every build (low).** They add 278 KB. They should go behind a build flag before release.
 6. **Embind patch is version-specific (medium).** It patches `replicad-opencascadejs` 1.2.1 glue for the CSP, and the build fails loudly if an upgrade changes it.
 
 ### Spec deviations
