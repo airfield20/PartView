@@ -9,7 +9,15 @@
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-const ALLOWED = [/^https?:\/\/www\.w3\.org\/(1998\/Math\/MathML|1999\/xhtml|1999\/xlink|2000\/svg|XML\/1998\/namespace|2000\/xmlns\/?)$/];
+const ALLOWED = [
+  /^https?:\/\/www\.w3\.org\/(1998\/Math\/MathML|1999\/xhtml|1999\/xlink|2000\/svg|XML\/1998\/namespace|2000\/xmlns\/?|1999\/XSL\/Transform|2000\/09\/xmldsig#)$/,
+  // pdf.js (M9): XML namespaces of XFA forms and XMP metadata, compared as strings, never fetched.
+  /^http:\/\/www\.xfa\.org\/schema\/[a-z0-9/.-]*$/,
+  /^http:\/\/ns\.adobe\.com\/(xmpmeta|xfdf|xdp|xdp\/pdf)\/$/,
+  // pdf.js: dummy bases for new URL() when checking whether a link is well formed, never fetched.
+  /^https:\/\/foo\.bar$/,
+  /^http:\/\/example\.com$/,
+];
 const TEXT_EXT = /\.(html?|m?js|css|json|svg|txt|map|webmanifest|xml)$/i;
 // Absolute http(s) URLs and protocol-relative URLs with a host ("//cdn.example.com/...").
 const URL_RE = /\b(?:https?:)?\/\/(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/[^\s"'`)<>\\]*)?/gi;

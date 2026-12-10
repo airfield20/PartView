@@ -2159,8 +2159,17 @@ button {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* Over a print the cards take their own row under the sheet, so they never hide its controls. */
+.print-area {
+  flex-direction: column;
+}
 .print-area .callout-strip {
-  bottom: env(safe-area-inset-bottom);
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  flex: none;
+  padding-bottom: env(safe-area-inset-bottom);
 }
 .print-area .author-panel {
   bottom: 0;

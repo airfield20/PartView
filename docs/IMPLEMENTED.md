@@ -4,6 +4,87 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 
 ---
 
+## M9 — Prints
+
+### Summary
+
+| | |
+|---|---|
+| Milestone | M9 — Prints (PDF, DXF, images), pins, split view, drawings made from the model |
+| Date | 2026-12-10 |
+| Deployed URL | Not yet deployed (repo not pushed) |
+| Example | *Flange with prints.PartView.html*: the flange with a 2-page PDF, a DXF, a scanned print and a drawing made from the model; callout 1 (outside diameter, ±0.05, critical) made on the drawing and pinned on the PDF; callout 2 (bore Ø40) measured on the DXF; a notepad; opens on the drawing |
+
+### What M9 adds
+
+| Item | Built |
+|---|---|
+| One part = one STEP + its prints | Opening a STEP starts a new part (replacing everything open); PDFs, DXFs, images and drawings join the open part; prints alone (no model) are allowed and still get callouts. Several STEPs at once: the first opens and a notice says the rest were ignored. The file card shows the main file and "+ n prints"; its × closes the whole part. |
+| Tabs and split view (user request) | A tab bar under the header: **3D model**, each print, **＋ Drawing** (author, with a model). **Split** shows the model and a print together: side by side on landscape screens, stacked on portrait screens. **Opens on** (author) picks what the machinist sees first (★ on the tab); it travels in the package (`manifest.defaultView`). |
+| PDF (pdf.js 6.5, Apache-2.0) | Loaded only when a PDF opens; parses in its own worker (a Blob worker in the single file); `isEvalSupported: false` (CSP has no `unsafe-eval`); no network: standard fonts come from the system. Page switching, wheel/pinch zoom, drag to pan, Fit; the page is re-rendered sharp after each zoom settles (up to 16 MP). |
+| Images | PNG, JPEG, WebP, GIF, SVG at full resolution (**no downscaling**, user request). |
+| DXF | Our own SVG renderer on dxf-parser (MIT): lines, polylines with bulges, circles, arcs, ellipses, splines, text and MTEXT, blocks (nested, scaled, rotated, arrays) and dimension blocks; layer colours (white drawn black), dashed line types; `$INSUNITS` (mm, inch, cm, m, ft). Vector lines stay sharp at every zoom. **Measure** (on by default): tap a line (length, ΔX, ΔY, angle), circle (Ø, R), arc (R, Ø, angle, arc length); snaps to ends, midpoints and centres; two picks give the gap between parallel lines, the angle between lines, point to line, point to point, centre to centre. **+ Add callout** pins the value on the print. |
+| Pins on prints (C-6) | Numbered pins on PDF, DXF and image pages, coloured by severity. **Note** on a print pins a free note (R-1). A 3D callout gets **Pin on a print / Move the pin / Remove the pin** in its editor (the print opens beside the model, the next tap places it). Tapping a pin selects its callout and, with one pane showing, **jumps to the 3D model at the callout's view** (plan test); a card for a print-only callout opens its print, on its page, zoomed to the pin. |
+| Drawings made from the model (user request) | **＋ Drawing** opens a picker of 8 views (Front, Top, Right, Isometric, Left, Back, Bottom, Isometric back), each a button with a picture of the part from that side, made by projecting the model (one hidden viewer, about 30 ms a view), and the view's name; plus a name and "Show hidden lines". The drawing is a small definition file in the package; its views are live orthographic viewers in drawing style: white faces, black B-rep edges, **silhouette lines** (the outline of a cylinder seen side-on), dashed grey hidden lines, all at the same scale; drag pans, wheel/pinch zooms. **Every line, corner and face can be tapped and measured with the 3D model's exact values**, using the same tools, result card and dimension lines; values show on the drawing and in the 3D view at once. Callouts made on a drawing keep that view, so their balloon shows on it. |
+| Font (user request) | **Lexend** (OFL), designed for easier reading including for people with dyslexia, bundled (no download). |
+| Sharing | Links and HTML files carry the whole part: model, prints, drawings, pins, opening view. **Every exported file is named "….PartView.html"** (user request). |
+| Test parts | "Parts with prints": the flange with a 2-page A3 PDF drawing, a 1:1 DXF, a scanned JPEG (2481 × 1754) and a drawing made from the model, all generated from the model's own geometry by `tools/m9_make_prints.py` (OpenCascade hidden-line removal); "Prints only": each print alone. |
+
+### Implemented (spec requirement IDs)
+
+| ID | Status | Notes |
+|---|---|---|
+| F-2 PDF prints, multi-page | **Done** | |
+| F-3 DXF prints (2D) | **Done** | Hatch fills, images and 3D entities in DXF are not drawn |
+| F-4 Images: PNG, JPG, WebP, GIF, SVG | **Done** | Full resolution |
+| F-5 Prints tab with pan, pinch-zoom, pages | **Done** | Tabs per print, plus split view |
+| C-6 Pins on prints linked to callouts | **Done** | |
+| R-1 Note on a print | **Done** | Machinists can add them too (since M8, user request) |
+
+### Automated tests
+
+| Suite | Result |
+|---|---|
+| Unit | **165 passed**. New: DXF parsing (shapes, extents, units, blocks, rotation and scale, bulges, inch drawings) and measuring on the flange DXF (Ø100, Ø40, Ø8, centre to centre); the new open-files rule (STEP + prints, prints alone, a new STEP replaces the part); export file names end in `.PartView.html` |
+| No-external-URL check | Pass (pdf.js XML namespace names and two dummy URL-parsing bases allowed: never fetched) |
+| E2E, single-file build | Desktop **66 passed**; phone **43 passed** |
+| E2E, hosted build | Desktop **68 passed**; phone **43 passed** |
+
+New M9 e2e tests (both builds, desktop and phone): STEP + 2-page PDF + DXF + image + drawing open as tabs, pages switch, zoom works, the image keeps 2481 × 1754, no network; DXF bore measures Ø 40.000 mm and becomes a pinned callout; **plan test**: a callout made on the drawing is pinned on the PDF, and tapping that pin returns to the 3D model turned to the callout's front view; a PDF alone opens with no model and takes a pinned note; split view is side by side on desktop and stacked on the phone; the drawing picker shows all 8 pictures, makes a 4-view drawing and measures a face on it; a link opens on the print the author chose; Lexend is in use with no download.
+
+### Manual checklist
+
+| # | Check | Result | Tester / device |
+|---|---|---|---|
+| 1 | Test parts → Parts with prints: every tab opens; PDF pages, zoom, pinch on a phone | Not yet tested | |
+| 2 | DXF: tap circles, lines, two holes; Add callout | Not yet tested | |
+| 3 | ＋ Drawing: pictures in the picker; make a drawing; measure on it; Add callout | Not yet tested | |
+| 4 | Pin a 3D callout on the PDF; tap the pin; tap the card | Not yet tested | |
+| 5 | Split: landscape side by side, portrait stacked (turn the phone) | Not yet tested | |
+| 6 | Opens on: share, open the link or file, it starts on that print | Not yet tested | |
+| 7 | Open *Flange with prints.PartView.html* on a phone | Not yet tested | |
+| 8 | Lexend reads well; nothing looks out of place | Not yet tested | |
+
+### Known issues
+
+1. **Exports are about 13 MB (medium).** Every export carries pdf.js and its worker (about 2.5 MB) even without a PDF; the spec wants libraries only when needed. To trim later.
+2. **DXF is parsed on the main thread (low).** A very large DXF (tens of MB) would freeze the page while it opens.
+3. **Drawing views are framed to the part's bounding sphere (low).** Thin parts look small; zoom or the view's ⤢ button helps. Views are not aligned in projection, and zoom is per view.
+4. **PDF text uses system fonts for the 14 standard PDF fonts (low).** Embedded fonts (almost every CAD-exported PDF) are exact.
+5. **On phones the tab bar scrolls sideways**; Split and Opens on are at its end.
+
+### Spec deviations
+
+- Prints and drawings carry callouts in place of the sketch's `pin` on 3D callouts only: a callout can now live only on a print (`on3d: false`), and pins use `{file, page, xy}` as in the spec.
+- dxf-viewer (planned) was replaced by dxf-parser + our own SVG renderer: sharper at zoom, and it gives the entities for measuring.
+- Drawings made from the model are new (user request), stored as a small `.drawing.json` file in the package.
+
+### Next
+
+M11 — compare its plan with the current UI first; then M6, M10, M12, M13.
+
+---
+
 ## M8 — Callouts and notes
 
 ### Summary
@@ -36,7 +117,7 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 | C-3 Tolerance (± or limits) and spec text | **Done** | |
 | C-4 Callout list; tap flies the camera and highlights | **Done** | Author panel and machinist cards |
 | C-5 Free note pinned to a point | **Done** | Note tool |
-| C-6 Pins on prints | Not started | Needs prints (M9) |
+| C-6 Pins on prints | Done in M9 | |
 | C-7 Severity colour tag | **Done** | |
 | C-8 Stored geometry reference and value | **Done** | |
 | V-7 Saved views listed for the machinist | **Done** | |
@@ -47,7 +128,7 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 | Suite | Result |
 |---|---|
 | Unit | **158 passed**. New (`tests/unit/callouts.test.ts`): callouts round-trip through package JSON with their values; damaged callouts dropped, numbers made consecutive, notes clamped; tolerance text (±, +/−, limits, spec); store actions (add, edit, move, remove, notepad, views, fly-to; closing the part clears them); a full package with callouts, notepad, views and opening view decodes identically; M5-style manifests encode exactly as before |
-| No-external-URL check | Pass |
+| No-external-URL check | Pass (pdf.js XML namespace names and two dummy URL-parsing bases allowed: never fetched) |
 | E2E, single-file build, desktop + phone | **93 passed** |
 | E2E, hosted build, desktop + phone | **94 passed** |
 
@@ -202,7 +283,7 @@ Run on 2026-12-10 (Chrome for Testing, software WebGL).
 |---|---|
 | Typecheck (strict) | Pass |
 | Unit (Vitest) | **149 passed**. New for M5: base64url (every length, RFC 4648 vectors, tolerant of line breaks and padding); header (version, codec, flags; newer versions refused with a message); container (round trip, truncation); packages round-trip with both codecs, Brotli at least 15 % smaller than deflate, deterministic output, cut-off and altered links give readable errors; manifest validation; **golden vectors decode identically and are unchanged**; tier table, preselection, rich-link and Markdown escaping |
-| No-external-URL check | Pass |
+| No-external-URL check | Pass (pdf.js XML namespace names and two dummy URL-parsing bases allowed: never fetched) |
 | E2E, Chromium desktop + Pixel 7, hosted + single-file | **171 passed, 0 failed, 0 flaky**, 53 skipped by design (includes the M4 long-task checks, passing with the layer fix) |
 
 Re-run after the QA changes (header, share grid, layout), split so no single run takes more than about 6 minutes: single-file build, desktop **52 passed** and phone **33 passed**; hosted build, desktop and phone **86 passed**; unit **149 passed**. No failures.
@@ -299,7 +380,7 @@ Run on 2026-12-10 (Chrome for Testing, software WebGL).
 | Typecheck (strict) | Pass |
 | Unit (Vitest) | **125 passed**. New: `tests/unit/measure.test.ts` runs the 51 reference cases through the real pick flow and tools (every tool, all 7 good test parts) and checks each value to 0.001; the pick flow (refusals, restart, datum, empty space, duplicates) on the demo box |
 | Reference values | `tools/m4_measure_truth.py` picks faces, edges and corners by geometry and computes each value with OpenCascade (BRepAdaptor parameters, GCPnts lengths, gp and BRepExtrema distances, UV extents), independently of the app's code; every value is also asserted against the part's design value. Output: `test-files/expected/measurements.json` |
-| No-external-URL check | Pass |
+| No-external-URL check | Pass (pdf.js XML namespace names and two dummy URL-parsing bases allowed: never fetched) |
 | E2E, Chromium desktop + Pixel 7, hosted + single-file | **146 passed, 4 failed, 38 skipped** on the M4 build. The 4 failures were long-task checks: 52–61 ms spent compositing page layers (no app code), intermittent under parallel load (1 in 12 on a rerun). Fixed in the M5 build: the empty dimension-label layer is hidden and labels no longer force their own layers. See M5 for the run with the fix. |
 
 New M4 e2e tests (both builds): one tap on the cube's hole → "Ø 20.000 mm" with a dimension label; face to face across the demo box → 50.000 mm, then 1.969 in and 1.9685 in with one more decimal (card, label and badge); a tool refuses a flat face with a hint; bounding box of the flange with three labels; point to point and datum between corners, datum kept after tapping empty space; hover previews only what the tool accepts. M3 picking tests now read the smart-pick card.
@@ -387,7 +468,7 @@ Run on 2026-12-09 (Chrome for Testing 158, software WebGL).
 |---|---|
 | Typecheck (strict) | Pass |
 | Unit (Vitest) | **53 passed**. New: every generated corpus part extracted in Node with the app's code and compared face by face with the OpenCascade ground truth (types and parameters within 10⁻³ mm / 10⁻³°, circle radii and line lengths, exact bounding box); cube topology (8 corners, 12 × 50 mm edges, 2 × R10 circles, every edge between 2 faces); circle fit; readable error for a damaged file |
-| No-external-URL check | Pass |
+| No-external-URL check | Pass (pdf.js XML namespace names and two dummy URL-parsing bases allowed: never fetched) |
 | E2E, Chromium desktop + Pixel 7, hosted + single-file | **114 passed, 0 failed, 0 flaky**, 30 skipped by design |
 | E2E, Firefox and WebKit | Not run here; configured for CI |
 
