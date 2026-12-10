@@ -4,6 +4,186 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 
 ---
 
+## M5 — Package format and links
+
+### Summary
+
+| | |
+|---|---|
+| Milestone | M5 — Package format and links (first sharing milestone) |
+| Date | 2026-12-10 |
+| Deployed URL | Not yet deployed (repo not pushed). Links point at the page they were made on: from the single file that's a `file://` address, which opens on the same computer only. A phone needs the hosted build. |
+| Single-file build | `dist-single/cad-share-viewer.html`, **11.3 MB** (+0.77 MB: Brotli WASM, gzip + base64) |
+| Hosted build | Brotli as `assets/brotli-wasm-gz-*.bin` (**0.57 MB**), fetched the first time a package is packed or opened |
+| Cube link | **4,265 characters** (3.07 KB package from an 18.6 KB STEP file): fits Email, Teams/Slack and web pages; not QR or text message |
+
+### What M5 adds
+
+| Item | Built |
+|---|---|
+| codec v1 (`src/codec/`) | Container `[u32 manifest length][manifest JSON]` then `[u32 length][bytes]` per embedded file (little-endian); one compressed stream; **2-byte header**: format version (1), then codec id in the low 4 bits (0 deflate-raw, 1 Brotli) and flags in the high 4 (0x10 encrypted, reserved for M6; 0x20 has images); base64url without padding. Pure, with the compressors injected, so the same code runs in the worker and in Node tests. |
+| Compression | **Brotli** (`brotli-wasm` 3.0.1, Apache-2.0) per the M0 decision: quality 11 up to 400 KB of files, 9 above (q11 gets slow on big files). deflate-raw (native) stays as codec 0, and both decode forever. |
+| Manifest v1 | `v`, `title`, `units` (display, decimals), `files` (id, name, type, bytes, sha256; **either embedded or `url` + sha256**, https only), `views` (saved camera: cam, target, ortho), and **`callouts` and `replies` reserved, always empty**. Written with a fixed key order, so the same package always encodes to the same text. Validated on decode with readable messages. |
+| Codec worker | Packing and unpacking run in `codec.worker.ts` (main thread stays free): SHA-256 of each file, compression, base64url, and a per-file breakdown of the compressed size. |
+| Links | `<page address>#1.<payload>`. The fragment never reaches a server. |
+| Opening links (boot) | A `#1.` fragment opens on load, or when pasted into an open tab (`hashchange`). It opens in **View mode** ("3D Model Machinist View"), in the **author's units and decimals**, on the **author's saved view**, and measuring works as usual. "Open in Author mode" switches to editing. A damaged or cut-off link names the problem; an ordinary `#section` is ignored. Files referenced by URL download with progress and a warning if their hash changed. Opening your own file afterwards drops the link from the address bar. |
+| Share panel | **Share** button (Author mode, needs an open STEP file). Editable link title (defaults to the file name), package and link size, a breakdown bar per file, and the spec's channel table: **QR code, Text message, Email, Teams or Slack, Web page/blog/AI chat, HTML file**, each with its tier limit and ✓ fits or ✗ N characters over. The smallest tier that fits is preselected. A channel that doesn't fit says how much smaller the package would need to be. The HTML file row is marked "In M7". Phones get a bottom sheet. |
+| Copy | **Copy link** writes `text/html` (a titled hyperlink) and `text/plain` (the URL) at once; falls back to plain text, then to a selectable text box. **Copy Markdown** `[title](url)`. **QR code** (qrcode-generator 2.0.4, MIT; drawn as one SVG path, so the strict CSP holds) for links that fit. **Open link** tries it in a new tab. |
+| Tier table | `src/share/tiers.ts`, one config table (spec limits: 1,500 / 2,000 / 8,000 / 64,000 characters), with `fitChannels`, `preselect` and the shortfall estimate. |
+| Golden vectors | `test-files/golden/`: four packages (deflate empty; deflate cube; Brotli cube in inches; Brotli with a URL-referenced file and a Unicode note) and `index.json` with each one's expected manifest, file hashes, and **the hash of the vector text itself**, so a regenerated vector fails the test. `scripts/make-golden.ts` never overwrites an existing vector. |
+
+### Implemented (spec requirement IDs, changes since M4)
+
+| ID / item | Status | Notes |
+|---|---|---|
+| Encoding pipeline steps 1, 2, 4, 5 | **Done** | Step 3 (encryption) is M6; its header flag is reserved |
+| Compression (Brotli default, deflate fallback) | **Done** | |
+| Manifest v1, files by URL entries | **Done** | Adding files by URL in the UI isn't in M5; opening them is |
+| Link mode, Copy link (rich + plain), Markdown, QR | **Done** | |
+| Share panel with tiers, fits/doesn't fit, preselect, breakdown, what would make it fit | **Done** | Image downscaling advice waits for prints (M9) |
+| Saved view, author units in the package | **Done** | |
+| Password protection | Not started | M6 |
+| HTML file mode | Not started | M7 (row shown as "In M7") |
+
+### Automated tests
+
+Run on 2026-12-10 (Chrome for Testing, software WebGL).
+
+| Suite | Result |
+|---|---|
+| Typecheck (strict) | Pass |
+| Unit (Vitest) | **149 passed**. New for M5: base64url (every length, RFC 4648 vectors, tolerant of line breaks and padding); header (version, codec, flags; newer versions refused with a message); container (round trip, truncation); packages round-trip with both codecs, Brotli at least 15 % smaller than deflate, deterministic output, cut-off and altered links give readable errors; manifest validation; **golden vectors decode identically and are unchanged**; tier table, preselection, rich-link and Markdown escaping |
+| No-external-URL check | Pass |
+| E2E, Chromium desktop + Pixel 7, hosted + single-file | **171 passed, 0 failed, 0 flaky**, 53 skipped by design (includes the M4 long-task checks, passing with the layer fix) |
+
+New M5 e2e tests (both builds): share the cube in inches from the top view, then open the link in another tab: the same part, view direction, target, distance and projection, in inches, in View mode, measuring the box in inches, then Author mode; the channel table marks Email, Teams/Slack as fitting and QR, text message as not, with Email preselected; editing the title changes the link; Copy link puts a titled `<a>` and the plain URL on the clipboard, and Copy Markdown `[title](url)`; both golden cube packages open in the app; a link pasted into an open tab opens without reloading and a damaged one says so; `#section-2` is ignored; opening a file by hand after a link clears the fragment and returns to Author mode; Share is off for the demo box.
+
+### Manual checklist
+
+The single file's links are `file://` links: they open on the computer that has the file (paste into the address bar). The plan's phone test needs the hosted build.
+
+| # | Check | Result | Tester / device |
+|---|---|---|---|
+| 1 | Open the cube (Test parts), turn to a view you like, click **Share**: the table shows Email ✓, QR ✗; Email preselected | Not yet tested | |
+| 2 | **Copy link**, paste into an email or Word: a titled link appears; paste into Notepad: the address | Not yet tested | |
+| 3 | Paste the link into a new tab: same part, same view, same units, "Machinist View", **Open in Author mode** button | Not yet tested | |
+| 4 | Change the title in the share panel, copy again: the pasted link shows the new title | Not yet tested | |
+| 5 | Switch to inches, share, open: opens in inches | Not yet tested | |
+| 6 | Cut the end off a link and open it: a clear "damaged or cut off" message | Not yet tested | |
+| 7 | Plan test on a phone (hosted build): open the emailed link on a phone | Blocked: not deployed yet | |
+
+### Known issues
+
+1. **Links from the single file are `file://` links (high until deployed).** They only open on the same computer. Links from the hosted build are real web links. Deploying to GitHub Pages is still open.
+2. **No test part fits QR or a text message (by size).** The smallest, the cube, needs 4,265 characters. The QR path is covered by unit tests only.
+3. **Package units lock for the session (low).** After a package opens in inches, opening your own file keeps inches until you switch.
+4. **Breakdown sizes are estimates (low).** Each file is compressed alone at a fast setting and scaled to the real total.
+5. Carried from M4: angle arcs float between picks; the single file is now 11.3 MB.
+
+### Spec deviations
+
+- The spec's header has three items in two bytes; the codec id and flags share byte 1 (4 bits each).
+- Container lengths are little-endian (the spec doesn't say).
+- Links open in View mode with an "Open in Author mode" button; the spec states this for HTML files (M7) and Workflow B implies it for links.
+
+### Next
+
+M6 — Password encryption.
+
+---
+
+## M4 — Measurement tools
+
+### Summary
+
+| | |
+|---|---|
+| Milestone | M4 — Measurement tools (the last foundation milestone) |
+| Date | 2026-12-10 |
+| Deployed URL | Not yet deployed (repo not pushed) |
+| Single-file build | `dist-single/cad-share-viewer.html`, about **10.5 MB**, test parts built in |
+| Acceptance | **51 reference measurements** on 7 test parts match OpenCascade to **0.001 mm / 0.001°** (in fact to 10⁻⁶) |
+
+### What M4 adds
+
+| Item | Built |
+|---|---|
+| measure module (`src/measure/`) | Pure functions over the B-rep data, no three.js or DOM, so every value is unit-tested in Node. Each picked item becomes a *feature*: a plane (outward normal), an axis (cylinder, cone, circle; with radius, hole or boss, end centres), a line, or a point (exact for corners, circle, hole and sphere centres). Distances and angles are computed between features, never from the mesh. |
+| tools module (`src/tools/registry.ts`) | Tool registry (plan seam): each tool declares its picks, the item kinds it may pick, an accept rule with a readable hint, and a compute function. One shared pick flow for all tools: refuse with a hint, start over after a result, keep a datum, clear on empty space, refuse picking the same item twice. |
+| Smart pick (default) | One tap: hole or shaft → diameter (and depth); fillet (torus, or a quarter-round cylinder band) → radius; countersink or chamfer → included angle; edge → length, or circle diameter, or arc radius; corner → coordinates; flat face → area and normal. |
+| M-1 Hole | Diameter, radius, depth (from the face's boundary along the axis), centre at the end nearest the tap, axis. Countersinks: included angle, large and small diameter. Hole vs outside diameter from the outward normal. |
+| M-2 Face to face | Parallel planes → distance; cylinders → axis distance; not parallel → the angle, with a note. |
+| M-3 Edge | Line length and ΔX/ΔY/ΔZ; arc radius, diameter, arc angle, arc length; circle diameter and circumference. |
+| M-4 Point to point | Exact between corners, circle centres, hole centres; a pick on a face uses the picked point and shows **≈** with a note. |
+| M-5 Axis to face | Axis of a hole or shaft to a flat face (either order), or axis to axis. |
+| M-6 Hole to hole | Centre distance between parallel axes plus the wall (edge to edge); skew axes give the shortest distance. |
+| M-7 Fillet | Torus tube radius (fillet or round), cylinder radius (inside or outside), sphere radius, arc radius. |
+| M-8 Angle | Any two of flat face, straight edge, axis: face–face, line–line, line–face; acute angle plus its supplement. |
+| M-9 Bounding box | Exact B-rep box: X × Y × Z, corners, diagonal; drawn as a box with three labels. No pick needed. |
+| M-10 Datum | First pick sets a datum (corner, hole centre, flat face, edge or axis); every later pick shows its position from it (X/Y/Z from a datum point; signed distance from a datum face). The datum stays until changed, the tool is chosen again, or the part changes. |
+| Dimension lines | Drawn on top of the model: linear dimensions with end dots, diameter circles, radius leaders, angle arcs, centre lines, the box; labels are HTML over the canvas (crisp, readable on phones) and follow the camera. |
+| Result card | Large value (34 px desktop, 28 px phone), title, more values, notes, the datum, prompts and hints. Desktop: top left. Phone: above the tool strip, clear of the view cube and Display menu. The smart-pick card keeps the M3 B-rep details under **Details**. Replaces the M3 debug panel. |
+| Tool strip | Smart, Hole, Face↔Face, Edge, Point↔Point, Axis↔Face, Hole↔Hole, Fillet, Angle, Box, Datum; above the bottom toolbar, scrolls sideways on phones. |
+| Units | mm/in switch and decimals (0–6) on the card; the top-bar units badge toggles too. A file sets its units (inches with 4 decimals, mm with 3) until the user chooses; after that the choice holds for the session. Angles use the same decimals, up to 3. |
+| Picking per tool | The viewer only picks the kinds a tool can use (a face tool isn't stolen by an edge near the pointer), and the hover preview shows only what the tool would accept. Multiple picks: first orange, second blue, a datum green. |
+
+### Implemented (spec requirement IDs, changes since M3)
+
+| ID / item | Status | Notes |
+|---|---|---|
+| M-1 … M-10 | **Done** | See above |
+| Smart pick | **Done** | |
+| Dimension lines and result card | **Done** | |
+| mm/inch switch, decimals | **Done** | Session only; the package keeps the author's units (M5) |
+| Debug panel | Removed | Its details live under the smart-pick card's Details |
+
+### Automated tests
+
+Run on 2026-12-10 (Chrome for Testing, software WebGL).
+
+| Suite | Result |
+|---|---|
+| Typecheck (strict) | Pass |
+| Unit (Vitest) | **125 passed**. New: `tests/unit/measure.test.ts` runs the 51 reference cases through the real pick flow and tools (every tool, all 7 good test parts) and checks each value to 0.001; the pick flow (refusals, restart, datum, empty space, duplicates) on the demo box |
+| Reference values | `tools/m4_measure_truth.py` picks faces, edges and corners by geometry and computes each value with OpenCascade (BRepAdaptor parameters, GCPnts lengths, gp and BRepExtrema distances, UV extents), independently of the app's code; every value is also asserted against the part's design value. Output: `test-files/expected/measurements.json` |
+| No-external-URL check | Pass |
+| E2E, Chromium desktop + Pixel 7, hosted + single-file | **146 passed, 4 failed, 38 skipped** on the M4 build. The 4 failures were long-task checks: 52–61 ms spent compositing page layers (no app code), intermittent under parallel load (1 in 12 on a rerun). Fixed in the M5 build: the empty dimension-label layer is hidden and labels no longer force their own layers. See M5 for the run with the fix. |
+
+New M4 e2e tests (both builds): one tap on the cube's hole → "Ø 20.000 mm" with a dimension label; face to face across the demo box → 50.000 mm, then 1.969 in and 1.9685 in with one more decimal (card, label and badge); a tool refuses a flat face with a hint; bounding box of the flange with three labels; point to point and datum between corners, datum kept after tapping empty space; hover previews only what the tool accepts. M3 picking tests now read the smart-pick card.
+
+### Manual checklist
+
+All with the built-in **Test parts** (Files panel).
+
+| # | Check | Result | Tester / device |
+|---|---|---|---|
+| 1 | Cube: tap the hole (Smart) → Ø 20.000 mm, depth 50.000 mm, a diameter circle on the hole | Not yet tested | |
+| 2 | Flange: Hole↔Hole on two neighbouring bolt holes → 37.500 mm, wall 29.500 mm | Not yet tested | |
+| 3 | Flange: tap a countersink (Smart) → 90.000°, large Ø 12.000 mm | Not yet tested | |
+| 4 | L-bracket (inches): tap the inside fillet → R 0.1250 in; switch to mm → R 3.175 mm | Not yet tested | |
+| 5 | Face↔Face on the flange top and bottom → 12.000 mm (orbit to reach the bottom) | Not yet tested | |
+| 6 | Box on any part → matches the part's size | Not yet tested | |
+| 7 | Datum: corner, then other corners and holes → X/Y/Z from the datum | Not yet tested | |
+| 8 | Phone: tool strip scrolls, the card doesn't cover the view cube, taps measure | Not yet tested | |
+
+### Known issues
+
+1. **Angle arcs are drawn between the picked points (low).** For two faces far apart the arc floats between them rather than at their shared edge.
+2. **Hole depth is the face's own length (by design).** A counterbored or countersunk hole shows the depth of the picked cylinder only; tap the countersink for its depth.
+3. **Smart pick decides "fillet" for a cylinder face that spans at most 90° and has no full circle (low).** A partial hole cut by a pocket can read as a radius; the Hole tool always gives the diameter.
+4. Carried: phone load time (M11), STEP colours by own parser, test parts in every build.
+
+### Spec deviations
+
+- The spec doesn't define how each tool picks; the pick rules and hints above are app choices.
+- Values on faces without a closed form (free-form surfaces) are limited to area and picked points.
+
+### Next
+
+M5 — Package format and links (built the same day).
+
+---
+
 ## M3 — Picking and B-rep data (includes the M2 rework from M0)
 
 ### Summary
@@ -78,6 +258,7 @@ Load time for the 1.6 MB plate: 6.9–9.5 s here (tests in parallel, software re
 
 | # | Check | Result | Tester / device |
 |---|---|---|---|
+| 0c | M3 third build (colours, Display menu, one file): "Looks good" | **Pass** | User / desktop, 2026-12-09 |
 | 0b | M3 second build: QA "hovering an edge doesn't light up or click" | **Failed → fixed**: the startup demo box had no B-rep data, so its edges and corners weren't pickable. The demo box is now a real model (6 faces, 12 edges, 8 corners) and picks like a part. | User / desktop, 2026-12-09 |
 | 0 | M3 first build: QA feedback "edges and vertices aren't clickable; parts must be inside the HTML" | **Failed → changed**: 2× thicker edges, visible corner dots, mouse zones 2× drawn width, hover preview, Test parts list | User / desktop, 2026-12-09 |
 | 1 | Desktop: open `cube_hole_AP214IS.step`, click the hole → "cylinder, radius 10.000 mm"; click the top face → normal (0, 0, 1) | Not yet tested | |

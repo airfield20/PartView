@@ -39,6 +39,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import type { PickResult, ViewSettings } from '../store/state';
+import type { Dim, Value } from '../measure/measure';
 import { faceOfTriangle, type StepModel } from '../importers/stepModel';
 import { demoModel } from './demoModel';
 
@@ -49,6 +50,11 @@ const ISO_DIR = new Vector3(1, -1, 0.8).normalize();
 const HIGHLIGHT = 0xffb02e;
 const WIRE_COLOR = 0xc9d4e0;
 const HOVER = 0xffd88a;
+/** Second pick, and a datum. */
+const HIGHLIGHT_B = 0x4fb3ff;
+const HIGHLIGHT_DATUM = 0x3fb950;
+const DIM_COLOR = 0x7ee0ff;
+const AXIS_COLOR = 0x9aa7b4;
 
 /** Drawn sizes, CSS pixels: edge lines and vertex dots. */
 export const EDGE_PX = 2;
@@ -121,6 +127,10 @@ export class Viewer {
   private highlight = new Group();
   private hover = new Group();
   private hoverKey = '';
+  /** Dimension lines (M4), and their HTML labels kept over the canvas. */
+  private dims = new Group();
+  private labelLayer: HTMLDivElement;
+  private labels: { el: HTMLDivElement; at: Vector3 }[] = [];
   /** Every fat-line material in use; they need the canvas size to draw at a fixed pixel width. */
   private lineMaterials = new Set<LineMaterial>();
 
@@ -148,7 +158,13 @@ export class Viewer {
     this.scene.add(new AmbientLight(0xffffff, 0.35));
     this.scene.add(new HemisphereLight(0xdfe8f2, 0x30363d, 0.9));
     this.scene.add(this.key, this.key.target);
-    this.scene.add(this.helpers, this.content, this.overlays, this.hover, this.highlight);
+    this.scene.add(this.helpers, this.content, this.overlays, this.hover, this.highlight, this.dims);
+    this.labelLayer = document.createElement('div');
+    this.labelLayer.className = 'dim-labels';
+    // Hidden while empty: a full-size layer over the WebGL canvas costs compositing time every frame.
+    this.labelLayer.hidden = true;
+    this.labelLayer.dataset.testid = 'dim-labels';
+    container.appendChild(this.labelLayer);
 
     this.controls = new OrbitControls(this.active, canvas);
     this.controls.enableDamping = true;
@@ -336,6 +352,45 @@ export class Viewer {
     this.cameraListeners.forEach((l) => l());
   }
 
+  /**
+   * The current view, to save in a package (spec: Manifest "views"). For an orthographic view,
+   * `cam` is where a perspective camera would show the part at the same size.
+   */
+  savedView(): { cam: [number, number, number]; target: [number, number, number]; ortho: boolean } {
+    const t = this.controls.target;
+    const dir = this.active.position.clone().sub(t).normalize();
+    const tanHalf = Math.tan((this.persp.fov * Math.PI) / 360);
+    const dist = this.active === this.ortho ? this.orthoHalfHeight / this.ortho.zoom / tanHalf : this.persp.position.distanceTo(t);
+    const cam = t.clone().addScaledVector(dir, dist);
+    const r = (n: number) => Math.round(n * 1e4) / 1e4; // 0.1 µm: plenty, and shorter links
+    return { cam: [r(cam.x), r(cam.y), r(cam.z)], target: [r(t.x), r(t.y), r(t.z)], ortho: this.active === this.ortho };
+  }
+
+  /** Restore a saved view (after the model is shown). */
+  applySavedView(v: { cam: [number, number, number]; target: [number, number, number]; ortho: boolean }): void {
+    const target = new Vector3(...v.target);
+    const off = new Vector3(...v.cam).sub(target);
+    const dist = off.length();
+    if (!(dist > 0) || !Number.isFinite(dist)) return;
+    const dir = off.normalize();
+    this.controls.target.copy(target);
+    const tanHalf = Math.tan((this.persp.fov * Math.PI) / 360);
+    this.persp.position.copy(target).addScaledVector(dir, dist);
+    this.persp.near = Math.max(dist / 1000, 1e-3);
+    this.persp.far = Math.max(dist * 100, this.radius * 100);
+    this.persp.zoom = 1;
+    this.persp.updateProjectionMatrix();
+    this.orthoHalfHeight = dist * tanHalf;
+    this.ortho.zoom = 1;
+    this.placeOrtho(dir);
+    this.updateOrthoFrustum();
+    this.active = v.ortho ? this.ortho : this.persp;
+    this.controls.object = this.active;
+    this.controls.update();
+    this.requestRender();
+    this.cameraListeners.forEach((l) => l());
+  }
+
   /** The ortho camera sits far back along the view direction, so near/far never clip the part. */
   private placeOrtho(dir: Vector3): void {
     const back = this.radius * 20;
@@ -399,9 +454,10 @@ export class Viewer {
   }
 
   /** Preview of what a click would pick (mouse hover). Cleared when it matches the selection. */
-  setHover(pick: PickResult | null, selection: PickResult | null = null): void {
+  setHover(pick: PickResult | null, picked: PickResult | PickResult[] | null = null): void {
     const same = (a: PickResult | null, b: PickResult | null) => !!a && !!b && a.kind === b.kind && a.id === b.id;
-    const k = pick && !same(pick, selection) ? `${pick.kind}:${pick.id}` : '';
+    const list = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
+    const k = pick && !list.some((p) => same(pick, p)) ? `${pick.kind}:${pick.id}` : '';
     if (k === this.hoverKey) return;
     this.hoverKey = k;
     this.fillPickGroup(this.hover, k ? pick : null, HOVER, 0.3, 4, 12, 'hover-highlight');
@@ -445,7 +501,7 @@ export class Viewer {
    * an edge wins only when the pointer is clearly nearer to it than to the face's other side, so the
    * middle of the band picks the face. Ids are B-rep ids.
    */
-  pick(clientX: number, clientY: number, pointer: PointerKind = 'mouse'): PickResult | null {
+  pick(clientX: number, clientY: number, pointer: PointerKind = 'mouse', allow: readonly PickResult['kind'][] = ['vertex', 'edge', 'face']): PickResult | null {
     const rect = this.renderer.domElement.getBoundingClientRect();
     const toNdc = (x: number, y: number) => new Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
     this.active.updateMatrixWorld();
@@ -470,7 +526,7 @@ export class Viewer {
 
       // Vertices.
       let best: { d: number; id: number } | null = null;
-      for (let i = 0; i < m.brep.vertices.length; i++) {
+      for (let i = 0; allow.includes('vertex') && i < m.brep.vertices.length; i++) {
         const z = vtx[i * 3 + 2];
         if (z < -1 || z > 1) continue;
         const d = Math.hypot(vtx[i * 3] - clientX, vtx[i * 3 + 1] - clientY);
@@ -501,7 +557,7 @@ export class Viewer {
         return new Vector3(e[i * 6], e[i * 6 + 1], e[i * 6 + 2]).lerp(new Vector3(e[i * 6 + 3], e[i * 6 + 4], e[i * 6 + 5]), n.t);
       };
       let bestE: { d: number; id: number; p: Vector3 } | null = null;
-      for (const [id, n] of [...near.entries()].sort((a, b) => a[1].d - b[1].d)) {
+      for (const [id, n] of allow.includes('edge') ? [...near.entries()].sort((a, b) => a[1].d - b[1].d) : []) {
         if (n.d > snap.edge) break;
         const p = pointOf(n);
         const sx = seg[n.seg * 6] + n.t * (seg[n.seg * 6 + 3] - seg[n.seg * 6]);
@@ -527,25 +583,43 @@ export class Viewer {
       if (bestE && sideOk(bestE.d, [bestE.id])) return { kind: 'edge', id: bestE.id, point: [bestE.p.x, bestE.p.y, bestE.p.z] };
     }
 
-    if (!faceHit || faceHit.faceIndex == null) return null;
+    if (!faceHit || faceHit.faceIndex == null || !allow.includes('face')) return null;
     const id = m ? hitFace : Math.floor(faceHit.faceIndex / 2);
     return { kind: 'face', id, point: [faceHit.point.x, faceHit.point.y, faceHit.point.z] };
   }
 
-  /** Highlight a picked face, edge or vertex (null clears). Lives in its own group, apart from overlays. */
-  setHighlight(pick: PickResult | null): void {
-    this.fillPickGroup(this.highlight, pick, HIGHLIGHT, 0.55, 6, 16);
+  /**
+   * Highlight the picks (empty clears): the first orange, the second blue; a datum green.
+   * Lives in its own group, apart from overlays.
+   */
+  setHighlight(picks: PickResult | PickResult[] | null, opts: { datum?: boolean } = {}): void {
+    const list = picks === null ? [] : Array.isArray(picks) ? picks : [picks];
+    this.clearGroup(this.highlight);
+    list.forEach((p, i) => {
+      const color = i === 0 && opts.datum ? HIGHLIGHT_DATUM : i === 0 ? HIGHLIGHT : HIGHLIGHT_B;
+      this.addPick(this.highlight, p, color, 0.55, 6, 16, 'pick-highlight');
+    });
     this.hoverKey = '';
     this.fillPickGroup(this.hover, null, HOVER, 0, 0, 0, 'hover-highlight');
   }
 
-  private fillPickGroup(group: Group, pick: PickResult | null, color: number, faceOpacity: number, edgePx: number, vertexPx: number, name = 'pick-highlight'): void {
+  private clearGroup(group: Group): void {
     group.traverse((o) => {
       const mat = (o as { material?: unknown }).material;
-      if (mat instanceof LineMaterial) this.lineMaterials.delete(mat);
-      disposeObject(o, true);
+      // Shared materials (dimension lines) live as long as the viewer: freeing them would recompile shaders.
+      if (mat instanceof LineMaterial && !mat.userData.shared) this.lineMaterials.delete(mat);
+      disposeObject(o, false);
     });
     group.clear();
+    this.requestRender();
+  }
+
+  private fillPickGroup(group: Group, pick: PickResult | null, color: number, faceOpacity: number, edgePx: number, vertexPx: number, name = 'pick-highlight'): void {
+    this.clearGroup(group);
+    this.addPick(group, pick, color, faceOpacity, edgePx, vertexPx, name);
+  }
+
+  private addPick(group: Group, pick: PickResult | null, color: number, faceOpacity: number, edgePx: number, vertexPx: number, name: string): void {
     const m = this.model;
     if (pick && pick.kind === 'face') {
       const mesh = this.facesOnly()[0];
@@ -582,6 +656,153 @@ export class Viewer {
       group.add(pts);
     }
     this.requestRender();
+  }
+
+  /**
+   * Draw a measurement's dimension lines, centre lines and markers, with labels as HTML over the
+   * canvas (crisp at any zoom, and readable on phones). `fmt` formats a value in the session units.
+   * Drawn on top of the model, so a dimension is never hidden behind the part.
+   */
+  setDimensions(dims: Dim[], fmt: (v: Value) => string): void {
+    this.clearGroup(this.dims);
+    this.labels.forEach((l) => l.el.remove());
+    this.labels = [];
+    const v3 = (a: ArrayLike<number>) => new Vector3(a[0], a[1], a[2]);
+    const lines: number[] = [];
+    const axes: number[] = [];
+    const dots: number[] = [];
+    const seg = (out: number[], a: Vector3, b: Vector3) => out.push(a.x, a.y, a.z, b.x, b.y, b.z);
+    // Screen-facing helpers from the current camera: a dimension across a circle is drawn where it reads best.
+    const right = new Vector3(1, 0, 0).applyQuaternion(this.active.quaternion);
+    const up = new Vector3(0, 1, 0).applyQuaternion(this.active.quaternion);
+    const across = (axis: Vector3) => {
+      const u = right.clone().addScaledVector(axis, -right.dot(axis));
+      if (u.lengthSq() < 1e-8) u.copy(up).addScaledVector(axis, -up.dot(axis));
+      return u.normalize();
+    };
+    const arc = (out: number[], c: Vector3, u: Vector3, w: Vector3, r: number, from: number, to: number, n = 48) => {
+      let prev: Vector3 | null = null;
+      for (let i = 0; i <= n; i++) {
+        const t = from + ((to - from) * i) / n;
+        const p = c.clone().addScaledVector(u, r * Math.cos(t)).addScaledVector(w, r * Math.sin(t));
+        if (prev) seg(out, prev, p);
+        prev = p;
+      }
+    };
+    const label = (text: string, at: Vector3, cls = '') => {
+      const el = document.createElement('div');
+      el.className = `dim-label ${cls}`.trim();
+      el.textContent = text;
+      el.dataset.testid = 'dim-label';
+      this.labelLayer.appendChild(el);
+      this.labels.push({ el, at });
+    };
+
+    for (const d of dims) {
+      switch (d.t) {
+        case 'linear': {
+          const a = v3(d.a), b = v3(d.b);
+          seg(lines, a, b);
+          dots.push(a.x, a.y, a.z, b.x, b.y, b.z);
+          label(fmt(d.label), a.clone().lerp(b, 0.5));
+          break;
+        }
+        case 'diameter': {
+          const c = v3(d.center), ax = v3(d.axis).normalize();
+          const u = across(ax);
+          const w = ax.clone().cross(u).normalize();
+          arc(lines, c, u, w, d.radius, 0, Math.PI * 2, 72);
+          const a = c.clone().addScaledVector(u, -d.radius), b = c.clone().addScaledVector(u, d.radius);
+          seg(lines, a, b);
+          dots.push(a.x, a.y, a.z, b.x, b.y, b.z);
+          label(fmt(d.label), b.clone().addScaledVector(u, d.radius * 0.15), 'end');
+          break;
+        }
+        case 'radius': {
+          const c = v3(d.center), ax = v3(d.axis).normalize();
+          let u = d.toward ? v3(d.toward).sub(c) : across(ax);
+          u.addScaledVector(ax, -u.dot(ax));
+          if (u.lengthSq() < 1e-12) u = across(ax);
+          u.normalize();
+          const w = ax.clone().cross(u).normalize();
+          const rim = c.clone().addScaledVector(u, d.radius);
+          seg(lines, c, rim);
+          arc(lines, c, u, w, d.radius, -Math.PI / 5, Math.PI / 5, 24);
+          dots.push(c.x, c.y, c.z, rim.x, rim.y, rim.z);
+          label(fmt(d.label), rim.clone().addScaledVector(u, d.radius * 0.25 + this.radius * 0.02), 'end');
+          break;
+        }
+        case 'angle': {
+          const at = v3(d.at), u = v3(d.u).normalize();
+          let w = v3(d.v).normalize();
+          const total = u.angleTo(w);
+          const n = u.clone().cross(w);
+          // In-plane basis: u, and the direction towards w at right angles to u.
+          w = n.lengthSq() > 1e-12 ? n.normalize().cross(u).normalize() : across(u);
+          seg(lines, at, at.clone().addScaledVector(u, d.size * 1.25));
+          seg(lines, at, at.clone().addScaledVector(u, d.size * 1.25 * Math.cos(total)).addScaledVector(w, d.size * 1.25 * Math.sin(total)));
+          arc(lines, at, u, w, d.size, 0, total, 32);
+          label(fmt(d.label), at.clone().addScaledVector(u, d.size * 1.45 * Math.cos(total / 2)).addScaledVector(w, d.size * 1.45 * Math.sin(total / 2)));
+          break;
+        }
+        case 'point': {
+          const p = v3(d.p);
+          dots.push(p.x, p.y, p.z);
+          if (d.label) label(fmt(d.label), p);
+          break;
+        }
+        case 'axis':
+          seg(axes, v3(d.a), v3(d.b));
+          break;
+        case 'box': {
+          const lo = v3(d.min), hi = v3(d.max);
+          const c = (x: number, y: number, z: number) => new Vector3(x ? hi.x : lo.x, y ? hi.y : lo.y, z ? hi.z : lo.z);
+          for (const [a, b] of [
+            [c(0, 0, 0), c(1, 0, 0)], [c(0, 1, 0), c(1, 1, 0)], [c(0, 0, 1), c(1, 0, 1)], [c(0, 1, 1), c(1, 1, 1)],
+            [c(0, 0, 0), c(0, 1, 0)], [c(1, 0, 0), c(1, 1, 0)], [c(0, 0, 1), c(0, 1, 1)], [c(1, 0, 1), c(1, 1, 1)],
+            [c(0, 0, 0), c(0, 0, 1)], [c(1, 0, 0), c(1, 0, 1)], [c(0, 1, 0), c(0, 1, 1)], [c(1, 1, 0), c(1, 1, 1)],
+          ]) seg(axes, a, b);
+          label(fmt(d.labels[0]), c(0, 0, 0).lerp(c(1, 0, 0), 0.5), 'x');
+          label(fmt(d.labels[1]), c(1, 0, 0).lerp(c(1, 1, 0), 0.5), 'y');
+          label(fmt(d.labels[2]), c(1, 0, 0).lerp(c(1, 0, 1), 0.5), 'z');
+          break;
+        }
+      }
+    }
+    if (lines.length) {
+      const l = this.fatLines(lines, dimMaterial(), 'dim-lines');
+      l.renderOrder = 30;
+      this.dims.add(l);
+    }
+    if (axes.length) {
+      const l = this.fatLines(axes, axisMaterial(), 'dim-axes');
+      l.renderOrder = 29;
+      this.dims.add(l);
+    }
+    this.labelLayer.hidden = this.labels.length === 0;
+    if (dots.length) {
+      const g = new BufferGeometry();
+      g.setAttribute('position', new Float32BufferAttribute(dots, 3));
+      const pts = new Points(g, dimDotMaterial());
+      pts.name = 'dim-dots';
+      pts.renderOrder = 31;
+      this.dims.add(pts);
+    }
+    this.requestRender();
+  }
+
+  /** Place the dimension labels over their 3D anchors (after each render). */
+  private placeLabels(): void {
+    if (!this.labels.length) return;
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    const v = new Vector3();
+    for (const l of this.labels) {
+      v.copy(l.at).project(this.active);
+      const off = v.z < -1 || v.z > 1;
+      l.el.style.display = off ? 'none' : '';
+      l.el.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px) translate(-50%, -50%)`;
+    }
   }
 
   /** Add a 3D overlay (dimension lines, balloons from M4/M8). Returns a function that removes it. */
@@ -627,6 +848,7 @@ export class Viewer {
       this.key.position.copy(cam.position).add(new Vector3(0.4, 0.3, 1).applyQuaternion(cam.quaternion).multiplyScalar(this.radius));
       this.key.target.position.copy(this.controls.target);
       this.renderer.render(this.scene, cam);
+      this.placeLabels();
       if (!this.firstFrameDone) {
         this.firstFrameDone = true;
         this.container.dispatchEvent(new CustomEvent('viewer:firstframe', { bubbles: true }));
@@ -645,6 +867,10 @@ export class Viewer {
     sharedVertexMaterial = null;
     sharedDot?.dispose();
     sharedDot = null;
+    sharedDim = null;
+    sharedAxis = null;
+    sharedDimDot = null;
+    this.labelLayer.remove();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -681,6 +907,34 @@ function vertexMaterial(): PointsMaterial {
     sharedVertexMaterial.userData.shared = true;
   }
   return sharedVertexMaterial;
+}
+
+let sharedDim: LineMaterial | null = null;
+let sharedAxis: LineMaterial | null = null;
+let sharedDimDot: PointsMaterial | null = null;
+
+function dimMaterial(): LineMaterial {
+  if (!sharedDim) {
+    sharedDim = new LineMaterial({ color: DIM_COLOR, linewidth: 2, depthTest: false, transparent: true });
+    sharedDim.userData.shared = true;
+  }
+  return sharedDim;
+}
+
+function axisMaterial(): LineMaterial {
+  if (!sharedAxis) {
+    sharedAxis = new LineMaterial({ color: AXIS_COLOR, linewidth: 1.5, depthTest: false, transparent: true, opacity: 0.85 });
+    sharedAxis.userData.shared = true;
+  }
+  return sharedAxis;
+}
+
+function dimDotMaterial(): PointsMaterial {
+  if (!sharedDimDot) {
+    sharedDimDot = new PointsMaterial({ color: DIM_COLOR, size: 8, sizeAttenuation: false, depthTest: false, map: dotTexture(), alphaTest: 0.5, transparent: true });
+    sharedDimDot.userData.shared = true;
+  }
+  return sharedDimDot;
 }
 
 function isFaces(o: Object3D): o is Mesh {

@@ -15,6 +15,8 @@ export type Stage =
   | 'Downloading'
   | 'Decrypting'
   | 'Decompressing'
+  | 'Compressing'
+  | 'Starting codec'
   | 'Importing model'
   | 'Building view';
 

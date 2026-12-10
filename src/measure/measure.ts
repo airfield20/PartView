@@ -1,0 +1,588 @@
+/**
+ * measure: measurement math (plan: measure module, created in M4).
+ *
+ * Pure functions over the B-rep data of one model: no three.js, no DOM, no store, so every
+ * value is unit-tested in Node against OpenCascade reference values. All lengths in mm, angles in
+ * radians; the ui formats them in the session's units.
+ *
+ * Exact wherever the picked items allow it: plane, axis, line, circle and vertex values come from
+ * the B-rep, never from the display mesh. A value that has to use a picked point on a face is
+ * flagged approximate.
+ */
+import type { EdgeInfo, FaceInfo, Geometry, Vec3 } from '../geometry/brep';
+import {
+  add,
+  angleBetween,
+  closestPointsOfLines,
+  cross,
+  dist,
+  dot,
+  len,
+  mid,
+  norm,
+  parallel,
+  perpendicular,
+  pointLineDistance,
+  projectToLine,
+  projectToPlane,
+  scale,
+  sub,
+} from './vec';
+
+/** A picked face, edge or vertex (B-rep id) and the picked point on it, mm. */
+export interface Ref {
+  kind: 'face' | 'edge' | 'vertex';
+  id: number;
+  point: Vec3;
+}
+
+export type Quantity = 'length' | 'angle' | 'area' | 'point' | 'size3' | 'text' | 'count';
+
+export interface Value {
+  /** Stable key (tests and the result card use it), e.g. "diameter". */
+  key: string;
+  label: string;
+  q: Quantity;
+  v: number | Vec3 | string;
+  /** Shown before the number: "Ø", "R". */
+  prefix?: string;
+}
+
+export type Dim =
+  | { t: 'linear'; a: Vec3; b: Vec3; label: Value }
+  | { t: 'diameter'; center: Vec3; axis: Vec3; radius: number; label: Value }
+  | { t: 'radius'; center: Vec3; axis: Vec3; radius: number; label: Value; toward?: Vec3 }
+  | { t: 'angle'; at: Vec3; u: Vec3; v: Vec3; size: number; label: Value }
+  | { t: 'point'; p: Vec3; label?: Value }
+  | { t: 'axis'; a: Vec3; b: Vec3 }
+  | { t: 'box'; min: Vec3; max: Vec3; labels: [Value, Value, Value] };
+
+export interface Measurement {
+  title: string;
+  primary: Value;
+  values: Value[];
+  dims: Dim[];
+  /** Uses a picked point on a face, so the value is only as exact as the pick. */
+  approx?: boolean;
+  note?: string;
+}
+
+const PAR_TOL = 1e-6; // radians: "parallel" for exact B-rep directions
+const length = (key: string, label: string, v: number, prefix?: string): Value => ({ key, label, q: 'length', v, prefix });
+const angleV = (key: string, label: string, v: number): Value => ({ key, label, q: 'angle', v });
+const point = (key: string, label: string, v: Vec3): Value => ({ key, label, q: 'point', v });
+const text = (key: string, label: string, v: string): Value => ({ key, label, q: 'text', v });
+
+// ---------------------------------------------------------------- features
+
+/** What a picked item is, geometrically, for measuring. */
+export type Feature =
+  | { k: 'plane'; origin: Vec3; normal: Vec3; face: FaceInfo }
+  | {
+      k: 'axis';
+      point: Vec3;
+      dir: Vec3;
+      /** Cylinder or circle radius (absent for cones). */
+      radius?: number;
+      /** Concave (a hole, an inside fillet) rather than convex (a boss, a round). Null if unknown. */
+      hole: boolean | null;
+      /** End centres along the axis, for a cylinder or cone face. */
+      ends?: [Vec3, Vec3];
+      source: 'cylinder' | 'cone' | 'circle' | 'torus';
+    }
+  | { k: 'line'; a: Vec3; b: Vec3; dir: Vec3 }
+  | { k: 'point'; p: Vec3; exact: boolean; what: string };
+
+/** Outward normal points towards the axis: a hole, an inside fillet, a countersink. */
+function concave(face: FaceInfo, axisPoint: Vec3, axisDir: Vec3): boolean | null {
+  const s = face.sample;
+  if (!s) return null;
+  const radial = sub(s.point, projectToLine(s.point, axisPoint, axisDir));
+  if (len(radial) < 1e-9) return null;
+  return dot(radial, s.normal) < 0;
+}
+
+/** Points that bound a face, for its extent along an axis: circle centres, line ends, vertices. */
+function boundaryPoints(geo: Geometry, face: FaceInfo): Vec3[] {
+  const pts: Vec3[] = [];
+  for (const id of face.edges) {
+    const e = geo.edge(id);
+    if (!e) continue;
+    if (e.curve.type === 'circle') pts.push(e.curve.center);
+    for (const v of e.vertices) {
+      const vx = geo.vertex(v);
+      if (vx) pts.push(vx.point);
+    }
+  }
+  return pts;
+}
+
+/** The extent of a face along an axis: end centres and the length between them. */
+function extentAlong(geo: Geometry, face: FaceInfo, q: Vec3, d: Vec3): [Vec3, Vec3] | undefined {
+  const pts = boundaryPoints(geo, face);
+  if (!pts.length) return undefined;
+  const ts = pts.map((p) => dot(sub(p, q), d));
+  return [add(q, scale(d, Math.min(...ts))), add(q, scale(d, Math.max(...ts)))];
+}
+
+export function featureOf(geo: Geometry, ref: Ref): Feature | null {
+  if (ref.kind === 'vertex') {
+    const v = geo.vertex(ref.id);
+    return v ? { k: 'point', p: v.point, exact: true, what: 'corner' } : null;
+  }
+  if (ref.kind === 'edge') {
+    const e = geo.edge(ref.id);
+    if (!e) return null;
+    const c = e.curve;
+    if (c.type === 'line') return { k: 'line', a: c.start, b: c.end, dir: norm(sub(c.end, c.start)) };
+    if (c.type === 'circle') {
+      const face = geo.facesOfEdge(e.id).find((f) => f.surface.type === 'cylinder' || f.surface.type === 'cone');
+      const hole = face ? concave(face, c.center, c.axisDir) : null;
+      return { k: 'axis', point: c.center, dir: norm(c.axisDir), radius: c.radius, hole, source: 'circle' };
+    }
+    return { k: 'point', p: ref.point, exact: false, what: 'point on edge' };
+  }
+  const f = geo.face(ref.id);
+  if (!f) return null;
+  const s = f.surface;
+  switch (s.type) {
+    case 'plane': {
+      // Outward normal: the surface normal, flipped for a reversed face.
+      let n = norm(s.normal);
+      if (f.sample) n = dot(n, f.sample.normal) < 0 ? scale(n, -1) : n;
+      else if (f.reversed) n = scale(n, -1);
+      return { k: 'plane', origin: s.origin, normal: n, face: f };
+    }
+    case 'cylinder': {
+      const d = norm(s.axisDir);
+      return { k: 'axis', point: s.axisPoint, dir: d, radius: s.radius, hole: concave(f, s.axisPoint, d), ends: extentAlong(geo, f, s.axisPoint, d), source: 'cylinder' };
+    }
+    case 'cone': {
+      const d = norm(s.axisDir);
+      return { k: 'axis', point: s.apex, dir: d, hole: concave(f, s.apex, d), ends: extentAlong(geo, f, s.apex, d), source: 'cone' };
+    }
+    case 'torus': {
+      const d = norm(s.axisDir);
+      return { k: 'axis', point: s.center, dir: d, hole: null, source: 'torus' };
+    }
+    case 'sphere':
+      return { k: 'point', p: s.center, exact: true, what: 'sphere centre' };
+    default:
+      return { k: 'point', p: ref.point, exact: false, what: 'point on face' };
+  }
+}
+
+/** A point to measure from: exact for corners, circle and hole centres, sphere centres; else the picked point. */
+export function pointOf(geo: Geometry, ref: Ref): { p: Vec3; exact: boolean; what: string } | null {
+  const f = featureOf(geo, ref);
+  if (!f) return null;
+  if (f.k === 'point') return f;
+  if (f.k === 'axis' && f.source === 'circle') return { p: f.point, exact: true, what: 'circle centre' };
+  if (f.k === 'axis' && f.ends && (f.source === 'cylinder' || f.source === 'cone')) {
+    // The end centre nearest the pick: the centre of a hole's opening.
+    const e = dist(ref.point, f.ends[0]) <= dist(ref.point, f.ends[1]) ? f.ends[0] : f.ends[1];
+    return { p: e, exact: true, what: f.hole ? 'hole centre' : 'axis end' };
+  }
+  return { p: ref.point, exact: false, what: ref.kind === 'edge' ? 'point on edge' : 'point on face' };
+}
+
+// ---------------------------------------------------------------- distances between features
+
+interface Gap {
+  distance: number;
+  /** Where to draw the dimension line. */
+  a: Vec3;
+  b: Vec3;
+  how: string;
+  approx?: boolean;
+}
+
+/** Shortest distance between two features where it is well defined, else null (then an angle applies). */
+export function featureGap(fa: Feature, fb: Feature, near: { a: Vec3; b: Vec3 }): Gap | null {
+  const asLine = (f: Feature) => (f.k === 'axis' ? { p: f.point, d: f.dir } : f.k === 'line' ? { p: f.a, d: f.dir } : null);
+  if (fa.k === 'plane' && fb.k === 'plane') {
+    if (!parallel(fa.normal, fb.normal, PAR_TOL)) return null;
+    const d = Math.abs(dot(sub(fb.origin, fa.origin), fa.normal));
+    const a = projectToPlane(near.a, fa.origin, fa.normal);
+    return { distance: d, a, b: projectToPlane(a, fb.origin, fb.normal), how: 'between parallel faces' };
+  }
+  if (fa.k === 'plane' || fb.k === 'plane') {
+    const swap = fb.k === 'plane';
+    const pl = (swap ? fb : fa) as Extract<Feature, { k: 'plane' }>;
+    const other = swap ? fa : fb;
+    const nearOther = swap ? near.a : near.b;
+    const line = asLine(other);
+    let from: Vec3;
+    let how: string;
+    let approx = false;
+    if (line) {
+      if (Math.abs(dot(line.d, pl.normal)) > Math.sin(PAR_TOL)) return null; // axis crosses the plane
+      from = projectToLine(nearOther, line.p, line.d);
+      how = other.k === 'axis' ? 'from the axis to the face' : 'from the edge to the face';
+    } else {
+      const pt = other as Extract<Feature, { k: 'point' }>;
+      from = pt.p;
+      approx = !pt.exact;
+      how = `from the ${pt.what} to the face`;
+    }
+    const d = Math.abs(dot(sub(from, pl.origin), pl.normal));
+    const onPlane = projectToPlane(from, pl.origin, pl.normal);
+    return swap ? { distance: d, a: from, b: onPlane, how, approx } : { distance: d, a: onPlane, b: from, how, approx };
+  }
+  const la = asLine(fa);
+  const lb = asLine(fb);
+  if (la && lb) {
+    const c = closestPointsOfLines(la.p, la.d, lb.p, lb.d);
+    if (c.parallel) {
+      const a = projectToLine(near.a, la.p, la.d);
+      return { distance: pointLineDistance(la.p, lb.p, lb.d), a, b: projectToLine(a, lb.p, lb.d), how: 'between parallel axes' };
+    }
+    return { distance: dist(c.a, c.b), a: c.a, b: c.b, how: 'shortest distance between the axes (they are not parallel)' };
+  }
+  if (la || lb) {
+    const line = (la ?? lb)!;
+    const pt = (la ? fb : fa) as Extract<Feature, { k: 'point' }>;
+    const foot = projectToLine(pt.p, line.p, line.d);
+    const d = dist(pt.p, foot);
+    return la ? { distance: d, a: foot, b: pt.p, how: 'from the axis to the point', approx: !pt.exact } : { distance: d, a: pt.p, b: foot, how: 'from the point to the axis', approx: !pt.exact };
+  }
+  const pa = fa as Extract<Feature, { k: 'point' }>;
+  const pb = fb as Extract<Feature, { k: 'point' }>;
+  return { distance: dist(pa.p, pb.p), a: pa.p, b: pb.p, how: 'between the points', approx: !pa.exact || !pb.exact };
+}
+
+/** Direction of a feature for angles: plane normal, axis, or line direction. */
+function directionOf(f: Feature): Vec3 | null {
+  if (f.k === 'plane') return f.normal;
+  if (f.k === 'axis') return f.dir;
+  if (f.k === 'line') return f.dir;
+  return null;
+}
+
+/** The size to draw angle arcs and markers at, from the model's bounding box. */
+function markSize(geo: Geometry): number {
+  const b = geo.bbox();
+  return Math.max(dist(b.min, b.max) * 0.08, 1e-3);
+}
+
+// ---------------------------------------------------------------- single-pick measurements
+
+/** M-1 Hole: a cylindrical or conical face, or a circular edge. */
+export function holeMeasure(geo: Geometry, ref: Ref): Measurement | null {
+  const f = featureOf(geo, ref);
+  if (!f || f.k !== 'axis' || f.source === 'torus') return null;
+  if (f.source === 'cone') return countersink(geo, ref, f);
+  const r = f.radius!;
+  const kind = f.hole === false ? 'Outside' : f.hole ? 'Hole' : f.source === 'circle' ? 'Circle' : 'Cylinder';
+  const values: Value[] = [length('diameter', 'Diameter', 2 * r, 'Ø'), length('radius', 'Radius', r, 'R')];
+  const dims: Dim[] = [];
+  let at = f.point;
+  if (f.ends) {
+    const depth = dist(f.ends[0], f.ends[1]);
+    values.push(length('depth', kind === 'Outside' ? 'Length' : 'Depth', depth));
+    at = dist(ref.point, f.ends[0]) <= dist(ref.point, f.ends[1]) ? f.ends[0] : f.ends[1];
+    const along = depth > 1e-9 ? norm(sub(f.ends[1], f.ends[0])) : f.dir;
+    const ext = Math.max(r * 0.4, depth * 0.1);
+    dims.push({ t: 'axis', a: sub(f.ends[0], scale(along, ext)), b: add(f.ends[1], scale(along, ext)) });
+  }
+  values.push(point('centre', kind === 'Circle' ? 'Centre' : 'Centre (end nearest the pick)', at), text('axis', 'Axis direction', fmtDir(f.dir)));
+  const primary = values[0];
+  dims.unshift({ t: 'diameter', center: at, axis: f.dir, radius: r, label: primary });
+  return { title: `${kind} diameter`, primary, values, dims };
+}
+
+function countersink(geo: Geometry, ref: Ref, f: Extract<Feature, { k: 'axis' }>): Measurement {
+  const face = geo.face(ref.id)!;
+  const s = face.surface as { semiAngle: number };
+  const radii = face.edges.map((id) => geo.edge(id)!.curve).filter((c) => c.type === 'circle').map((c) => (c as { radius: number }).radius);
+  const included = 2 * Math.abs(s.semiAngle);
+  const kind = f.hole === false ? 'Cone' : 'Countersink';
+  const values: Value[] = [angleV('includedAngle', 'Included angle', included), angleV('halfAngle', 'Half angle', included / 2)];
+  const dims: Dim[] = [];
+  if (radii.length) {
+    const big = Math.max(...radii);
+    const small = Math.min(...radii);
+    values.push(length('outerDiameter', 'Large diameter', 2 * big, 'Ø'));
+    if (radii.length > 1 && small < big - 1e-9) values.push(length('innerDiameter', 'Small diameter', 2 * small, 'Ø'));
+    const bigEdge = face.edges.map((id) => geo.edge(id)!).find((e) => e.curve.type === 'circle' && Math.abs((e.curve as { radius: number }).radius - big) < 1e-9);
+    if (bigEdge && bigEdge.curve.type === 'circle') dims.push({ t: 'diameter', center: bigEdge.curve.center, axis: f.dir, radius: big, label: values[2] });
+  }
+  if (f.ends) values.push(length('depth', 'Depth', dist(f.ends[0], f.ends[1])));
+  values.push(text('axis', 'Axis direction', fmtDir(f.dir)));
+  return { title: `${kind} angle`, primary: values[0], values, dims };
+}
+
+/** M-3 Edge: length of a line, radius and length of an arc, diameter of a circle. */
+export function edgeMeasure(geo: Geometry, ref: Ref): Measurement | null {
+  if (ref.kind !== 'edge') return null;
+  const e = geo.edge(ref.id);
+  if (!e) return null;
+  const c = e.curve;
+  if (c.type === 'line') {
+    const v = length('length', 'Length', e.length);
+    const d = sub(c.end, c.start);
+    return {
+      title: 'Edge length',
+      primary: v,
+      values: [v, length('dx', 'ΔX', Math.abs(d[0])), length('dy', 'ΔY', Math.abs(d[1])), length('dz', 'ΔZ', Math.abs(d[2])), point('start', 'Start', c.start), point('end', 'End', c.end)],
+      dims: [{ t: 'linear', a: c.start, b: c.end, label: v }],
+    };
+  }
+  if (c.type === 'circle') {
+    const full = Math.abs(c.arcAngle - 2 * Math.PI) < 1e-9;
+    if (full) {
+      const m = holeMeasure(geo, ref)!;
+      m.values.push(length('length', 'Circumference', e.length));
+      return { ...m, title: m.title.replace('diameter', 'diameter (circular edge)') };
+    }
+    const r = length('radius', 'Radius', c.radius, 'R');
+    return {
+      title: 'Arc',
+      primary: r,
+      values: [r, length('diameter', 'Diameter', 2 * c.radius, 'Ø'), angleV('arcAngle', 'Arc angle', c.arcAngle), length('length', 'Arc length', e.length), point('centre', 'Centre', c.center)],
+      dims: [{ t: 'radius', center: c.center, axis: c.axisDir, radius: c.radius, label: r, toward: ref.point }],
+    };
+  }
+  const v = length('length', 'Length', e.length);
+  return { title: `Edge length (${c.type} curve)`, primary: v, values: [v], dims: [] };
+}
+
+/** M-7 Fillet: radius of a torus (rolling-ball fillet), cylinder, sphere face, or arc edge. */
+export function filletMeasure(geo: Geometry, ref: Ref): Measurement | null {
+  if (ref.kind === 'edge') {
+    const e = geo.edge(ref.id);
+    if (!e || e.curve.type !== 'circle') return null;
+    const c = e.curve;
+    const r = length('radius', 'Radius', c.radius, 'R');
+    return { title: 'Radius (arc edge)', primary: r, values: [r, length('diameter', 'Diameter', 2 * c.radius, 'Ø'), angleV('arcAngle', 'Arc angle', c.arcAngle)], dims: [{ t: 'radius', center: c.center, axis: c.axisDir, radius: c.radius, label: r, toward: ref.point }] };
+  }
+  if (ref.kind !== 'face') return null;
+  const f = geo.face(ref.id);
+  if (!f) return null;
+  const s = f.surface;
+  if (s.type === 'torus') {
+    const r = length('radius', 'Fillet radius', s.minorRadius, 'R');
+    const conc = torusConcave(f, s);
+    return {
+      title: conc === false ? 'Round radius' : conc ? 'Fillet radius' : 'Torus radius',
+      primary: r,
+      values: [r, length('ringRadius', 'Ring radius', s.majorRadius), point('centre', 'Ring centre', s.center)],
+      dims: [{ t: 'radius', center: tubeCentreNear(s, ref.point), axis: cross(norm(s.axisDir), norm(sub(ref.point, s.center))), radius: s.minorRadius, label: r, toward: ref.point }],
+    };
+  }
+  if (s.type === 'cylinder') {
+    const fe = featureOf(geo, ref) as Extract<Feature, { k: 'axis' }>;
+    const r = length('radius', 'Radius', s.radius, 'R');
+    const centre = projectToLine(ref.point, s.axisPoint, norm(s.axisDir));
+    return {
+      title: fe.hole ? 'Fillet radius (inside)' : fe.hole === false ? 'Round radius (outside)' : 'Radius',
+      primary: r,
+      values: [r, length('diameter', 'Diameter', 2 * s.radius, 'Ø'), text('axis', 'Axis direction', fmtDir(norm(s.axisDir)))],
+      dims: [{ t: 'radius', center: centre, axis: norm(s.axisDir), radius: s.radius, label: r, toward: ref.point }],
+    };
+  }
+  if (s.type === 'sphere') {
+    const r = length('radius', 'Sphere radius', s.radius, 'R');
+    return { title: 'Sphere radius', primary: r, values: [r, length('diameter', 'Diameter', 2 * s.radius, 'Ø'), point('centre', 'Centre', s.center)], dims: [{ t: 'radius', center: s.center, axis: perpendicular(norm(sub(ref.point, s.center))), radius: s.radius, label: r, toward: ref.point }] };
+  }
+  return null;
+}
+
+function tubeCentreNear(s: { center: Vec3; axisDir: Vec3; majorRadius: number }, p: Vec3): Vec3 {
+  const d = norm(s.axisDir);
+  const radial = norm(sub(projectToPlane(p, s.center, d), s.center));
+  return add(s.center, scale(radial, s.majorRadius));
+}
+
+function torusConcave(f: FaceInfo, s: { center: Vec3; axisDir: Vec3; majorRadius: number }): boolean | null {
+  if (!f.sample) return null;
+  const c = tubeCentreNear(s, f.sample.point);
+  return dot(sub(f.sample.point, c), f.sample.normal) < 0;
+}
+
+/** M-9 Bounding box: exact extents of the whole part. */
+export function boundingBoxMeasure(geo: Geometry): Measurement {
+  const { min, max } = geo.bbox();
+  const size: Vec3 = sub(max, min);
+  const x = length('x', 'X', size[0]);
+  const y = length('y', 'Y', size[1]);
+  const z = length('z', 'Z', size[2]);
+  return {
+    title: 'Bounding box',
+    primary: { key: 'size', label: 'Size X × Y × Z', q: 'size3', v: size },
+    values: [x, y, z, point('min', 'Min corner', min), point('max', 'Max corner', max), length('diagonal', 'Diagonal', len(size))],
+    dims: [{ t: 'box', min, max, labels: [x, y, z] }],
+  };
+}
+
+/** Smart pick: the most useful value for one tapped item (a hole's diameter, an edge's length, …). */
+export function smartMeasure(geo: Geometry, ref: Ref): Measurement | null {
+  if (ref.kind === 'vertex') {
+    const v = geo.vertex(ref.id);
+    if (!v) return null;
+    const p = point('position', 'Position', v.point);
+    return { title: 'Corner', primary: p, values: [p, length('x', 'X', v.point[0]), length('y', 'Y', v.point[1]), length('z', 'Z', v.point[2])], dims: [{ t: 'point', p: v.point }] };
+  }
+  if (ref.kind === 'edge') return edgeMeasure(geo, ref);
+  const f = geo.face(ref.id);
+  if (!f) return null;
+  switch (f.surface.type) {
+    case 'cylinder':
+      // A quarter-round blend (fillet) reads better as a radius than a diameter.
+      return isBlend(geo, f) ? filletMeasure(geo, ref) : holeMeasure(geo, ref);
+    case 'cone':
+      return holeMeasure(geo, ref);
+    case 'torus':
+    case 'sphere':
+      return filletMeasure(geo, ref);
+    case 'plane': {
+      const fe = featureOf(geo, ref) as Extract<Feature, { k: 'plane' }>;
+      const a: Value = { key: 'area', label: 'Area', q: 'area', v: f.area };
+      return { title: 'Flat face', primary: a, values: [a, text('normal', 'Normal', fmtDir(fe.normal)), length('offset', 'Offset along normal', dot(fe.origin, fe.normal))], dims: [] };
+    }
+    default: {
+      const a: Value = { key: 'area', label: 'Area', q: 'area', v: f.area };
+      return { title: `Free-form face (${f.surface.type})`, primary: a, values: [a], dims: [] };
+    }
+  }
+}
+
+/** A cylinder face that doesn't go all the way round and meets its neighbours tangentially: a fillet. */
+function isBlend(geo: Geometry, f: FaceInfo): boolean {
+  const arcs = f.edges.map((id) => geo.edge(id)).filter((e): e is EdgeInfo => !!e && e.curve.type === 'circle');
+  const fullCircle = arcs.some((e) => e.curve.type === 'circle' && Math.abs(e.curve.arcAngle - 2 * Math.PI) < 1e-6);
+  const hasSeam = f.edges.some((id) => geo.edge(id)?.seam);
+  return !fullCircle && !hasSeam && arcs.length > 0 && arcs.every((e) => e.curve.type === 'circle' && e.curve.arcAngle <= Math.PI / 2 + 1e-6);
+}
+
+// ---------------------------------------------------------------- two-pick measurements
+
+/** M-2 Face to face (and M-5 axis to face, M-6 hole to hole, M-10 datum: same core). */
+export function distanceMeasure(geo: Geometry, a: Ref, b: Ref, title = 'Distance'): Measurement | null {
+  const fa = featureOf(geo, a);
+  const fb = featureOf(geo, b);
+  if (!fa || !fb) return null;
+  const gap = featureGap(fa, fb, { a: a.point, b: b.point });
+  if (!gap) return angleMeasure(geo, a, b, `${title}: not parallel`);
+  const v = length('distance', 'Distance', gap.distance);
+  const d = sub(gap.b, gap.a);
+  const values: Value[] = [v, length('dx', 'ΔX', Math.abs(d[0])), length('dy', 'ΔY', Math.abs(d[1])), length('dz', 'ΔZ', Math.abs(d[2]))];
+  // Two parallel holes: the wall between them too.
+  if (fa.k === 'axis' && fb.k === 'axis' && fa.radius && fb.radius && parallel(fa.dir, fb.dir, PAR_TOL)) {
+    values.push(length('wall', 'Edge to edge (wall)', gap.distance - fa.radius - fb.radius));
+  }
+  // Parallel faces with offset ends draw cleanly between the picks only when the dimension is short.
+  return { title, primary: v, values, dims: [{ t: 'linear', a: gap.a, b: gap.b, label: v }], approx: gap.approx, note: `Measured ${gap.how}.` };
+}
+
+/** M-4 Point to point: corners, circle and hole centres exactly; other picks at the picked point. */
+export function pointToPointMeasure(geo: Geometry, a: Ref, b: Ref): Measurement | null {
+  const pa = pointOf(geo, a);
+  const pb = pointOf(geo, b);
+  if (!pa || !pb) return null;
+  const v = length('distance', 'Distance', dist(pa.p, pb.p));
+  const d = sub(pb.p, pa.p);
+  const approx = !pa.exact || !pb.exact;
+  return {
+    title: 'Point to point',
+    primary: v,
+    values: [v, length('dx', 'ΔX', Math.abs(d[0])), length('dy', 'ΔY', Math.abs(d[1])), length('dz', 'ΔZ', Math.abs(d[2])), point('from', `From (${pa.what})`, pa.p), point('to', `To (${pb.what})`, pb.p)],
+    dims: [{ t: 'linear', a: pa.p, b: pb.p, label: v }, { t: 'point', p: pa.p }, { t: 'point', p: pb.p }],
+    approx,
+    note: approx ? 'A pick on a face or a curved edge uses the picked point. Pick corners, circular edges or holes for exact values.' : undefined,
+  };
+}
+
+/** M-8 Angle between two faces, edges or axes (in any mix). */
+export function angleMeasure(geo: Geometry, a: Ref, b: Ref, title = 'Angle'): Measurement | null {
+  const fa = featureOf(geo, a);
+  const fb = featureOf(geo, b);
+  if (!fa || !fb) return null;
+  const da = directionOf(fa);
+  const db = directionOf(fb);
+  if (!da || !db) return null;
+  const between = angleBetween(da, db); // 0..π
+  let ang: number;
+  let how: string;
+  const planes = (fa.k === 'plane' ? 1 : 0) + (fb.k === 'plane' ? 1 : 0);
+  if (planes === 1) {
+    // A line or axis and a plane: the angle between the line and the plane.
+    ang = Math.abs(Math.PI / 2 - between);
+    how = 'between the line and the face';
+  } else {
+    ang = Math.min(between, Math.PI - between);
+    how = planes === 2 ? 'between the faces' : 'between the lines';
+  }
+  const v = angleV('angle', 'Angle', ang);
+  const at = mid(a.point, b.point);
+  let u = norm(da);
+  let w = norm(db);
+  if (planes === 2) {
+    // Draw the angle between the faces themselves: their directions across the shared line.
+    const l = cross(u, w);
+    if (len(l) > 1e-9) {
+      u = norm(cross(l, u));
+      w = norm(cross(w, l));
+    }
+  } else if (planes === 1) {
+    // The line, and its shadow on the face.
+    const n = fa.k === 'plane' ? u : w;
+    const d = fa.k === 'plane' ? w : u;
+    const shadow = sub(d, scale(n, dot(d, n)));
+    u = d;
+    w = len(shadow) > 1e-9 ? norm(shadow) : perpendicular(n);
+  }
+  // Draw the arc that spans the reported angle (the acute one), not its supplement.
+  if (Math.abs(angleBetween(u, w) - ang) > 1e-6) w = scale(w, -1);
+  return {
+    title,
+    primary: v,
+    values: [v, angleV('supplement', 'Supplement', Math.PI - ang)],
+    dims: [{ t: 'angle', at, u, v: w, size: markSize(geo), label: v }],
+    note: `Measured ${how}.${parallel(da, db, PAR_TOL) && planes !== 1 ? ' They are parallel.' : ''}`,
+  };
+}
+
+/** M-10 Datum: the target's position relative to a datum point, plane or axis. */
+export function datumMeasure(geo: Geometry, datum: Ref, target: Ref): Measurement | null {
+  const fd = featureOf(geo, datum);
+  if (!fd) return null;
+  if (fd.k === 'plane' || (fd.k === 'axis' && fd.source !== 'circle') || fd.k === 'line') {
+    const m = distanceMeasure(geo, datum, target, 'From datum');
+    if (m && fd.k === 'plane') {
+      // Signed: positive on the outward side of the datum face.
+      const ft = featureOf(geo, target);
+      const tp = ft && ft.k === 'plane' ? ft.origin : pointOf(geo, target)?.p;
+      if (tp) m.values.splice(1, 0, length('signed', 'Signed (outward +)', dot(sub(tp, fd.origin), fd.normal)));
+    }
+    return m;
+  }
+  const dp = pointOf(geo, datum)!;
+  const tp = pointOf(geo, target);
+  if (!tp) return null;
+  const d = sub(tp.p, dp.p);
+  const v = length('distance', 'Distance', len(d));
+  const approx = !dp.exact || !tp.exact;
+  return {
+    title: 'From datum',
+    primary: v,
+    values: [v, length('dx', 'X from datum', d[0]), length('dy', 'Y from datum', d[1]), length('dz', 'Z from datum', d[2]), point('datum', `Datum (${dp.what})`, dp.p), point('target', `Point (${tp.what})`, tp.p)],
+    dims: [{ t: 'linear', a: dp.p, b: tp.p, label: v }, { t: 'point', p: dp.p }],
+    approx,
+  };
+}
+
+/** Describe a datum for the card: "Datum: plane face", "Datum: hole centre". */
+export function datumLabel(geo: Geometry, datum: Ref): string {
+  const f = featureOf(geo, datum);
+  if (!f) return 'Datum';
+  if (f.k === 'plane') return 'Datum: flat face';
+  if (f.k === 'line') return 'Datum: straight edge';
+  if (f.k === 'axis' && f.source !== 'circle') return 'Datum: axis';
+  return `Datum: ${pointOf(geo, datum)?.what ?? 'point'}`;
+}
+
+/** (0.000, 0.000, 1.000) */
+export function fmtDir(d: Vec3): string {
+  return `(${d.map((x) => (Math.abs(x) < 5e-7 ? 0 : x).toFixed(3)).join(', ')})`;
+}

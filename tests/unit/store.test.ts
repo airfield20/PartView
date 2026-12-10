@@ -72,9 +72,20 @@ describe('store reducer', () => {
     expect(s.sessionUnits).toEqual({ display: 'in', decimals: 0 });
   });
 
-  it('sets selection and title', () => {
-    let s = reducer(initialState(), { type: 'selection/set', selection: { kind: 'face', id: 3, point: [1, 2, 3] } });
-    expect(s.selection?.id).toBe(3);
+  it('keeps the units the user chose when another file sets its own', () => {
+    let s = reducer(initialState(), { type: 'units/session', units: { display: 'in', decimals: 4 } });
+    expect(s.unitsChosen).toBe(false);
+    s = reducer(s, { type: 'units/session', units: { display: 'mm' }, byUser: true });
+    expect(s.unitsChosen).toBe(true);
+    s = reducer(s, { type: 'units/session', units: { display: 'in', decimals: 4 } });
+    expect(s.sessionUnits).toEqual({ display: 'mm', decimals: 4 });
+  });
+
+  it('sets tool, picks and title', () => {
+    let s = reducer(initialState(), { type: 'measure/picks', picks: [{ kind: 'face', id: 3, point: [1, 2, 3] }], hint: null });
+    expect(s.measure.picks[0].id).toBe(3);
+    s = reducer(s, { type: 'measure/tool', tool: 'hole' });
+    expect(s.measure).toEqual({ tool: 'hole', picks: [], hint: null });
     s = reducer(s, { type: 'title/set', title: '  ' });
     expect(s.manifest.title).toBe('Untitled');
     s = reducer(s, { type: 'title/set', title: 'Part 1234 Rev B' });

@@ -1,0 +1,143 @@
+{
+ "v1-deflate-empty": {
+  "textSha256": "f0e8b440bea3a9751ed02b0925180c71d67dc5eab568554dee1e469e6fe2d1b1",
+  "manifest": {
+   "v": 1,
+   "title": "Empty package",
+   "units": {
+    "display": "in",
+    "decimals": 4
+   },
+   "files": [],
+   "views": [],
+   "callouts": [],
+   "replies": []
+  },
+  "files": {}
+ },
+ "v1-deflate-cube": {
+  "textSha256": "728ee5f1bcd3181d355e2c9ae4daa2c5637dce15d5343ae75eb74e4f1a12a341",
+  "manifest": {
+   "v": 1,
+   "title": "cube_hole_AP214IS",
+   "units": {
+    "display": "mm",
+    "decimals": 3
+   },
+   "files": [
+    {
+     "id": "f0",
+     "name": "cube_hole_AP214IS.step",
+     "type": "step",
+     "bytes": 19035,
+     "sha256": "76f988a1ac4bb11788956c9a6d727d53c96f5cac57495c65dac3eecc111b8bd7"
+    }
+   ],
+   "views": [
+    {
+     "name": "Saved view",
+     "cam": [
+      140.5,
+      -140.5,
+      112.4
+     ],
+     "target": [
+      25,
+      25,
+      25
+     ],
+     "ortho": true
+    }
+   ],
+   "callouts": [],
+   "replies": []
+  },
+  "files": {
+   "f0": {
+    "bytes": 19035,
+    "sha256": "76f988a1ac4bb11788956c9a6d727d53c96f5cac57495c65dac3eecc111b8bd7"
+   }
+  }
+ },
+ "v1-brotli-cube": {
+  "textSha256": "d1bc1a99c4cfbbbcc1c4e2f41a1ceede245fc20a98b151a40226e087900e2b88",
+  "manifest": {
+   "v": 1,
+   "title": "Part 1234 Rev B",
+   "units": {
+    "display": "in",
+    "decimals": 4
+   },
+   "files": [
+    {
+     "id": "f0",
+     "name": "cube_hole_AP214IS.step",
+     "type": "step",
+     "bytes": 19035,
+     "sha256": "76f988a1ac4bb11788956c9a6d727d53c96f5cac57495c65dac3eecc111b8bd7"
+    }
+   ],
+   "views": [
+    {
+     "name": "Saved view",
+     "cam": [
+      0,
+      0,
+      120
+     ],
+     "target": [
+      0,
+      0,
+      0
+     ],
+     "ortho": false
+    }
+   ],
+   "callouts": [],
+   "replies": []
+  },
+  "files": {
+   "f0": {
+    "bytes": 19035,
+    "sha256": "76f988a1ac4bb11788956c9a6d727d53c96f5cac57495c65dac3eecc111b8bd7"
+   }
+  }
+ },
+ "v1-brotli-url-and-text": {
+  "textSha256": "74045f67d4115a8ebd6f6a48b0193ba0e7072b1da28f60bc3023c7716a665511",
+  "manifest": {
+   "v": 1,
+   "title": "Referenced model, embedded note — ünïcödé",
+   "units": {
+    "display": "mm",
+    "decimals": 2
+   },
+   "files": [
+    {
+     "id": "f0",
+     "name": "big_part.step",
+     "type": "step",
+     "bytes": 1630000,
+     "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "url": "https://example.github.io/parts/big_part.step"
+    },
+    {
+     "id": "f1",
+     "name": "note.txt",
+     "type": "file",
+     "bytes": 59,
+     "sha256": "71358e415f750af612f5dc5e93357ada28000cf368e101dc3b175dc04b248e00"
+    }
+   ],
+   "views": [],
+   "callouts": [],
+   "replies": []
+  },
+  "files": {
+   "f1": {
+    "bytes": 59,
+    "sha256": "71358e415f750af612f5dc5e93357ada28000cf368e101dc3b175dc04b248e00"
+   }
+  }
+ }
+}

@@ -1,5 +1,5 @@
 /**
- * M3 — Picking and B-rep data. Both builds; other hosts blocked.
+ * M3 — Picking and B-rep data (read from the smart-pick card's Details since M4). Both builds; other hosts blocked.
  * Plan test: tap the cube's hole and read "cylinder, radius 10.000 mm"; tap a flat face and read its plane normal.
  */
 import { appLongTasks, expect, findPick, openApp, openStep, settle, targets, test } from './fixtures';
@@ -40,7 +40,7 @@ for (const target of targets) {
       expect(hole).not.toBeNull();
       await page.mouse.click(hole!.x, hole!.y);
       await expect(panel(page)).toHaveText('cylinder, radius 10.000 mm');
-      await expect(page.getByTestId('pick-panel')).toContainText('Diameter20.000 mm');
+      await expect(page.getByTestId('result-value')).toHaveText('Ø 20.000 mm');
       expect(await highlighted(page)).toBe(true);
 
       const flat = await findPick(page, 'face', 'plane');
@@ -104,16 +104,16 @@ for (const target of targets) {
       await openStep(page, 'cube_hole_AP214IS.step');
       const hole = (await findPick(page, 'face', 'cylinder'))!;
       await page.mouse.click(hole.x, hole.y);
-      await expect(panel(page)).toBeVisible();
+      await expect(page.getByTestId('result-card')).toBeVisible();
       await page.keyboard.press('Escape');
-      await expect(page.getByTestId('pick-panel')).toBeHidden();
+      await expect(page.getByTestId('result-card')).toBeHidden();
       await expect.poll(() => highlighted(page)).toBe(false); // the highlight clears in an effect right after render
 
       await page.mouse.click(hole.x, hole.y);
-      await expect(panel(page)).toBeVisible();
+      await expect(page.getByTestId('result-card')).toBeVisible();
       const box = (await page.getByTestId('viewer').boundingBox())!;
       await page.mouse.click(box.x + box.width - 40, box.y + box.height / 2); // empty background, clear of panels
-      await expect(page.getByTestId('pick-panel')).toBeHidden();
+      await expect(page.getByTestId('result-card')).toBeHidden();
 
       // A drag that starts on the hole orbits instead of picking.
       await page.mouse.move(hole.x, hole.y);
@@ -121,7 +121,7 @@ for (const target of targets) {
       await page.mouse.move(hole.x + 60, hole.y + 20, { steps: 8 });
       await page.mouse.up();
       await settle(page);
-      await expect(page.getByTestId('pick-panel')).toBeHidden();
+      await expect(page.getByTestId('result-card')).toBeHidden();
     });
 
     const FEATURES: [string, 'face' | 'edge', string, RegExp | string][] = [
@@ -180,7 +180,7 @@ for (const target of targets) {
       const long = await appLongTasks(browser, page, async () => {
         for (const p of pts) {
           await page.mouse.click(p!.x, p!.y);
-          await expect(page.getByTestId('pick-panel')).toBeVisible();
+          await expect(page.getByTestId('result-card')).toBeVisible();
         }
         await settle(page);
       });

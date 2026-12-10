@@ -2,9 +2,9 @@
 
 Everything produced so far for the CAD Share Viewer: a static web app that lets a CAD designer send a machinist a STEP model, prints and dimension callouts as one link or one HTML file, measured on a phone at the machine.
 
-Snapshot date: 2026-12-09.
+Snapshot date: 2026-12-10.
 
-## App (current milestone: M3 picking and B-rep data)
+## App (current milestone: M5 package format and links; M4 measurement tools)
 
 Requires Node 22.
 
@@ -20,6 +20,8 @@ npm test               # all of the above
 
 QA URL options: `?slow` slows loading of non-STEP files so the loading animation is visible; `?perf` shows the long-task badge.
 Test parts: `test-files/` (expected values in `test-files/expected/`), regenerated with `python tools/make_m2_corpus.py` (needs `pip install cadquery-ocp`).
+Measurement reference values: `python tools/m4_measure_truth.py` → `test-files/expected/measurements.json` (OpenCascade, independent of the app).
+Package golden vectors: `test-files/golden/` (never regenerated; `npx vite-node scripts/make-golden.ts` only adds missing ones).
 Status, test results and the manual checklist live in `docs/IMPLEMENTED.md`; M0 spike decisions in `docs/decisions/M0-decision-record.md`.
 `npm run build:m0` builds the M0 device test page (`dist-m0/m0-device-test.html`); spike scripts are in `spikes/`.
 

@@ -9,14 +9,17 @@ import { displayTitle, shownModelId, type Task } from '../store/state';
 import { modelContent } from '../store/content';
 import type { StepModel } from '../importers/stepModel';
 import { ViewCube } from './ViewCube';
-import { PickPanel } from './PickPanel';
+import { ResultCard, ToolStrip, currentResult } from './MeasurePanel';
+import { applyPick, toolById, type ToolId } from '../tools/registry';
+import { currentGeometry } from '../tools/current';
 import { DisplayMenu } from './DisplayMenu';
+import { SharePanel } from './SharePanel';
 import { loadSamples, sampleFile, type SamplePart } from '../boot/samples';
 import { openFiles, removeFile } from '../boot/boot';
 import type { ImporterRegistry } from '../importers/registry';
 import { Viewer, webgl2Available } from '../viewer/viewer';
 import type { PerfMonitor } from '../perf/longTasks';
-import { DETECTED_LABEL, formatBytes, formatInt, percent } from './format';
+import { DETECTED_LABEL, formatBytes, formatInt, formatValue, percent } from './format';
 
 const UNIT_NAMES: Record<string, string> = {
   mm: 'millimetres',
@@ -42,6 +45,9 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   });
   const fileInput = useRef<HTMLInputElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const mode = useStore((s) => s.mode);
+  const canShare = useStore((s) => shownModelId(s) !== null);
   const add = (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     void openFiles(Array.from(files), { store, importers });
@@ -56,12 +62,24 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
           <ViewerPane viewerRef={viewerRef} onViewer={setViewer} />
           <ViewCube viewer={viewer} />
           <DisplayMenu hasColours={hasColours} />
-          <PickPanel />
+          <ResultCard />
+          <ToolStrip />
           <LoadingIndicator />
           <div class="toolbar" role="toolbar" aria-label="View">
-            <button type="button" class="btn primary" onClick={() => fileInput.current?.click()} data-testid="open-files">
-              <Icon d="M12 16V4m0 0-5 5m5-5 5 5M5 20h14" /> Open files
-            </button>
+            {mode === 'author' ? (
+              <>
+                <button type="button" class="btn primary" onClick={() => fileInput.current?.click()} data-testid="open-files">
+                  <Icon d="M12 16V4m0 0-5 5m5-5 5 5M5 20h14" /> Open files
+                </button>
+                <button type="button" class="btn" onClick={() => setShareOpen(true)} disabled={!canShare} data-testid="share-open" title={canShare ? 'Share as a link' : 'Open a STEP file to share it'}>
+                  <Icon d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /> Share
+                </button>
+              </>
+            ) : (
+              <button type="button" class="btn primary" onClick={() => store.dispatch({ type: 'mode/set', mode: 'author' })} data-testid="author-mode" title="Edit and share this part">
+                <Icon d="M4 20h4L19 9l-4-4L4 16v4Z" /> Open in Author mode
+              </button>
+            )}
             <button type="button" class="btn" onClick={() => viewerRef.current?.fit()} data-testid="fit-view" title="Fit to view">
               <Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /> Fit
             </button>
@@ -97,6 +115,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
           input.value = '';
         }}
       />
+      {shareOpen && <SharePanel viewer={viewer} onClose={() => setShareOpen(false)} />}
       <DropZone onFiles={add} />
       <Notices />
       {perf && <PerfBadge perf={perf} />}
@@ -125,13 +144,15 @@ function TopBar() {
       <div class="doc-title" data-testid="doc-title" title={title}>
         {title}
       </div>
-      <div
+      <button
+        type="button"
         class="units-badge"
         data-testid="units-badge"
-        title={fileUnits ? `Display units: ${units}. The STEP file is in ${UNIT_NAMES[fileUnits] ?? fileUnits}.` : `Display units: ${units}`}
+        title={`${fileUnits ? `Display units: ${units}. The STEP file is in ${UNIT_NAMES[fileUnits] ?? fileUnits}.` : `Display units: ${units}.`} Click to switch to ${units === 'mm' ? 'inches' : 'millimetres'}.`}
+        onClick={() => store.dispatch({ type: 'units/session', units: { display: units === 'mm' ? 'in' : 'mm' }, byUser: true })}
       >
         {units}
-      </div>
+      </button>
     </header>
   );
 }
@@ -144,7 +165,8 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
   const modelName = useStore((s) => (modelId ? s.manifest.files.find((f) => f.id === modelId)?.name ?? '' : ''));
   const displayUnits = useStore((s) => (modelId ? (s.loaded[modelId]?.info?.displayUnits as 'mm' | 'in' | undefined) : undefined));
   const projection = useStore((s) => s.view.projection);
-  const selection = useStore((s) => s.selection);
+  const measure = useStore((s) => s.measure);
+  const units = useStore((s) => s.sessionUnits);
   useEffect(() => {
     if (!host.current) return;
     if (!webgl2Available()) {
@@ -174,13 +196,25 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
     const model = modelId ? modelContent.get<StepModel>(modelId) : undefined;
     if (model) v.showModel(model);
     else v.showDemo();
-    store.dispatch({ type: 'selection/set', selection: null });
+    // A shared package opens on the author's saved view, once its model is on screen.
+    const open = store.getState().openView;
+    if (model && open) {
+      v.applySavedView(open);
+      store.dispatch({ type: 'view/projection', projection: open.ortho ? 'ortho' : 'perspective' });
+      store.dispatch({ type: 'view/open', view: null });
+    }
+    // A new part: picks (and a datum) belonged to the old one. The tool stays.
+    store.dispatch({ type: 'measure/picks', picks: [], hint: null });
   }, [modelId, ready]);
 
-  // Highlight whatever is selected.
+  // Highlight the picks, and draw the result's dimension lines.
   useEffect(() => {
-    viewerRef.current?.setHighlight(selection);
-  }, [selection, ready]);
+    const v = viewerRef.current;
+    if (!v) return;
+    v.setHighlight(measure.picks, { datum: !!toolById(measure.tool as ToolId).keepFirst });
+    const result = currentResult(store.getState());
+    v.setDimensions(result?.dims ?? [], (val) => formatValue(val, units));
+  }, [measure, units, modelId, ready]);
 
   // A short tap or click picks; a drag orbits and picks nothing. Escape clears.
   useEffect(() => {
@@ -203,8 +237,11 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
       if (moved > 6 || performance.now() - d.t > 600) return;
       const v = viewerRef.current;
       if (!v) return;
-      const pick = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 'mouse' : 'touch');
-      store.dispatch({ type: 'selection/set', selection: pick });
+      const st = store.getState();
+      const tool = toolById(st.measure.tool as ToolId);
+      const pick = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 'mouse' : 'touch', tool.kinds);
+      const next = applyPick(tool, currentGeometry(st), st.measure.picks, pick);
+      store.dispatch({ type: 'measure/picks', picks: next.picks, hint: next.hint });
     };
     const onCancel = (e: PointerEvent) => downs.delete(e.pointerId);
     // Mouse hover previews what a click would pick (at most once per frame, never while dragging).
@@ -219,12 +256,19 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
         const v = viewerRef.current;
         if (!v || !last) return;
         if (last.buttons !== 0) return v.setHover(null);
-        v.setHover(v.pick(last.clientX, last.clientY, 'mouse'), store.getState().selection);
+        // Preview only what the active tool can use.
+        const st = store.getState();
+        const tool = toolById(st.measure.tool as ToolId);
+        const geo = currentGeometry(st);
+        const p = v.pick(last.clientX, last.clientY, 'mouse', tool.kinds);
+        const base = st.measure.picks.length >= tool.picks ? (tool.keepFirst ? st.measure.picks.slice(0, 1) : []) : st.measure.picks;
+        const ok = p && geo && tool.picks > 0 && !tool.accept(geo, p, base);
+        v.setHover(ok ? p : null, st.measure.picks);
       });
     };
     const onLeave = () => viewerRef.current?.setHover(null);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') store.dispatch({ type: 'selection/set', selection: null });
+      if (e.key === 'Escape') store.dispatch({ type: 'measure/picks', picks: [], hint: null });
     };
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointerup', onUp);
@@ -244,9 +288,10 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
   }, [ready]);
 
   // The units badge follows the shown model's file units, and returns to the document's units without one.
+  // Inches read best with 4 decimals, millimetres with 3. Once the user picks units, they stay.
   useEffect(() => {
     const display = displayUnits ?? store.getState().manifest.units.display;
-    store.dispatch({ type: 'units/session', units: { display } });
+    store.dispatch({ type: 'units/session', units: { display, decimals: display === 'in' ? 4 : 3 } });
   }, [modelId, displayUnits]);
 
   useEffect(() => {
@@ -329,6 +374,7 @@ function LoadingCard({ task, more }: { task: Task; more: number }) {
 
 function FilesPanel({ open, onToggle, onOpen }: { open: boolean; onToggle: () => void; onOpen: (files: File[]) => void }) {
   const files = useStore((s) => s.manifest.files);
+  const mode = useStore((s) => s.mode);
   const loaded = useStore((s) => s.loaded);
   return (
     <aside class={`panel ${open ? 'open' : ''}`} aria-label="Files">
@@ -392,9 +438,9 @@ function FilesPanel({ open, onToggle, onOpen }: { open: boolean; onToggle: () =>
             })}
           </ul>
         )}
-        <TestParts onOpen={onOpen} />
+        {mode === 'author' && <TestParts onOpen={onOpen} />}
         <p class="build-info" data-testid="build-info">
-          Milestone M3 · {__BUILD_TARGET__} build · v{__APP_VERSION__}
+          Milestone M5 · {__BUILD_TARGET__} build · v{__APP_VERSION__}
         </p>
       </div>
     </aside>

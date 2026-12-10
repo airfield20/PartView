@@ -65,9 +65,13 @@ const wasmB64 = gzipSync(wasm, { level: 9 }).toString('base64');
 const bodyEnd = html.lastIndexOf('</body>');
 if (bodyEnd < 0) fail('no </body> to insert the WASM block before');
 const samplesB64 = samplePartsGzip().toString('base64');
+// Brotli WASM for the package codec (M5), the same way.
+const brotli = readFileSync(fileURLToPath(new URL('../node_modules/brotli-wasm/pkg.web/brotli_wasm_bg.wasm', import.meta.url)));
+const brotliB64 = gzipSync(brotli, { level: 9 }).toString('base64');
 html =
   html.slice(0, bodyEnd) +
   `<script type="application/octet-stream" id="occt-wasm">${wasmB64}</script>\n` +
+  `<script type="application/octet-stream" id="brotli-wasm">${brotliB64}</script>\n` +
   `<script type="application/octet-stream" id="sample-parts">${samplesB64}</script>\n` +
   html.slice(bodyEnd);
 

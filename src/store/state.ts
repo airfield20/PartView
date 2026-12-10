@@ -21,6 +21,19 @@ export interface ManifestFile {
   /** Importer type that handled the file, e.g. "file" in M1, "step" from M2. */
   type: string;
   bytes: number;
+  /** SHA-256 of the file's bytes, hex. Set when a package is made. */
+  sha256?: string;
+  /** Referenced by URL instead of embedded (https only); the package then carries no bytes for it. */
+  url?: string;
+}
+
+/** A saved camera view (spec: Manifest "views"). Lengths in mm. */
+export interface SavedView {
+  name: string;
+  /** Camera position; for an orthographic view, where a perspective camera would show the same size. */
+  cam: [number, number, number];
+  target: [number, number, number];
+  ortho: boolean;
 }
 
 export interface Manifest {
@@ -28,6 +41,11 @@ export interface Manifest {
   title: string;
   units: Units;
   files: ManifestFile[];
+  /** Saved views; the first opens with the package. */
+  views?: SavedView[];
+  /** Reserved for M8 (callouts) and M10 (replies): always empty arrays in M5 packages. */
+  callouts?: unknown[];
+  replies?: unknown[];
 }
 
 export type LoadStatus = 'loading' | 'ready' | 'error' | 'cancelled';
@@ -73,14 +91,27 @@ export interface ViewSettings {
   style: 'solid' | 'wireframe';
 }
 
+/** The active tool and its picks so far (session only). */
+export interface MeasureState {
+  /** Tool id from the tools registry ('smart' when none is chosen). */
+  tool: string;
+  picks: PickResult[];
+  /** What to pick instead, after a pick the tool can't use. */
+  hint: string | null;
+}
+
 export interface State {
   manifest: Manifest;
   loaded: Record<string, LoadedFile>;
-  selection: PickResult | null;
+  measure: MeasureState;
   view: ViewSettings;
   /** The session's display units. Starts from manifest.units; switching never changes the package. */
   sessionUnits: Units;
+  /** The user picked the units or decimals: opening another file no longer resets them to its units. */
+  unitsChosen: boolean;
   mode: 'author' | 'view';
+  /** A saved view to show once the package's model is on screen (then cleared). */
+  openView: SavedView | null;
   tasks: Task[];
   notices: Notice[];
 }
@@ -88,10 +119,12 @@ export interface State {
 export const initialState = (): State => ({
   manifest: { v: 1, title: 'Untitled', units: { display: 'mm', decimals: 3 }, files: [] },
   loaded: {},
-  selection: null,
+  measure: { tool: 'smart', picks: [], hint: null },
   view: { projection: 'ortho', edges: 'lines', colour: 'colour', style: 'solid' },
   sessionUnits: { display: 'mm', decimals: 3 },
+  unitsChosen: false,
   mode: 'author',
+  openView: null,
   tasks: [],
   notices: [],
 });
@@ -107,9 +140,13 @@ export type Action =
   | { type: 'task/ended'; id: string }
   | { type: 'notice/shown'; notice: Notice }
   | { type: 'notice/dismissed'; id: string }
-  | { type: 'selection/set'; selection: PickResult | null }
-  | { type: 'units/session'; units: Partial<Units> }
+  | { type: 'measure/tool'; tool: string }
+  | { type: 'measure/picks'; picks: PickResult[]; hint?: string | null }
+  | { type: 'units/session'; units: Partial<Units>; byUser?: boolean }
   | { type: 'title/set'; title: string }
+  | { type: 'mode/set'; mode: 'author' | 'view' }
+  | { type: 'view/open'; view: SavedView | null }
+  | { type: 'manifest/extras'; views: SavedView[]; callouts: unknown[]; replies: unknown[] }
   | { type: 'view/projection'; projection: 'perspective' | 'ortho' }
   | { type: 'view/display'; display: Partial<Omit<ViewSettings, 'projection'>> };
 
@@ -150,11 +187,19 @@ export function reducer(state: State, action: Action): State {
       return { ...state, notices: [...state.notices.filter((n) => n.id !== action.notice.id), action.notice] };
     case 'notice/dismissed':
       return { ...state, notices: state.notices.filter((n) => n.id !== action.id) };
-    case 'selection/set':
-      return { ...state, selection: action.selection };
+    case 'measure/tool':
+      // A new tool starts with no picks (also when the same tool is chosen again: a fresh start).
+      return { ...state, measure: { tool: action.tool, picks: [], hint: null } };
+    case 'measure/picks':
+      return { ...state, measure: { ...state.measure, picks: action.picks, hint: action.hint ?? null } };
     case 'units/session': {
+      if (!action.byUser && state.unitsChosen) return state;
       const decimals = clampDecimals(action.units.decimals ?? state.sessionUnits.decimals);
-      return { ...state, sessionUnits: { display: action.units.display ?? state.sessionUnits.display, decimals } };
+      return {
+        ...state,
+        sessionUnits: { display: action.units.display ?? state.sessionUnits.display, decimals },
+        unitsChosen: state.unitsChosen || !!action.byUser,
+      };
     }
     case 'view/projection':
       if (state.view.projection === action.projection) return state;
@@ -164,6 +209,12 @@ export function reducer(state: State, action: Action): State {
       const same = (Object.keys(next) as (keyof ViewSettings)[]).every((k) => next[k] === state.view[k]);
       return same ? state : { ...state, view: next };
     }
+    case 'mode/set':
+      return state.mode === action.mode ? state : { ...state, mode: action.mode };
+    case 'view/open':
+      return { ...state, openView: action.view };
+    case 'manifest/extras':
+      return { ...state, manifest: { ...state.manifest, views: action.views, callouts: action.callouts, replies: action.replies } };
     case 'title/set':
       return { ...state, manifest: { ...state.manifest, title: action.title.trim() || 'Untitled' } };
     default: {
@@ -186,6 +237,11 @@ function clampDecimals(n: number): number {
  * A file counts as a STEP model by its extension, or by its header once the importer has read it.
  * A STEP file that failed or was cancelled doesn't count, so it never names the document.
  */
+/** The latest pick (what the hover preview compares against). */
+export function lastPick(state: State): PickResult | null {
+  return state.measure.picks[state.measure.picks.length - 1] ?? null;
+}
+
 export function isStepFile(state: State, f: ManifestFile): boolean {
   const status = state.loaded[f.id]?.status;
   if (status === 'error' || status === 'cancelled') return false;

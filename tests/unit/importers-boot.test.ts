@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { ImporterRegistry, type Importer } from '../../src/importers/registry';
-import { detectSource, openFiles, openPackage, PackageNotSupportedError } from '../../src/boot/boot';
+import { boot, detectSource, openFiles } from '../../src/boot/boot';
 import { createStore } from '../../src/store/store';
 import { fileContent } from '../../src/store/content';
 import { CancelledError } from '../../src/workers/protocol';
@@ -44,10 +44,11 @@ describe('boot', () => {
     expect(detectSource('#1.abc', ' 1.xyz ')).toEqual({ kind: 'script', text: '1.xyz' });
   });
 
-  it('openPackage is the single entry point and says packages arrive in M5', async () => {
-    await expect(openPackage(new Uint8Array(), { store: createStore(), importers: new ImporterRegistry() })).rejects.toBeInstanceOf(
-      PackageNotSupportedError,
-    );
+  it('ignores a fragment that is not a package (an ordinary "#section")', async () => {
+    const store = createStore();
+    await boot({ store, importers: new ImporterRegistry() }, { hash: '#section-2' } as Location, { getElementById: () => null } as unknown as Document);
+    expect(store.getState().tasks).toEqual([]);
+    expect(store.getState().notices).toEqual([]);
   });
 
   it('opens files through the registry and records name, size and result', async () => {

@@ -8,6 +8,7 @@
 import initOpenCascade from 'replicad-opencascadejs';
 import { serve, type OpContext, type Port } from './protocol';
 import type { StepWorkerOps, WasmSource } from './step.ops';
+import { wasmBytes } from './wasmLoad';
 import { checkStepHeader, detectStepUnits, StepImportError, type StepModel } from '../importers/stepModel';
 import { extractStep } from '../importers/occtExtract';
 import { assignColours, readStepColours } from '../importers/stepColors';
@@ -19,24 +20,6 @@ let occt: Promise<any> | null = null;
 /** The WASM source arrives with the first call to this worker only; kept for a reload after a failure. */
 let source: WasmSource | null = null;
 
-async function gunzip(bytes: Uint8Array): Promise<ArrayBuffer> {
-  return new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-}
-
-async function wasmBytes(src: WasmSource): Promise<ArrayBuffer> {
-  if (src.gzipBase64) {
-    const bin = Uint8Array.from(atob(src.gzipBase64), (c) => c.charCodeAt(0));
-    return gunzip(bin);
-  }
-  const res = await fetch(src.url!);
-  if (!res.ok) throw new Error(`Couldn't load the STEP importer (HTTP ${res.status}).`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  // Some servers mark the file gzip-encoded, and the browser has already unpacked it: check the magic bytes.
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b) return gunzip(bytes);
-  if (bytes[0] === 0x00 && bytes[1] === 0x61 && bytes[2] === 0x73 && bytes[3] === 0x6d) return bytes.buffer as ArrayBuffer;
-  throw new Error("The STEP importer's file is damaged.");
-}
-
 function engine(src: WasmSource | null, ctx: OpContext): Promise<any> {
   if (src) source = src;
   if (!occt) {
@@ -44,7 +27,7 @@ function engine(src: WasmSource | null, ctx: OpContext): Promise<any> {
     occt = (async () => {
       if (!from) throw new Error('The STEP importer has no WASM to start from.');
       ctx.progress('Starting importer', 0, null);
-      const binary = await wasmBytes(from);
+      const binary = await wasmBytes(from, 'STEP importer');
       // This Emscripten build has no wasmBinary option; instantiateWasm hands it the compiled module.
       return init({
         instantiateWasm(imports: WebAssembly.Imports, done: (i: WebAssembly.Instance) => void) {

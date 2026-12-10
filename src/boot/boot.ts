@@ -1,14 +1,16 @@
 /**
  * boot: gets content into the app from wherever it arrives (plan: boot module).
  *
- *   URL fragment (#1.<payload>)   -> openPackage   (decoding arrives in M5)
- *   <script id="pkg"> block        -> openPackage   (HTML export, M7)
+ *   URL fragment (#1.<payload>)   -> openPackage   (M5)
+ *   <script id="pkg"> block        -> openPackage   (HTML export, M7; same text)
  *   dropped / picked files         -> openFiles     (M1)
  *   file URLs, /embed              -> M12, M13
  *
  * openPackage(bytes) stays the single entry point for every package source.
  */
 import type { Store } from '../store/store';
+import type { Manifest } from '../store/state';
+import { decodeInWorker } from '../codec/client';
 import { fileContent, modelContent } from '../store/content';
 import { cancelTask, startTask } from '../store/tasks';
 import type { ImporterRegistry } from '../importers/registry';
@@ -28,12 +30,6 @@ export function detectSource(hash: string, scriptText: string | null | undefined
   return { kind: 'none' };
 }
 
-export class PackageNotSupportedError extends Error {
-  constructor() {
-    super('This link or file holds a shared package. Opening packages arrives in milestone M5.');
-    this.name = 'PackageNotSupportedError';
-  }
-}
 
 export interface BootDeps {
   store: Store;
@@ -43,9 +39,84 @@ export interface BootDeps {
 let fileSeq = 0;
 const nextFileId = () => `f${fileSeq++}`;
 
-/** Single entry point for package bytes from every source. The codec lands in M5. */
-export async function openPackage(_bytes: Uint8Array, _deps: BootDeps): Promise<void> {
-  throw new PackageNotSupportedError();
+/**
+ * Single entry point for a package from every source (link fragment now, the HTML export's block in M7).
+ * Decoding runs in the codec worker. The package replaces whatever is open, opens in View mode
+ * (the machinist's side), in the author's units, with the author's saved view.
+ */
+export async function openPackage(text: string, deps: BootDeps): Promise<void> {
+  const { store } = deps;
+  const fragment = /^\d+\./.test(text) ? text : `1.${text}`;
+  const task = startTask(store, 'Shared part');
+  let decoded: Awaited<ReturnType<typeof decodeInWorker>>;
+  try {
+    decoded = await decodeInWorker(fragment, { onProgress: task.progress, signal: task.signal });
+  } catch (err) {
+    if (!isCancelled(err)) {
+      store.dispatch({
+        type: 'notice/shown',
+        notice: { id: 'package', level: 'error', text: `Couldn't open the shared part: ${err instanceof Error ? err.message : String(err)}` },
+      });
+    }
+    return;
+  } finally {
+    task.end();
+  }
+  await openDecoded(decoded.manifest, new Map(decoded.files.map((f) => [f.id, new Uint8Array(f.bytes)])), deps);
+}
+
+/** Show a decoded package: its settings first, then its model through the normal file path. */
+async function openDecoded(manifest: Manifest, bytes: Map<string, Uint8Array>, deps: BootDeps): Promise<void> {
+  const { store } = deps;
+  for (const f of store.getState().manifest.files) removeFile(f.id, store);
+  store.dispatch({ type: 'mode/set', mode: 'view' });
+  // The package opens in the author's units; the viewer can still switch them for this viewing.
+  store.dispatch({ type: 'units/session', units: manifest.units, byUser: true });
+  store.dispatch({ type: 'manifest/extras', views: manifest.views ?? [], callouts: manifest.callouts ?? [], replies: manifest.replies ?? [] });
+  store.dispatch({ type: 'view/open', view: manifest.views?.[0] ?? null });
+  const entry = manifest.files.find((f) => f.type === 'step') ?? manifest.files[0];
+  if (!entry) {
+    store.dispatch({ type: 'title/set', title: manifest.title });
+    store.dispatch({ type: 'notice/shown', notice: { id: 'package', level: 'info', text: 'The shared package holds no files.' } });
+    return;
+  }
+  let data = bytes.get(entry.id);
+  if (!data && entry.url) data = await download(entry, deps);
+  if (!data) return;
+  const file = new File([data as BlobPart], entry.name, { type: 'application/octet-stream' });
+  await openOneFile(file, deps, () => store.dispatch({ type: 'title/set', title: manifest.title }));
+}
+
+/** A file referenced by URL: download it, and warn if it changed since the package was made. */
+async function download(entry: Manifest['files'][number], { store }: BootDeps): Promise<Uint8Array | undefined> {
+  const task = startTask(store, entry.name);
+  try {
+    task.progress({ stage: 'Downloading', done: 0, total: entry.bytes || null });
+    const res = await fetch(entry.url!, { signal: task.signal, credentials: 'omit' });
+    if (!res.ok) throw new Error(`the server answered HTTP ${res.status}`);
+    const data = new Uint8Array(await res.arrayBuffer());
+    if (entry.sha256 && crypto?.subtle) {
+      const d = new Uint8Array(await crypto.subtle.digest('SHA-256', data as BufferSource));
+      const hex = [...d].map((x) => x.toString(16).padStart(2, '0')).join('');
+      if (hex !== entry.sha256.toLowerCase()) {
+        store.dispatch({
+          type: 'notice/shown',
+          notice: { id: `changed-${entry.id}`, level: 'error', text: `"${entry.name}" has changed since this package was made, so measurements and notes may point at the wrong geometry.` },
+        });
+      }
+    }
+    return data;
+  } catch (err) {
+    if (!isCancelled(err)) {
+      store.dispatch({
+        type: 'notice/shown',
+        notice: { id: `dl-${entry.id}`, level: 'error', text: `Couldn't download "${entry.name}" (${err instanceof Error ? err.message : String(err)}). The host must allow downloads from other sites.` },
+      });
+    }
+    return undefined;
+  } finally {
+    task.end();
+  }
 }
 
 /** The loading task of each file, so removing a file can cancel its import. */
@@ -67,10 +138,20 @@ export function openFiles(files: Iterable<File>, deps: BootDeps): Promise<void> 
     });
   }
   for (const f of deps.store.getState().manifest.files) removeFile(f.id, deps.store);
+  // A file opened by hand: the page is no longer the shared link, and the user is the author.
+  clearPackageFragment();
+  deps.store.dispatch({ type: 'mode/set', mode: 'author' });
+  deps.store.dispatch({ type: 'view/open', view: null });
   return openOneFile(file, deps);
 }
 
-async function openOneFile(file: File, { store, importers }: BootDeps): Promise<void> {
+/** Drop a package from the address bar, so a reload doesn't reopen it over the user's own file. */
+function clearPackageFragment(): void {
+  if (typeof location === 'undefined' || typeof history === 'undefined') return;
+  if (/^#\d+\./.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+}
+
+async function openOneFile(file: File, { store, importers }: BootDeps, afterAdded?: () => void): Promise<void> {
   const id = nextFileId();
   let head: Uint8Array;
   try {
@@ -93,6 +174,7 @@ async function openOneFile(file: File, { store, importers }: BootDeps): Promise<
 
   fileContent.set(id, file);
   store.dispatch({ type: 'file/added', file: { id, name: file.name, type: importer.type, bytes: file.size } });
+  afterAdded?.();
 
   const task = startTask(store, file.name);
   taskOfFile.set(id, task.id);
@@ -128,17 +210,13 @@ export function removeFile(id: string, store: Store): void {
   store.dispatch({ type: 'file/removed', id });
 }
 
-/** Called once at startup. */
+/**
+ * Called once at startup, and again when the address bar's fragment changes (a link pasted into
+ * an open tab). A fragment that isn't a package ("#section") is ignored.
+ */
 export async function boot(deps: BootDeps, loc: Location = location, doc: Document = document): Promise<void> {
   const source = detectSource(loc.hash, doc.getElementById('pkg')?.textContent);
   if (source.kind === 'none') return;
-  try {
-    // Base64url decoding moves into the codec worker in M5; nothing is decoded on the main thread here.
-    await openPackage(new Uint8Array(0), deps);
-  } catch (err) {
-    deps.store.dispatch({
-      type: 'notice/shown',
-      notice: { id: 'boot', level: 'info', text: err instanceof Error ? err.message : String(err) },
-    });
-  }
+  if (source.kind === 'fragment' && !/^\d+\./.test(source.text)) return;
+  await openPackage(source.text, deps);
 }

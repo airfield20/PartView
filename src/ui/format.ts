@@ -1,3 +1,6 @@
+import type { Value } from '../measure/measure';
+import type { Units } from '../store/state';
+
 /** Human-readable size, binary units (matches Windows Explorer). Exact bytes are shown beside it. */
 export function formatBytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return '—';
@@ -41,3 +44,47 @@ export const DETECTED_LABEL: Record<string, string> = {
   svg: 'SVG image',
   unknown: 'Unrecognized type',
 };
+
+// ---------------------------------------------------------------- measurements (M4)
+
+const MM_PER_IN = 25.4;
+
+/** Fixed decimals without "-0.000". */
+function fixed(n: number, d: number): string {
+  const s = n.toFixed(d);
+  return /^-0\.?0*$/.test(s) ? s.slice(1) : s;
+}
+
+/** A length in the session's units: "20.000 mm", "0.7874 in". */
+export function formatLength(mm: number, u: Units, withUnit = true): string {
+  const v = u.display === 'in' ? mm / MM_PER_IN : mm;
+  return withUnit ? `${fixed(v, u.decimals)} ${u.display}` : fixed(v, u.decimals);
+}
+
+/** Angles use the same decimals, capped at 3 (0.001° is finer than any part needs). */
+export function formatAngle(rad: number, u: Units): string {
+  return `${fixed((rad * 180) / Math.PI, Math.min(u.decimals, 3))}°`;
+}
+
+/** A measured value as text, number and unit, e.g. "Ø 20.000 mm". */
+export function formatValue(v: Value, u: Units): string {
+  const pre = v.prefix ? `${v.prefix} ` : '';
+  switch (v.q) {
+    case 'length':
+      return pre + formatLength(v.v as number, u);
+    case 'angle':
+      return pre + formatAngle(v.v as number, u);
+    case 'area': {
+      const a = u.display === 'in' ? (v.v as number) / (MM_PER_IN * MM_PER_IN) : (v.v as number);
+      return `${fixed(a, u.decimals)} ${u.display}²`;
+    }
+    case 'point':
+      return `(${(v.v as number[]).map((x) => formatLength(x, u, false)).join(', ')}) ${u.display}`;
+    case 'size3':
+      return `${(v.v as number[]).map((x) => formatLength(x, u, false)).join(' × ')} ${u.display}`;
+    case 'count':
+      return String(v.v);
+    default:
+      return String(v.v);
+  }
+}

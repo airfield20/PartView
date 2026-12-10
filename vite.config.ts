@@ -116,6 +116,44 @@ function occtWasm(mode: string, command: string): Plugin {
 }
 
 /**
+ * Brotli (brotli-wasm 3.0.1, Apache-2.0) for the package codec (M0 decision): the same delivery as
+ * OpenCascade — a gzipped asset in the hosted build, a gzip + base64 block in the single file
+ * (scripts/finalize-single.mjs). The wasm-bindgen glue's default URL lookup is removed, since the
+ * codec worker always hands it the bytes; without that, Vite would also emit the raw WASM.
+ */
+const BROTLI_WASM = fileURLToPath(new URL('./node_modules/brotli-wasm/pkg.web/brotli_wasm_bg.wasm', import.meta.url));
+const BROTLI_GLUE = fileURLToPath(new URL('./node_modules/brotli-wasm/pkg.web/brotli_wasm.js', import.meta.url));
+
+function brotliWasm(mode: string, command: string): Plugin {
+  let gz: Buffer | null = null;
+  const gzipped = () => (gz ??= gzipSync(readFileSync(BROTLI_WASM), { level: 9 }));
+  const ID = '\0virtual:brotli-wasm';
+  return {
+    name: 'csv:brotli-wasm',
+    resolveId: (id) => (id === 'virtual:brotli-wasm' ? ID : id === 'brotli-wasm-web' ? BROTLI_GLUE : null),
+    load(id) {
+      if (id !== ID) return null;
+      if (mode === 'single') return 'export default null;';
+      if (command === 'serve') return 'export default "/@brotli-wasm.gz";';
+      const ref = this.emitFile({ type: 'asset', name: 'brotli-wasm-gz.bin', source: gzipped() });
+      return `export default import.meta.ROLLUP_FILE_URL_${ref};`;
+    },
+    transform(code, id) {
+      if (id !== BROTLI_GLUE) return null;
+      const anchor = "input = new URL('brotli_wasm_bg.wasm', import.meta.url);";
+      if (!code.includes(anchor)) this.error('brotli-wasm glue changed: the WASM URL anchor is missing');
+      return code.replace(anchor, "throw new Error('brotli-wasm: no WASM given');");
+    },
+    configureServer(server) {
+      server.middlewares.use('/@brotli-wasm.gz', (_req, res) => {
+        res.setHeader('Content-Type', 'application/gzip');
+        res.end(gzipped());
+      });
+    },
+  };
+}
+
+/**
  * CSP placeholders: removed in the hosted build (no inline code there), kept for
  * finalize-single.mjs in the single build. The dev server drops the CSP entirely,
  * because HMR injects inline scripts.
@@ -157,7 +195,7 @@ export default defineConfig(({ mode, command }) => {
   const single = mode === 'single';
   return {
     base: './',
-    plugins: [preact(), inlineWorkersForSingleFile(single), cspPlaceholders(mode, command), replicadWithoutEval(), occtWasm(mode, command), sampleParts(mode, command)],
+    plugins: [preact(), inlineWorkersForSingleFile(single), cspPlaceholders(mode, command), replicadWithoutEval(), occtWasm(mode, command), brotliWasm(mode, command), sampleParts(mode, command)],
     define: {
       __BUILD_TARGET__: JSON.stringify(single ? 'single-file' : command === 'serve' ? 'dev' : 'hosted'),
       __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
@@ -166,7 +204,7 @@ export default defineConfig(({ mode, command }) => {
     worker: {
       // Classic (IIFE) workers: they work from Blob URLs in every target browser.
       format: 'iife',
-      plugins: () => [replicadWithoutEval()],
+      plugins: () => [replicadWithoutEval(), brotliWasm(mode, command)],
     },
     build: {
       outDir: single ? 'dist-single' : 'dist',

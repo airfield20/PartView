@@ -127,9 +127,9 @@ for (const target of targets) {
       await expect(page.getByTestId('file-item')).toContainText('Cancelled');
     });
 
-    test('a package link explains that opening packages arrives in M5', async ({ page }) => {
+    test('a damaged package link explains that it can\'t be opened', async ({ page }) => {
       await openApp(page, target.url('#1.AAAA'));
-      await expect(page.getByTestId('notice')).toContainText('arrives in milestone M5');
+      await expect(page.getByTestId('notice')).toContainText("Couldn't open the shared part");
     });
 
     test('no browser storage is used during a session', async ({ page, context }) => {

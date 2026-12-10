@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import initOpenCascade from 'replicad-opencascadejs';
+import { extractStep } from '../../src/importers/occtExtract';
+import type { StepModel } from '../../src/importers/stepModel';
+import { Geometry, type Vec3 } from '../../src/geometry/brep';
+import { TOOLS, applyPick, promptFor, resultFor, toolById, type ToolId } from '../../src/tools/registry';
+import type { Measurement, Ref, Value } from '../../src/measure/measure';
+import { demoModel } from '../../src/viewer/demoModel';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const dir = new URL('../../test-files/', import.meta.url);
+const truth = JSON.parse(readFileSync(new URL('expected/measurements.json', dir), 'utf8')) as {
+  cases: { file: string; tool: ToolId; refs: any[]; expect: Record<string, number>; note: string }[];
+};
+
+/** Spec acceptance: every result within 0.001 mm (and 0.001° for angles). */
+const TOL = 0.001;
+
+type Extracted = ReturnType<typeof extractStep>;
+const models = new Map<string, Extracted>();
+let oc: any;
+async function model(name: string): Promise<Extracted> {
+  oc ??= await (initOpenCascade as unknown as () => Promise<any>)();
+  if (!models.has(name)) models.set(name, extractStep(oc, new Uint8Array(readFileSync(new URL(name, dir)))));
+  return models.get(name)!;
+}
+
+const d2 = (a: ArrayLike<number>, b: ArrayLike<number>) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** Turn a reference from the truth file into a pick, as a tap on the item would. */
+function resolve(m: Extracted | StepModel, r: any): Ref {
+  if (r.kind === 'face') return { kind: 'face', id: r.index, point: r.point };
+  if (r.kind === 'vertex') {
+    let best = -1;
+    m.brep.vertices.forEach((v, i) => {
+      if (best < 0 || d2(v.point, r.at) < d2(m.brep.vertices[best].point, r.at)) best = i;
+    });
+    expect(d2(m.brep.vertices[best].point, r.at)).toBeLessThan(1e-6);
+    return { kind: 'vertex', id: best, point: m.brep.vertices[best].point };
+  }
+  // Edge: the drawn edge passing nearest the given point.
+  let best = { d: Infinity, id: -1 };
+  for (let i = 0; i < m.edgeOfSegment.length; i++) {
+    const a: Vec3 = [m.edges[i * 6], m.edges[i * 6 + 1], m.edges[i * 6 + 2]];
+    const b: Vec3 = [m.edges[i * 6 + 3], m.edges[i * 6 + 4], m.edges[i * 6 + 5]];
+    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const l2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2;
+    const t = l2 ? Math.max(0, Math.min(1, ((r.near[0] - a[0]) * ab[0] + (r.near[1] - a[1]) * ab[1] + (r.near[2] - a[2]) * ab[2]) / l2)) : 0;
+    const d = d2([a[0] + t * ab[0], a[1] + t * ab[1], a[2] + t * ab[2]], r.near);
+    if (d < best.d) best = { d, id: m.edgeOfSegment[i] };
+  }
+  expect(best.d).toBeLessThan(0.05);
+  return { kind: 'edge', id: best.id, point: r.near };
+}
+
+/** A value by key, in mm or degrees. */
+function valueOf(res: Measurement, key: string): number | undefined {
+  const all: Value[] = [res.primary, ...res.values];
+  if (res.primary.q === 'size3') {
+    const s = res.primary.v as Vec3;
+    if (key === 'x' || key === 'y' || key === 'z') return s['xyz'.indexOf(key)];
+  }
+  const v = all.find((x) => x.key === key);
+  if (!v || typeof v.v !== 'number') return undefined;
+  return v.q === 'angle' ? (v.v * 180) / Math.PI : v.v;
+}
+
+describe('measurements match OpenCascade reference values to 0.001 mm (M4 acceptance)', () => {
+  it.each(truth.cases.map((c) => [`${c.file} · ${c.tool}${c.note ? ` · ${c.note}` : ''}`, c] as const))('%s', async (_name, c) => {
+    const m = await model(c.file);
+    const geo = new Geometry(m.brep);
+    const tool = toolById(c.tool);
+    // Through the same pick flow as the app: every pick must be accepted.
+    let picks: Ref[] = [];
+    for (const r of c.refs) {
+      const next = applyPick(tool, geo, picks, resolve(m, r));
+      expect(next.hint, `pick refused: ${next.hint}`).toBeNull();
+      picks = next.picks;
+    }
+    expect(promptFor(tool, picks)).toBeNull();
+    const res = resultFor(tool, geo, picks);
+    expect(res).not.toBeNull();
+    for (const [key, want] of Object.entries(c.expect)) {
+      const got = valueOf(res!, key);
+      expect(got, `${key} missing from "${res!.title}"`).toBeTypeOf('number');
+      expect(Math.abs(got! - want), `${key}: got ${got}, want ${want}`).toBeLessThanOrEqual(TOL);
+    }
+    if (c.tool !== 'points') expect(res!.approx ?? false).toBe(false);
+  });
+
+  it('covers every measuring tool (M-1 to M-10 and smart pick)', () => {
+    const used = new Set(truth.cases.map((c) => c.tool));
+    for (const t of TOOLS) expect(used.has(t.id), t.id).toBe(true);
+  });
+});
+
+describe('pick flow and results on the demo box (no OpenCascade)', () => {
+  const m = demoModel();
+  const geo = new Geometry(m.brep);
+  const face = (n: Vec3) => m.brep.faces.find((f) => f.surface.type === 'plane' && d2((f.surface as any).normal, n) < 1e-9)!;
+  const ref = (f: { id: number }, point: Vec3): Ref => ({ kind: 'face', id: f.id, point });
+  const top = ref(face([0, 0, 1]), [0, 0, 25]);
+  const bottom = ref(face([0, 0, -1]), [0, 0, -25]);
+  const side = ref(face([1, 0, 0]), [25, 0, 0]);
+
+  it('outward normals come from the mesh', () => {
+    for (const f of m.brep.faces) expect(d2(f.sample!.normal, (f.surface as any).normal)).toBeLessThan(1e-9);
+  });
+
+  it('face to face: parallel faces give the distance, others the angle', () => {
+    const t = toolById('faces');
+    let s = applyPick(t, geo, [], top);
+    expect(promptFor(t, s.picks)).toBe('Tap the second face');
+    s = applyPick(t, geo, s.picks, bottom);
+    expect(resultFor(t, geo, s.picks)!.primary.v).toBeCloseTo(50, 9);
+    const angle = resultFor(t, geo, [top, side])!;
+    expect(angle.primary.q).toBe('angle');
+    expect(angle.primary.v).toBeCloseTo(Math.PI / 2, 12);
+  });
+
+  it('a pick after a finished result starts a new one; tapping empty space clears', () => {
+    const t = toolById('faces');
+    const s = applyPick(t, geo, [top, bottom], side);
+    expect(s.picks).toEqual([side]);
+    expect(applyPick(t, geo, [top], null).picks).toEqual([]);
+  });
+
+  it('a pick that does not fit is refused with a hint and keeps the picks', () => {
+    const t = toolById('hole');
+    const s = applyPick(t, geo, [], top);
+    expect(s.picks).toEqual([]);
+    expect(s.hint).toMatch(/isn’t round/);
+  });
+
+  it('datum stays while new targets are measured, and empty space keeps it', () => {
+    const t = toolById('datum');
+    const corner: Ref = { kind: 'vertex', id: 0, point: m.brep.vertices[0].point };
+    const far: Ref = { kind: 'vertex', id: 7, point: m.brep.vertices[7].point };
+    let s = applyPick(t, geo, [], corner);
+    s = applyPick(t, geo, s.picks, far);
+    const r = resultFor(t, geo, s.picks)!;
+    expect(r.primary.v).toBeCloseTo(50 * Math.sqrt(3), 9);
+    s = applyPick(t, geo, s.picks, top);
+    expect(s.picks).toEqual([corner, top]);
+    expect(applyPick(t, geo, s.picks, null).picks).toEqual([corner]);
+  });
+
+  it('smart pick on a corner, an edge and a face', () => {
+    const t = toolById('smart');
+    const v = resultFor(t, geo, [{ kind: 'vertex', id: 7, point: [25, 25, 25] }])!;
+    expect(v.primary.q).toBe('point');
+    const e = resultFor(t, geo, [{ kind: 'edge', id: 0, point: [0, 0, 0] }])!;
+    expect(e.primary.key).toBe('length');
+    expect(e.primary.v).toBeCloseTo(50, 9);
+    const f = resultFor(t, geo, [top])!;
+    expect(f.primary.v).toBeCloseTo(2500, 9);
+  });
+
+  it('point to point flags a pick on a face as approximate', () => {
+    const r = resultFor(toolById('points'), geo, [top, { kind: 'vertex', id: 0, point: [-25, -25, -25] }])!;
+    expect(r.approx).toBe(true);
+  });
+
+  it('bounding box needs no pick', () => {
+    const t = toolById('box');
+    expect(promptFor(t, [])).toBeNull();
+    expect(resultFor(t, geo, [])!.primary.v).toEqual([50, 50, 50]);
+  });
+});
+
+describe('picking the same item twice', () => {
+  it('is refused with a hint', () => {
+    const m = demoModel();
+    const geo = new Geometry(m.brep);
+    const r: Ref = { kind: 'face', id: 0, point: [-25, 0, 0] };
+    const t = toolById('faces');
+    const s = applyPick(t, geo, [r], r);
+    expect(s.picks).toEqual([r]);
+    expect(s.hint).toMatch(/already picked/);
+  });
+});

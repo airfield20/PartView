@@ -18,7 +18,9 @@
     "build:m0": "node spikes/m0-device-test/build.mjs"
   },
   "dependencies": {
+    "brotli-wasm": "^3.0.1",
     "preact": "^10.27.0",
+    "qrcode-generator": "^2.0.4",
     "replicad-opencascadejs": "^1.2.1",
     "three": "^0.180.0"
   },

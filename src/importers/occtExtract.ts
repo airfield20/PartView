@@ -7,7 +7,7 @@
  * Takes the OpenCascade module as a parameter, so the same code runs in the STEP worker and in
  * Node unit tests. Lengths in mm (geometry is converted from the file's units by OpenCascade).
  */
-import type { BrepData, CurveParams, EdgeInfo, FaceInfo, SurfaceParams, Vec3, VertexInfo } from '../geometry/brep';
+import { addFaceSamples, type BrepData, type CurveParams, type EdgeInfo, type FaceInfo, type SurfaceParams, type Vec3, type VertexInfo } from '../geometry/brep';
 import { StepImportError, type StepModel } from './stepModel';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -317,6 +317,7 @@ export function extractStep(oc: OC, bytes: Uint8Array, opts: ExtractOptions = {}
     const max: Vec3 = P(hi);
     lo.delete();
     hi.delete();
+    addFaceSamples(faces, positions, indices, faceFirstTri, faceTriCount);
     const brep: BrepData = { faces, edges, vertices, bbox: { min, max } };
     return {
       positions: new Float32Array(positions),

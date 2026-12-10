@@ -36,6 +36,11 @@ export interface FaceInfo {
   reversed: boolean;
   /** Ids of the edges that bound the face. */
   edges: number[];
+  /**
+   * A point on the face (centre of its largest mesh triangle) and the outward normal there.
+   * Tells a hole (normal towards the axis) from a boss, and an inside fillet from a round.
+   */
+  sample?: { point: Vec3; normal: Vec3 };
 }
 
 export type CurveType = 'line' | 'circle' | 'ellipse' | 'bspline' | 'bezier' | 'hyperbola' | 'parabola' | 'offset' | 'other';
@@ -90,6 +95,42 @@ export class Geometry {
   /** Faces on either side of an edge. */
   facesOfEdge(id: number): FaceInfo[] {
     return (this.edge(id)?.faces ?? []).map((f) => this.data.faces[f]);
+  }
+}
+
+/**
+ * Fill FaceInfo.sample from the display mesh. Triangles are wound outward (reversed faces are
+ * flipped at extraction), so the geometric normal of a triangle is the face's outward normal.
+ */
+export function addFaceSamples(
+  faces: FaceInfo[],
+  positions: ArrayLike<number>,
+  indices: ArrayLike<number>,
+  faceFirstTri: ArrayLike<number>,
+  faceTriCount: ArrayLike<number>,
+): void {
+  const P = (i: number): Vec3 => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]];
+  for (const f of faces) {
+    const first = faceFirstTri[f.id];
+    const count = faceTriCount[f.id];
+    let best = -1;
+    let bestArea = 0;
+    let bestN: Vec3 = [0, 0, 0];
+    for (let t = first; t < first + count; t++) {
+      const a = P(indices[t * 3]), b = P(indices[t * 3 + 1]), c = P(indices[t * 3 + 2]);
+      const u: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const v: Vec3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+      const n: Vec3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const area = Math.hypot(n[0], n[1], n[2]);
+      if (area > bestArea) {
+        bestArea = area;
+        best = t;
+        bestN = [n[0] / area, n[1] / area, n[2] / area];
+      }
+    }
+    if (best < 0) continue;
+    const a = P(indices[best * 3]), b = P(indices[best * 3 + 1]), c = P(indices[best * 3 + 2]);
+    f.sample = { point: [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3], normal: bestN };
   }
 }
 

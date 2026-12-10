@@ -22,6 +22,8 @@ render(<App importers={importers} perf={null} />, root);
 requestAnimationFrame(() => {
   void boot({ store, importers });
 });
+// A shared link pasted into this tab changes only the fragment: open it without a reload.
+window.addEventListener('hashchange', () => void boot({ store, importers }));
 
 // The long-task monitor starts once the first 3D frame is on screen, so one-time startup work
 // (script evaluation, first shader compile) isn't counted; startup has its own load-time target.

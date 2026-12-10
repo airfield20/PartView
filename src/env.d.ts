@@ -15,3 +15,16 @@ declare module 'virtual:sample-parts' {
   const url: string | null;
   export default url;
 }
+
+/** URL of the gzipped Brotli WASM (hosted build, dev server), or null in the single-file build. */
+declare module 'virtual:brotli-wasm' {
+  const url: string | null;
+  export default url;
+}
+
+/** brotli-wasm's web glue (wasm-bindgen); aliased in vite.config.ts. */
+declare module 'brotli-wasm-web' {
+  export default function init(input: BufferSource | WebAssembly.Module): Promise<unknown>;
+  export function compress(buf: Uint8Array, options?: { quality?: number }): Uint8Array;
+  export function decompress(buf: Uint8Array): Uint8Array;
+}

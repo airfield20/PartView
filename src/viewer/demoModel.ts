@@ -3,7 +3,7 @@
  * (6 plane faces, 12 line edges, 8 vertices), so picking, hover and the debug panel work on it
  * exactly as on an imported part. Built in JS; no OpenCascade needed at startup.
  */
-import type { BrepData, EdgeInfo, FaceInfo, Vec3, VertexInfo } from '../geometry/brep';
+import { addFaceSamples, type BrepData, type EdgeInfo, type FaceInfo, type Vec3, type VertexInfo } from '../geometry/brep';
 import type { StepModel } from '../importers/stepModel';
 
 const H = 25; // half size, mm
@@ -65,6 +65,7 @@ export function demoModel(): StepModel {
     seg.push(...c.start, ...c.end);
   });
 
+  addFaceSamples(faces, positions, indices, faces.map((_, i) => i * 2), faces.map(() => 2));
   const brep: BrepData = { faces, edges, vertices, bbox: { min: [-H, -H, -H], max: [H, H, H] } };
   cached = {
     positions: new Float32Array(positions),
