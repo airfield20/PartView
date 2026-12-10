@@ -320,6 +320,13 @@ export class Viewer {
     this.setView('iso');
   }
 
+  /** Look along any direction (view cube corners and edges), framed to fit. Straight up/down is nudged like Top. */
+  setViewDir(d: [number, number, number]): void {
+    const v = new Vector3(...d).normalize();
+    if (Math.abs(v.z) > 0.9999) v.set(0, -1e-4, Math.sign(v.z)).normalize();
+    this.fit(v);
+  }
+
   /** Switch between perspective and orthographic, keeping the view direction and apparent size. */
   setProjection(p: Projection): void {
     if (p === this.projection) return;

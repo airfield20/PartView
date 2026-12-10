@@ -55,12 +55,12 @@ for (const target of targets) {
       const zoomed = await camera(page);
       expect(zoomed.dist).toBeLessThan(panned.dist * 0.95);
 
-      // Iso returns to the starting view.
-      await page.getByTestId('reset-view').click();
+      // A corner sphere on the view cube turns to that corner view.
+      await page.getByTestId('view-corner-top-front-right').click();
       await settle(page);
-      const reset = await camera(page);
-      expect(sameDir(start, reset)).toBe(true);
-      expect(reset.dist).toBeCloseTo(start.dist, 3);
+      const corner = await camera(page);
+      [1, -1, 1].forEach((v, i) => expect(corner.dir[i]).toBeCloseTo(v / Math.sqrt(3), 3));
+      expect(corner.dist).toBeCloseTo(start.dist, 3); // framed to fit, like the start view
 
       // Fit keeps the direction and restores the framing distance.
       await page.mouse.wheel(0, -600);

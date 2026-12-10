@@ -33,7 +33,8 @@ export function DisplayMenu({ hasColours }: { hasColours: boolean }) {
   const set = (key: Key, value: string) => store.dispatch({ type: 'view/display', display: { [key]: value } as Partial<ViewSettings> });
 
   return (
-    <div class="display-menu" ref={root}>
+    // Escape is also handled here, where focus is, so it works even before the window listener is attached.
+    <div class="display-menu" ref={root} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
       <button
         type="button"
         class="btn display-toggle"

@@ -170,26 +170,7 @@ button {
   padding: 0;
 }
 
-/* View and file buttons: a column at top right, under the Display button (QA request, M5). */
-.toolbar {
-  position: absolute;
-  top: 176px;
-  right: 12px;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  padding: 6px;
-  background: rgba(26, 32, 40, 0.92);
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 6px);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
-}
 
-.toolbar .btn {
-  justify-content: flex-start;
-}
 
 /* ---------- loading animation ---------- */
 .loading {
@@ -351,6 +332,59 @@ button {
   color: var(--muted);
 }
 
+/* Open files, Share and Test parts sit in the header (user request). */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.header-actions .btn {
+  min-height: 36px;
+}
+
+/* Fit right under the view cube, then Display, then the Ortho | Persp toggle (user request). */
+.fit-btn {
+  position: absolute;
+  top: 128px;
+  right: 12px;
+  z-index: 5;
+  min-height: 40px;
+  background: rgba(35, 43, 53, 0.92);
+}
+.projection-toggle {
+  position: absolute;
+  top: 224px;
+  right: 12px;
+  z-index: 5;
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(35, 43, 53, 0.92);
+}
+.projection-toggle button {
+  min-width: 58px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 650;
+  cursor: pointer;
+}
+.projection-toggle button + button {
+  border-left: 1px solid var(--border);
+}
+.projection-toggle button.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.projection-toggle button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 /* Test parts: a temporary header dropdown for manual QA (removed in the final version). */
 .test-menu {
   position: relative;
@@ -482,11 +516,18 @@ button {
   /* Too wide for the first row, so the file card starts the second (with Test parts). */
   .file-card {
     order: 10;
-    flex: 1 1 calc(100% - 200px);
+    flex: 1 1 calc(100% - 230px);
     max-width: none;
   }
-  .test-menu {
+  .header-actions {
     order: 11;
+    gap: 6px;
+  }
+  .tp-long {
+    display: none;
+  }
+  .test-menu-toggle {
+    padding: 0 10px;
   }
   .test-menu-toggle {
     min-height: 40px;
@@ -498,10 +539,6 @@ button {
     top: auto;
     width: auto;
     max-height: 70vh;
-  }
-  .toolbar {
-    top: 152px;
-    right: 6px;
   }
   .perf {
     bottom: auto;
@@ -558,6 +595,46 @@ button {
   transform-origin: 50% 50%;
   -webkit-tap-highlight-color: transparent;
 }
+.viewcube-corners {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+}
+/* A 22 px target with a 12 px sphere inside: easy to hit, small to look at. */
+.viewcube-corner {
+  position: absolute;
+  left: -11px;
+  top: -11px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  -webkit-tap-highlight-color: transparent;
+}
+.viewcube-corner[hidden] {
+  display: none;
+}
+.viewcube-corner span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #b9c4d0 35%, #5b6b7c 100%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.viewcube-corner:hover span,
+.viewcube-corner:focus-visible span {
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #9fd0ff 35%, #2f7fd8 100%);
+  transform: scale(1.25);
+}
+.viewcube-corner:focus-visible {
+  outline: none;
+}
 .viewcube-face:hover,
 .viewcube-face:focus-visible {
   background: rgba(78, 161, 255, 0.85);
@@ -576,29 +653,7 @@ button {
     transform: scale(0.85);
     transform-origin: top right;
   }
-  .toolbar {
-    gap: 6px;
-    padding: 5px;
-  }
   /* Phones: icons only, so the column stays narrow beside the part (labels stay for screen readers). */
-  .toolbar .btn {
-    justify-content: center;
-    width: var(--touch);
-    padding: 0;
-  }
-  .toolbar .btn svg {
-    display: block;
-    width: 22px;
-    height: 22px;
-  }
-  .toolbar .btn-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 
 /* ---------- M4 measuring: tool strip, result card, dimension labels ---------- */
@@ -893,7 +948,7 @@ button {
 /* ---------- display menu (under the view cube) ---------- */
 .display-menu {
   position: absolute;
-  top: 128px;
+  top: 176px;
   right: 12px;
   z-index: 7;
   display: flex;
@@ -954,8 +1009,44 @@ button {
 }
 @media (max-width: 760px) {
   .display-menu {
-    top: 102px;
+    top: 156px;
     right: 6px;
+  }
+  /* Bigger corner targets for fingers (48 px would cover most of each face of the small cube). */
+  .viewcube-corner {
+    left: -18px;
+    top: -18px;
+    width: 36px;
+    height: 36px;
+  }
+  .fit-btn {
+    top: 104px;
+    right: 6px;
+    min-height: var(--touch);
+  }
+  .projection-toggle {
+    top: 208px;
+    right: 6px;
+  }
+  .projection-toggle button {
+    min-height: var(--touch);
+  }
+  /* Phones: icon-only Open files and Share, so the file card keeps room. */
+  .header-actions .btn {
+    min-height: var(--touch);
+  }
+  .header-actions .btn:not(.test-menu-toggle) {
+    width: var(--touch);
+    padding: 0;
+    justify-content: center;
+  }
+  .header-actions .btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .display-toggle {
     min-height: var(--touch);

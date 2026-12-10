@@ -45,8 +45,6 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   });
   const fileInput = useRef<HTMLInputElement>(null);
   const [shareOpen, setShareOpen] = useState(false);
-  const mode = useStore((s) => s.mode);
-  const canShare = useStore((s) => shownModelId(s) !== null);
   const add = (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     void openFiles(Array.from(files), { store, importers });
@@ -54,7 +52,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
 
   return (
     <div class="app">
-      <TopBar onOpen={(f) => add(f)} />
+      <TopBar onOpen={(f) => add(f)} onPick={() => fileInput.current?.click()} onShare={() => setShareOpen(true)} />
       <main class="main">
         <section class="viewport" aria-label="3D viewer">
           <ViewerPane viewerRef={viewerRef} onViewer={setViewer} />
@@ -63,40 +61,24 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
           <ResultCard />
           <ToolStrip />
           <LoadingIndicator />
-          <div class="toolbar" role="toolbar" aria-label="View">
-            {mode === 'author' ? (
-              <>
-                <button type="button" class="btn primary" onClick={() => fileInput.current?.click()} data-testid="open-files">
-                  <Icon d="M12 16V4m0 0-5 5m5-5 5 5M5 20h14" /> <span class="btn-label">Open files</span>
-                </button>
-                <button type="button" class="btn" onClick={() => setShareOpen(true)} disabled={!canShare} data-testid="share-open" title={canShare ? 'Share as a link' : 'Open a STEP file to share it'}>
-                  <Icon d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /> <span class="btn-label">Share</span>
-                </button>
-              </>
-            ) : (
-              <button type="button" class="btn primary" onClick={() => store.dispatch({ type: 'mode/set', mode: 'author' })} data-testid="author-mode" title="Edit and share this part">
-                <Icon d="M4 20h4L19 9l-4-4L4 16v4Z" /> <span class="btn-label">Open in Author mode</span>
+          <button type="button" class="btn fit-btn" onClick={() => viewerRef.current?.fit()} data-testid="fit-view" title="Fit the part to the view">
+            <Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /> <span class="btn-label">Fit</span>
+          </button>
+          <div class="projection-toggle" role="radiogroup" aria-label="Projection" data-testid="projection-toggle">
+            {(['ortho', 'perspective'] as const).map((p) => (
+              <button
+                type="button"
+                key={p}
+                role="radio"
+                aria-checked={projection === p}
+                class={projection === p ? 'on' : ''}
+                onClick={() => store.dispatch({ type: 'view/projection', projection: p })}
+                data-testid={`projection-${p === 'ortho' ? 'ortho' : 'persp'}`}
+                title={p === 'ortho' ? 'Orthographic: no perspective, true proportions' : 'Perspective: as the eye sees it'}
+              >
+                {p === 'ortho' ? 'Ortho' : 'Persp'}
               </button>
-            )}
-            <button type="button" class="btn" onClick={() => viewerRef.current?.fit()} data-testid="fit-view" title="Fit to view">
-              <Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /> <span class="btn-label">Fit</span>
-            </button>
-            <button type="button" class="btn" onClick={() => viewerRef.current?.resetView()} data-testid="reset-view" title="Reset to iso view">
-              <Icon d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5" /> <span class="btn-label">Iso</span>
-            </button>
-            <button
-              type="button"
-              class="btn"
-              onClick={() =>
-                store.dispatch({ type: 'view/projection', projection: projection === 'ortho' ? 'perspective' : 'ortho' })
-              }
-              data-testid="projection-toggle"
-              aria-pressed={projection === 'ortho'}
-              title={projection === 'ortho' ? 'Orthographic view (click for perspective)' : 'Perspective view (click for orthographic)'}
-            >
-              <Icon d={projection === 'ortho' ? 'M5 5h14v14H5z' : 'M7 6h10l3 12H4L7 6Z'} />
-              <span class="btn-label">{projection === 'ortho' ? 'Ortho' : 'Persp'}</span>
-            </button>
+            ))}
           </div>
         </section>
       </main>
@@ -120,7 +102,8 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   );
 }
 
-function TopBar({ onOpen }: { onOpen: (files: File[]) => void }) {
+function TopBar({ onOpen, onPick, onShare }: { onOpen: (files: File[]) => void; onPick: () => void; onShare: () => void }) {
+  const canShare = useStore((s) => shownModelId(s) !== null);
   const title = useStore(displayTitle);
   const mode = useStore((s) => s.mode);
   const units = useStore((s) => s.sessionUnits.display);
@@ -143,7 +126,24 @@ function TopBar({ onOpen }: { onOpen: (files: File[]) => void }) {
         {title}
       </div>
       <FileCard />
-      {mode === 'author' && <TestPartsMenu onOpen={onOpen} />}
+      {mode === 'author' ? (
+        <div class="header-actions">
+          <button type="button" class="btn primary" onClick={onPick} data-testid="open-files" title="Open a STEP file">
+            <Icon d="M12 16V4m0 0-5 5m5-5 5 5M5 20h14" /> <span class="btn-label">Open files</span>
+          </button>
+          <button type="button" class="btn" onClick={onShare} disabled={!canShare} data-testid="share-open" title={canShare ? 'Share as a link' : 'Open a STEP file to share it'}>
+            <Icon d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />{' '}
+            <span class="btn-label">Share</span>
+          </button>
+          <TestPartsMenu onOpen={onOpen} />
+        </div>
+      ) : (
+        <div class="header-actions">
+          <button type="button" class="btn primary" onClick={() => store.dispatch({ type: 'mode/set', mode: 'author' })} data-testid="author-mode" title="Edit and share this part">
+            <Icon d="M4 20h4L19 9l-4-4L4 16v4Z" /> <span class="btn-label">Open in Author mode</span>
+          </button>
+        </div>
+      )}
       <button
         type="button"
         class="units-badge"
@@ -439,9 +439,9 @@ function TestPartsMenu({ onOpen }: { onOpen: (files: File[]) => void }) {
     };
   }, [open]);
   return (
-    <div class="test-menu" ref={root}>
+    <div class="test-menu" ref={root} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
       <button type="button" class="btn test-menu-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="test-parts-toggle" title="Built-in test parts (temporary, for QA)">
-        Test parts <span aria-hidden="true">▾</span>
+        Test<span class="tp-long"> parts</span> <span aria-hidden="true">▾</span>
       </button>
       <div class="test-menu-panel" hidden={!open} data-testid="test-parts-menu">
         <TestParts

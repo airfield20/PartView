@@ -105,7 +105,7 @@ for (const target of targets) {
         ['bottom', [0, 0, -1]],
       ];
       for (const [view, dir] of views) {
-        await page.getByTestId('reset-view').click(); // from iso, the face we click is visible or we use the keyboard
+        await page.evaluate(() => (globalThis as any).__csvViewer.resetView()); // from iso, the face we click is visible or we use the keyboard
         await page.getByTestId(`view-${view}`).focus();
         await page.keyboard.press('Enter');
         await settle(page);
@@ -113,7 +113,7 @@ for (const target of targets) {
         dir.forEach((v, i) => expect(c.dir[i], `${view} axis ${i}`).toBeCloseTo(v, 2));
       }
       // Clicking a visible face with the pointer works too.
-      await page.getByTestId('reset-view').click();
+      await page.evaluate(() => (globalThis as any).__csvViewer.resetView());
       await settle(page);
       await page.getByTestId('view-top').click();
       await settle(page);
@@ -125,21 +125,22 @@ for (const target of targets) {
       await page.getByTestId('file-input').setInputFiles(file('flange_mm_AP242.step'));
       await waitForFile(page);
       await settle(page);
-      const toggle = page.getByTestId('projection-toggle');
-      await expect(toggle).toHaveText('Ortho');
-      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      // A left/right toggle: Ortho | Persp, Ortho on by default.
+      await expect(page.getByTestId('projection-toggle')).toHaveText('OrthoPersp');
+      await expect(page.getByTestId('projection-ortho')).toHaveAttribute('aria-checked', 'true');
+      await expect(page.getByTestId('projection-persp')).toHaveAttribute('aria-checked', 'false');
       const o = await camera(page);
       expect(o.ortho).toBe(true);
 
-      await toggle.click();
-      await expect(toggle).toHaveText('Persp');
+      await page.getByTestId('projection-persp').click();
+      await expect(page.getByTestId('projection-persp')).toHaveAttribute('aria-checked', 'true');
       await settle(page);
       const p = await camera(page);
       expect(p.ortho).toBe(false);
       expect(sameDir(o, p)).toBe(true);
       expect(Math.abs(p.dist - o.dist) / o.dist).toBeLessThan(0.02);
 
-      await toggle.click();
+      await page.getByTestId('projection-ortho').click();
       await settle(page);
       const o2 = await camera(page);
       expect(o2.ortho).toBe(true);
@@ -194,7 +195,7 @@ for (const target of targets) {
           await waitForFile(page);
         }
         await page.getByTestId('view-top').click();
-        await page.getByTestId('projection-toggle').click();
+        await page.getByTestId('projection-persp').click();
         await page.getByTestId('fit-view').click();
         await settle(page);
       });

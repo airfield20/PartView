@@ -41,7 +41,10 @@ for (const target of targets) {
 
     test('buttons are at least 48 px and the open file shows in the header', async ({ page }) => {
       await openApp(page, target.url());
-      for (const id of ['open-files', 'fit-view', 'reset-view', 'projection-toggle', 'share-open']) {
+      // View cube corner spheres are the one exception: 30 px, so they don't cover the cube's faces.
+      const c = (await page.getByTestId('view-corner-top-front-right').boundingBox())!;
+      expect(Math.min(c.width, c.height)).toBeGreaterThanOrEqual(30);
+      for (const id of ['open-files', 'fit-view', 'projection-ortho', 'projection-persp', 'share-open']) {
         const b = (await page.getByTestId(id).boundingBox())!;
         expect(b.height, id).toBeGreaterThanOrEqual(48);
         expect(b.width, id).toBeGreaterThanOrEqual(48);
