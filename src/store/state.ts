@@ -5,6 +5,7 @@
  * Everything else is session-only and never leaves the browser tab.
  * All state is plain, serializable data; file bytes live in ./content.ts.
  */
+import { renumber, type Callout } from '../callouts/model';
 import type { Progress } from '../workers/protocol';
 
 export type LengthUnit = 'mm' | 'in';
@@ -41,11 +42,28 @@ export interface Manifest {
   title: string;
   units: Units;
   files: ManifestFile[];
-  /** Saved views; the first opens with the package. */
+  /** Named views the author saved (V-7). (M5 packages put their opening view here as "Saved view".) */
   views?: SavedView[];
-  /** Reserved for M8 (callouts) and M10 (replies): always empty arrays in M5 packages. */
-  callouts?: unknown[];
+  /** The view the package opens on (M8; earlier packages used views[0]). */
+  start?: SavedView;
+  /** Callouts and free notes (M8). */
+  callouts?: Callout[];
+  /** The author's general notes for the machinist (M8). */
+  notepad?: string;
+  /** Reserved for M10 (replies). */
   replies?: unknown[];
+}
+
+/** What the screen shows of the callouts (session only, not packaged). */
+export interface CalloutUi {
+  selected: string | null;
+  visible: boolean;
+  /** Author's left panel. */
+  panel: boolean;
+  /** Callout being edited in the editor dialog. */
+  editing: string | null;
+  /** Machinist's notepad box. */
+  notepad: boolean;
 }
 
 export type LoadStatus = 'loading' | 'ready' | 'error' | 'cancelled';
@@ -112,6 +130,9 @@ export interface State {
   mode: 'author' | 'view';
   /** A saved view to show once the package's model is on screen (then cleared). */
   openView: SavedView | null;
+  calloutUi: CalloutUi;
+  /** A view to turn to smoothly (a callout card, a saved view, Show/Hide all); the viewer clears it. */
+  flyTo: { view: SavedView | 'iso'; seq: number } | null;
   tasks: Task[];
   notices: Notice[];
 }
@@ -125,6 +146,8 @@ export const initialState = (): State => ({
   unitsChosen: false,
   mode: 'author',
   openView: null,
+  calloutUi: { selected: null, visible: true, panel: false, editing: null, notepad: true },
+  flyTo: null,
   tasks: [],
   notices: [],
 });
@@ -146,7 +169,18 @@ export type Action =
   | { type: 'title/set'; title: string }
   | { type: 'mode/set'; mode: 'author' | 'view' }
   | { type: 'view/open'; view: SavedView | null }
-  | { type: 'manifest/extras'; views: SavedView[]; callouts: unknown[]; replies: unknown[] }
+  | { type: 'manifest/extras'; views: SavedView[]; start?: SavedView; callouts: Callout[]; notepad?: string; replies: unknown[] }
+  | { type: 'callout/add'; callout: Callout }
+  | { type: 'callout/update'; id: string; patch: Partial<Omit<Callout, 'id' | 'n'>> }
+  | { type: 'callout/remove'; id: string }
+  | { type: 'callout/move'; id: string; to: number }
+  | { type: 'callout/ui'; ui: Partial<CalloutUi> }
+  | { type: 'notepad/set'; text: string }
+  | { type: 'views/add'; view: SavedView }
+  | { type: 'views/rename'; index: number; name: string }
+  | { type: 'views/remove'; index: number }
+  | { type: 'fly/to'; view: SavedView | 'iso' }
+  | { type: 'fly/done' }
   | { type: 'view/projection'; projection: 'perspective' | 'ortho' }
   | { type: 'view/display'; display: Partial<Omit<ViewSettings, 'projection'>> };
 
@@ -169,6 +203,14 @@ export function reducer(state: State, action: Action): State {
     case 'file/cancelled':
       return withLoaded(state, action.id, { status: 'cancelled' });
     case 'file/removed': {
+      // Callouts, notes and views belong to the part: closing it clears them.
+      if (state.manifest.files.length === 1 && state.manifest.files[0].id === action.id) {
+        state = {
+          ...state,
+          manifest: { ...state.manifest, callouts: [], notepad: '', views: [], start: undefined },
+          calloutUi: { ...state.calloutUi, selected: null, editing: null },
+        };
+      }
       const files = state.manifest.files.filter((f) => f.id !== action.id);
       const { [action.id]: _removed, ...loaded } = state.loaded;
       const title = files.length === 0 ? 'Untitled' : state.manifest.title;
@@ -214,7 +256,56 @@ export function reducer(state: State, action: Action): State {
     case 'view/open':
       return { ...state, openView: action.view };
     case 'manifest/extras':
-      return { ...state, manifest: { ...state.manifest, views: action.views, callouts: action.callouts, replies: action.replies } };
+      return {
+        ...state,
+        manifest: { ...state.manifest, views: action.views, start: action.start, callouts: renumber(action.callouts), notepad: action.notepad ?? '', replies: action.replies },
+        calloutUi: { ...state.calloutUi, selected: null, editing: null, visible: true, notepad: true },
+      };
+    case 'callout/add':
+      return {
+        ...state,
+        manifest: { ...state.manifest, callouts: renumber([...(state.manifest.callouts ?? []), action.callout]) },
+      };
+    case 'callout/update': {
+      const list = state.manifest.callouts ?? [];
+      if (!list.some((c) => c.id === action.id)) return state;
+      return { ...state, manifest: { ...state.manifest, callouts: list.map((c) => (c.id === action.id ? { ...c, ...action.patch } : c)) } };
+    }
+    case 'callout/remove': {
+      const list = state.manifest.callouts ?? [];
+      const ui = state.calloutUi;
+      return {
+        ...state,
+        manifest: { ...state.manifest, callouts: renumber(list.filter((c) => c.id !== action.id)) },
+        calloutUi: { ...ui, selected: ui.selected === action.id ? null : ui.selected, editing: ui.editing === action.id ? null : ui.editing },
+      };
+    }
+    case 'callout/move': {
+      const list = [...(state.manifest.callouts ?? [])];
+      const from = list.findIndex((c) => c.id === action.id);
+      if (from < 0) return state;
+      const to = Math.max(0, Math.min(list.length - 1, action.to));
+      const [c] = list.splice(from, 1);
+      list.splice(to, 0, c);
+      return { ...state, manifest: { ...state.manifest, callouts: renumber(list) } };
+    }
+    case 'callout/ui':
+      return { ...state, calloutUi: { ...state.calloutUi, ...action.ui } };
+    case 'notepad/set':
+      return { ...state, manifest: { ...state.manifest, notepad: action.text.slice(0, NOTEPAD_MAX) } };
+    case 'views/add':
+      return { ...state, manifest: { ...state.manifest, views: [...(state.manifest.views ?? []), action.view] } };
+    case 'views/rename':
+      return {
+        ...state,
+        manifest: { ...state.manifest, views: (state.manifest.views ?? []).map((v, i) => (i === action.index ? { ...v, name: action.name.slice(0, 60) } : v)) },
+      };
+    case 'views/remove':
+      return { ...state, manifest: { ...state.manifest, views: (state.manifest.views ?? []).filter((_, i) => i !== action.index) } };
+    case 'fly/to':
+      return { ...state, flyTo: { view: action.view, seq: (state.flyTo?.seq ?? 0) + 1 } };
+    case 'fly/done':
+      return state.flyTo ? { ...state, flyTo: null } : state;
     case 'title/set':
       return { ...state, manifest: { ...state.manifest, title: action.title.trim() || 'Untitled' } };
     default: {
@@ -238,6 +329,9 @@ function clampDecimals(n: number): number {
  * A STEP file that failed or was cancelled doesn't count, so it never names the document.
  */
 /** The latest pick (what the hover preview compares against). */
+/** The general notepad's length limit (characters). */
+export const NOTEPAD_MAX = 4000;
+
 export function lastPick(state: State): PickResult | null {
   return state.measure.picks[state.measure.picks.length - 1] ?? null;
 }

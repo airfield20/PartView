@@ -72,8 +72,13 @@ async function openDecoded(manifest: Manifest, bytes: Map<string, Uint8Array>, d
   store.dispatch({ type: 'mode/set', mode: 'view' });
   // The package opens in the author's units; the viewer can still switch them for this viewing.
   store.dispatch({ type: 'units/session', units: manifest.units, byUser: true });
-  store.dispatch({ type: 'manifest/extras', views: manifest.views ?? [], callouts: manifest.callouts ?? [], replies: manifest.replies ?? [] });
-  store.dispatch({ type: 'view/open', view: manifest.views?.[0] ?? null });
+  // M5 packages kept their opening view as views[0] ("Saved view"); M8 packages have `start` and named views.
+  const start = manifest.start ?? manifest.views?.[0];
+  const views = manifest.start ? manifest.views ?? [] : (manifest.views ?? []).filter((v) => v.name !== 'Saved view');
+  store.dispatch({ type: 'manifest/extras', views, start, callouts: manifest.callouts ?? [], notepad: manifest.notepad ?? '', replies: manifest.replies ?? [] });
+  store.dispatch({ type: 'view/open', view: start ?? null });
+  // On a phone the notes box would cover half the part: it starts folded ("Notes" opens it).
+  if (typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches) store.dispatch({ type: 'callout/ui', ui: { notepad: false } });
   const entry = manifest.files.find((f) => f.type === 'step') ?? manifest.files[0];
   if (!entry) {
     store.dispatch({ type: 'title/set', title: manifest.title });

@@ -10,10 +10,14 @@ import { modelContent } from '../store/content';
 import type { StepModel } from '../importers/stepModel';
 import { ViewCube } from './ViewCube';
 import { ResultCard, ToolStrip, currentResult } from './MeasurePanel';
-import { applyPick, toolById, type ToolId } from '../tools/registry';
+import { applyPick, resultFor, toolById, type ToolId } from '../tools/registry';
 import { currentGeometry } from '../tools/current';
 import { DisplayMenu } from './DisplayMenu';
 import { SharePanel } from './SharePanel';
+import { AuthorPanel, CalloutEditor, CalloutStrip, NotepadBox, ViewsMenu } from './Callouts';
+import { viewerRef as sharedViewerRef } from './viewerRef';
+import { addNoteAt, showCallout } from '../callouts/actions';
+import { calloutTitle } from '../callouts/model';
 import { loadSamples, sampleFile, type SamplePart } from '../boot/samples';
 import { openFiles, removeFile } from '../boot/boot';
 import type { ImporterRegistry } from '../importers/registry';
@@ -35,7 +39,10 @@ const UNIT_NAMES: Record<string, string> = {
 const LOADING_DELAY_MS = 150;
 
 export function App({ importers, perf }: { importers: ImporterRegistry; perf: PerfMonitor | null }) {
-  const viewerRef = useRef<Viewer | null>(null);
+  const viewerRef = sharedViewerRef;
+  const mode = useStore((s) => s.mode);
+  const panelOpen = useStore((s) => s.calloutUi.panel && s.mode === 'author');
+  const hasStrip = useStore((s) => s.mode === 'view' && (s.manifest.callouts?.length ?? 0) > 0);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const projection = useStore((s) => s.view.projection);
   const hasColours = useStore((s) => {
@@ -54,11 +61,13 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
     <div class="app">
       <TopBar onOpen={(f) => add(f)} onPick={() => fileInput.current?.click()} onShare={() => setShareOpen(true)} />
       <main class="main">
-        <section class="viewport" aria-label="3D viewer">
+        <section class={`viewport${panelOpen ? ' panel-open' : ''}${hasStrip ? ' has-strip' : ''}`} aria-label="3D viewer">
           <ViewerPane viewerRef={viewerRef} onViewer={setViewer} />
           <ViewCube viewer={viewer} />
           <DisplayMenu hasColours={hasColours} />
           <ResultCard />
+          {mode === 'author' && <AuthorPanel />}
+          {mode === 'view' && <CalloutStrip />}
           <ToolStrip />
           <LoadingIndicator />
           <button type="button" class="btn fit-btn" onClick={() => viewerRef.current?.fit()} data-testid="fit-view" title="Fit the part to the view">
@@ -80,6 +89,12 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
               </button>
             ))}
           </div>
+          {mode === 'view' && (
+            <div class="view-extras">
+              <ViewsMenu />
+              <NotepadBox />
+            </div>
+          )}
         </section>
       </main>
       <input
@@ -95,6 +110,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
         }}
       />
       {shareOpen && <SharePanel viewer={viewer} onClose={() => setShareOpen(false)} />}
+      <CalloutEditor />
       <DropZone onFiles={add} />
       <Notices />
       {perf && <PerfBadge perf={perf} />}
@@ -135,6 +151,7 @@ function TopBar({ onOpen, onPick, onShare }: { onOpen: (files: File[]) => void; 
             <Icon d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />{' '}
             <span class="btn-label">Share</span>
           </button>
+          <CalloutsButton />
           <TestPartsMenu onOpen={onOpen} />
         </div>
       ) : (
@@ -167,6 +184,10 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
   const projection = useStore((s) => s.view.projection);
   const measure = useStore((s) => s.measure);
   const units = useStore((s) => s.sessionUnits);
+  const callouts = useStore((s) => s.manifest.callouts);
+  const selectedCallout = useStore((s) => s.calloutUi.selected);
+  const calloutsVisible = useStore((s) => s.calloutUi.visible);
+  const flyTo = useStore((s) => s.flyTo);
   useEffect(() => {
     if (!host.current) return;
     if (!webgl2Available()) {
@@ -207,14 +228,44 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
     store.dispatch({ type: 'measure/picks', picks: [], hint: null });
   }, [modelId, ready]);
 
-  // Highlight the picks, and draw the result's dimension lines.
+  // Highlight the picks and draw the result's dimension lines; or, with a callout selected, its
+  // geometry and dimensions (measured again from its picks; its stored value shows regardless, C-8).
   useEffect(() => {
     const v = viewerRef.current;
     if (!v) return;
+    const st = store.getState();
+    const sel = st.calloutUi.selected ? callouts?.find((c) => c.id === st.calloutUi.selected) : undefined;
+    if (sel && measure.picks.length === 0) {
+      v.setHighlight(sel.refs);
+      const tool = sel.tool ? toolById(sel.tool as ToolId) : null;
+      const again = tool && tool.id !== 'note' ? resultFor(tool, currentGeometry(st), sel.refs) : null;
+      v.setDimensions(again?.dims ?? [], (val) => formatValue(val, units));
+      return;
+    }
     v.setHighlight(measure.picks, { datum: !!toolById(measure.tool as ToolId).keepFirst });
-    const result = currentResult(store.getState());
+    const result = currentResult(st);
     v.setDimensions(result?.dims ?? [], (val) => formatValue(val, units));
-  }, [measure, units, modelId, ready]);
+  }, [measure, units, modelId, ready, callouts, selectedCallout]);
+
+  // Callout balloons, numbered, coloured by severity (hidden with Hide all).
+  useEffect(() => {
+    const v = viewerRef.current;
+    if (!v) return;
+    // Balloons belong to the part: none on the demo box while a shared part is still loading.
+    const list = calloutsVisible && modelId ? callouts ?? [] : [];
+    v.setCallouts(
+      list.map((c) => ({ id: c.id, n: c.n, anchor: c.anchor, severity: c.severity, selected: c.id === selectedCallout, by: c.by, label: `${calloutTitle(c)}${c.note ? ` · ${c.note}` : ''}` })),
+      (id) => showCallout(id),
+    );
+  }, [callouts, calloutsVisible, selectedCallout, modelId, ready]);
+
+  // Smooth camera moves asked for by the UI (callout cards, saved views, Show/Hide all).
+  useEffect(() => {
+    const v = viewerRef.current;
+    if (!v || !flyTo) return;
+    v.flyTo(flyTo.view);
+    store.dispatch({ type: 'fly/done' });
+  }, [flyTo, ready]);
 
   // A short tap or click picks; a drag orbits and picks nothing. Escape clears.
   useEffect(() => {
@@ -240,6 +291,13 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
       const st = store.getState();
       const tool = toolById(st.measure.tool as ToolId);
       const pick = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 'mouse' : 'touch', tool.kinds);
+      // A tap on the model leaves a selected callout.
+      if (st.calloutUi.selected) store.dispatch({ type: 'callout/ui', ui: { selected: null } });
+      // The Note tool: the tap places a free note (C-5).
+      if (tool.id === 'note') {
+        if (pick) addNoteAt(pick);
+        return;
+      }
       const next = applyPick(tool, currentGeometry(st), st.measure.picks, pick);
       store.dispatch({ type: 'measure/picks', picks: next.picks, hint: next.hint });
     };
@@ -369,6 +427,17 @@ function LoadingCard({ task, more }: { task: Task; more: number }) {
         </button>
       )}
     </div>
+  );
+}
+
+/** Author mode: opens the left panel with callouts, the notepad and saved views. */
+function CalloutsButton() {
+  const n = useStore((s) => s.manifest.callouts?.length ?? 0);
+  const open = useStore((s) => s.calloutUi.panel);
+  return (
+    <button type="button" class={`btn ${open ? 'on' : ''}`} aria-pressed={open} onClick={() => store.dispatch({ type: 'callout/ui', ui: { panel: !open } })} data-testid="callouts-panel-toggle" title="Callouts, notes and saved views">
+      <Icon d="M12 3a7 7 0 0 0-7 7c0 4 7 11 7 11s7-7 7-11a7 7 0 0 0-7-7Zm0 4.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Z" /> <span class="btn-label">Callouts ({n})</span>
+    </button>
   );
 }
 

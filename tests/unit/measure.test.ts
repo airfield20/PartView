@@ -91,7 +91,7 @@ describe('measurements match OpenCascade reference values to 0.001 mm (M4 accept
 
   it('covers every measuring tool (M-1 to M-10 and smart pick)', () => {
     const used = new Set(truth.cases.map((c) => c.tool));
-    for (const t of TOOLS) expect(used.has(t.id), t.id).toBe(true);
+    for (const t of TOOLS.filter((t) => t.id !== 'note')) expect(used.has(t.id), t.id).toBe(true); // Note (C-5) measures nothing
   });
 });
 

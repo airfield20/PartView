@@ -4,7 +4,7 @@ Everything produced so far for the CAD Share Viewer: a static web app that lets 
 
 Snapshot date: 2026-12-10.
 
-## App (current milestone: M7 HTML export; order now M7 → M8 → M9 → M11 → M6 → M10 → M12 → M13)
+## App (current milestone: M8 callouts and notes; order now M7 → M8 → M9 → M11 → M6 → M10 → M12 → M13)
 
 Requires Node 22.
 

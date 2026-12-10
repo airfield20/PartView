@@ -29,7 +29,15 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
   const modelId = useStore(shownModelId);
   const file = useStore((s) => s.manifest.files.find((f) => f.id === modelId));
   const units = useStore((s) => s.sessionUnits);
-  const [draft, setDraft] = useState(title);
+  const savedViews = useStore((s) => s.manifest.views);
+  const callouts = useStore((s) => s.manifest.callouts);
+  const notepad = useStore((s) => s.manifest.notepad);
+  const extras = { views: savedViews ?? [], callouts: callouts ?? [], notepad: notepad ?? '' };
+  // Spec: the link title defaults to the file name and the callout count ("Part 1234 — 3 callouts").
+  const [draft, setDraft] = useState(() => {
+    const n = store.getState().manifest.callouts?.length ?? 0;
+    return n > 0 && !/\bcallouts?\b/i.test(title) ? `${title} — ${n} callout${n === 1 ? '' : 's'}` : title;
+  });
   const [status, setStatus] = useState<Status>({ kind: 'packing' });
   const [copied, setCopied] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -61,8 +69,10 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
           title: draft.trim() || 'Untitled',
           units: { ...units },
           files: [{ id: file.id, name: file.name, type: file.type, bytes: file.bytes }],
-          views: view ? [{ name: 'Saved view', ...view }] : [],
-          callouts: [],
+          views: extras.views,
+          ...(view ? { start: { name: 'Opening view', ...view } } : {}),
+          callouts: extras.callouts,
+          ...(extras.notepad ? { notepad: extras.notepad } : {}),
           replies: [],
         };
         const bytes = await blob.arrayBuffer();
@@ -77,7 +87,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
       clearTimeout(t);
       ac.abort();
     };
-  }, [draft, file?.id, units.display, units.decimals]);
+  }, [draft, file?.id, units.display, units.decimals, savedViews, callouts, notepad]);
 
   const commitTitle = () => store.dispatch({ type: 'title/set', title: draft });
   const url = status.kind === 'ready' ? `${linkBase()}#${status.result.fragment}` : '';

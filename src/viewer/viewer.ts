@@ -413,6 +413,100 @@ export class Viewer {
     this.requestRender();
   }
 
+  /**
+   * Turn smoothly to a saved view (a callout's view, a named view), or to the corner view framed to
+   * fit ('iso'). Keeps the current projection; instant with reduced motion.
+   */
+  flyTo(v: { cam: [number, number, number]; target: [number, number, number] } | 'iso'): void {
+    if (v === 'iso') return this.animateTo(VIEW_DIRS.iso.clone());
+    const t = new Vector3(...v.target);
+    const off = new Vector3(...v.cam).sub(t);
+    const dist = off.length();
+    if (!(dist > 0) || !Number.isFinite(dist)) return;
+    const to: ViewState = { t, d: off.normalize(), h: dist * Math.tan((this.persp.fov * Math.PI) / 360) };
+    const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) {
+      this.anim = null;
+      this.placeState(to);
+      return;
+    }
+    this.anim = { from: this.viewState(), to, start: performance.now() };
+    this.requestRender();
+  }
+
+  // ---------------------------------------------------------------- callout balloons (M8)
+
+  private calloutLayer: HTMLDivElement | null = null;
+  private leaderSvg: SVGSVGElement | null = null;
+  private balloons: { el: HTMLButtonElement; line: SVGLineElement; at: Vector3 }[] = [];
+
+  /**
+   * Draw numbered callout balloons with leader lines to their anchors, as HTML over the canvas
+   * (crisp and tappable at any zoom). Each balloon sits up and to the right of its anchor on
+   * screen, so it lands where its author saw it when the camera is at the callout's view.
+   */
+  setCallouts(items: { id: string; n: number; anchor: [number, number, number]; severity: string; selected: boolean; by: string; label: string }[], onPick: (id: string) => void): void {
+    if (!this.calloutLayer) {
+      this.calloutLayer = document.createElement('div');
+      this.calloutLayer.className = 'callout-layer';
+      this.calloutLayer.dataset.testid = 'callout-layer';
+      this.leaderSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      this.leaderSvg.setAttribute('class', 'callout-leaders');
+      this.calloutLayer.appendChild(this.leaderSvg);
+      this.container.appendChild(this.calloutLayer);
+    }
+    this.balloons.forEach((b) => {
+      b.el.remove();
+      b.line.remove();
+    });
+    this.balloons = items.map((it) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = `balloon sev-${it.severity}${it.selected ? ' selected' : ''}${it.by === 'machinist' ? ' by-machinist' : ''}`;
+      el.textContent = String(it.n);
+      el.title = it.label;
+      el.setAttribute('aria-label', `Callout ${it.n}: ${it.label}`);
+      el.dataset.testid = `balloon-${it.n}`;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onPick(it.id);
+      });
+      // Taps on a balloon are not taps on the model.
+      el.addEventListener('pointerdown', (e) => e.stopPropagation());
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('class', `leader sev-${it.severity}${it.selected ? ' selected' : ''}`);
+      this.leaderSvg!.appendChild(line);
+      this.calloutLayer!.appendChild(el);
+      return { el, line, at: new Vector3(...it.anchor) };
+    });
+    this.calloutLayer.hidden = items.length === 0;
+    this.requestRender();
+  }
+
+  /** Screen offset of a balloon from its anchor, px (up and to the right). */
+  private static BALLOON_OFFSET = { x: 34, y: -34 };
+
+  private placeBalloons(): void {
+    if (!this.balloons.length) return;
+    const w = this.container.clientWidth;
+    const h = this.container.clientHeight;
+    const v = new Vector3();
+    const o = Viewer.BALLOON_OFFSET;
+    for (const b of this.balloons) {
+      v.copy(b.at).project(this.active);
+      const off = v.z < -1 || v.z > 1;
+      const ax = ((v.x + 1) / 2) * w;
+      const ay = ((1 - v.y) / 2) * h;
+      b.el.style.display = off ? 'none' : '';
+      b.line.style.display = off ? 'none' : '';
+      b.el.style.transform = `translate(${ax + o.x}px, ${ay + o.y}px) translate(-50%, -50%)`;
+      b.line.setAttribute('x1', String(ax));
+      b.line.setAttribute('y1', String(ay));
+      b.line.setAttribute('x2', String(ax + o.x));
+      b.line.setAttribute('y2', String(ay + o.y));
+    }
+  }
+
   private stepAnimation(now: number): void {
     const a = this.anim;
     if (!a) return;
@@ -964,6 +1058,7 @@ export class Viewer {
       this.key.target.position.copy(this.controls.target);
       this.renderer.render(this.scene, cam);
       this.placeLabels();
+      this.placeBalloons();
       if (!this.firstFrameDone) {
         this.firstFrameDone = true;
         this.container.dispatchEvent(new CustomEvent('viewer:firstframe', { bubbles: true }));
@@ -986,6 +1081,7 @@ export class Viewer {
     sharedAxis = null;
     sharedDimDot = null;
     this.labelLayer.remove();
+    this.calloutLayer?.remove();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

@@ -7,7 +7,8 @@
  * Pure apart from the injected compressors, so it runs in the codec worker and in Node tests alike.
  * Encryption (M6) goes between compression and the header.
  */
-import type { Manifest, ManifestFile } from '../store/state';
+import type { Manifest, ManifestFile, SavedView } from '../store/state';
+import { calloutJson, parseCallouts } from '../callouts/model';
 import { decodeBase64url, encodeBase64url } from './base64url';
 import { buildContainer, parseContainer } from './container';
 import { CODEC, HEADER_BYTES, PackageError, readHeader, writeHeader, type CodecId, type Header } from './header';
@@ -43,15 +44,20 @@ export function manifestJson(m: Manifest): string {
     if (f.url) o.url = f.url;
     return o;
   };
-  return JSON.stringify({
+  const view = (v: SavedView) => ({ name: v.name, cam: v.cam, target: v.target, ortho: v.ortho });
+  const o: Record<string, unknown> = {
     v: 1,
     title: m.title,
     units: { display: m.units.display, decimals: m.units.decimals },
     files: m.files.map(file),
-    views: (m.views ?? []).map((v) => ({ name: v.name, cam: v.cam, target: v.target, ortho: v.ortho })),
-    callouts: m.callouts ?? [],
-    replies: m.replies ?? [],
-  });
+    views: (m.views ?? []).map(view),
+  };
+  // M8 fields only when set, so M5-style packages encode exactly as before.
+  if (m.start) o.start = view(m.start);
+  o.callouts = (m.callouts ?? []).map(calloutJson);
+  if (m.notepad) o.notepad = m.notepad;
+  o.replies = m.replies ?? [];
+  return JSON.stringify(o);
 }
 
 export async function encodePackage(pkg: PackageContent, opts: EncodeOptions, compressors: Compressors): Promise<Uint8Array> {
@@ -122,15 +128,18 @@ export function parseManifest(json: string): Manifest {
   const views = Array.isArray(m.views)
     ? m.views.filter((v: any) => v && vec3(v.cam) && vec3(v.target)).map((v: any) => ({ name: String(v.name ?? 'View'), cam: v.cam, target: v.target, ortho: !!v.ortho })) // eslint-disable-line @typescript-eslint/no-explicit-any
     : [];
-  return {
+  const out: Manifest = {
     v: 1,
     title: typeof m.title === 'string' && m.title.trim() ? m.title : 'Untitled',
     units: { display, decimals },
     files,
     views,
-    callouts: Array.isArray(m.callouts) ? m.callouts : [],
+    callouts: parseCallouts(m.callouts),
     replies: Array.isArray(m.replies) ? m.replies : [],
   };
+  if (m.start && vec3(m.start.cam) && vec3(m.start.target)) out.start = { name: String(m.start.name ?? 'Opening view'), cam: m.start.cam, target: m.start.target, ortho: !!m.start.ortho };
+  if (typeof m.notepad === 'string' && m.notepad) out.notepad = m.notepad.slice(0, 4000);
+  return out;
 }
 
 /** The fragment text for a package: "1.<base64url>". */

@@ -4,6 +4,82 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 
 ---
 
+## M8 — Callouts and notes
+
+### Summary
+
+| | |
+|---|---|
+| Milestone | M8 — Authoring: callouts and notes |
+| Date | 2026-12-10 |
+| Deployed URL | Not yet deployed (repo not pushed) |
+| Example | *Flange with callouts.html*: three callouts (critical hole with ± tolerance, outside edge, a free note), a notepad and a saved view |
+
+### What M8 adds
+
+| Item | Built |
+|---|---|
+| Callout model (`src/callouts/model.ts`) | Measurement callouts and free notes. Each keeps its picks (B-rep ids and points), **the measured value itself** (C-8), a balloon anchor, a note (500 characters), an optional tolerance (± or limits in the value's units, plus spec text), a severity (info, check, critical), **the camera view it was made in**, and who added it (author or machinist). Parsing drops a damaged callout, never the package, and renumbers. |
+| Package format | New optional manifest fields, all within format v1: `callouts` (filled), `notepad`, `start` (the opening view), `views` (named views only). M5 packages still open (their `views[0]` "Saved view" is treated as the opening view), and M5-style manifests encode byte for byte as before; the golden vectors are unchanged. |
+| Author mode | **Add callout** on every measurement result; a **Note** tool in the strip (tap the part, write the note). The editor dialog: note, tolerance (None / ± / Limits, in the session units, or degrees for angles), spec, severity, "Use the current view", delete. A **Callouts (n)** header button opens a panel from the left: **Notes for the machinist** (the notepad, 4,000 characters), the **callout list** (tap to show, ↑↓ to renumber, ✎ to edit), **Show all / Hide all**, and **Saved views** (save, rename, show, delete). |
+| Balloons | Numbered circles with a leader to the anchor, drawn over the canvas, coloured by severity (blue, amber, red), dashed when added by the machinist, enlarged when selected. They sit up and to the right of the anchor on screen, so at the callout's own view they land where the author saw them. Bigger tap area on touch screens. |
+| Showing a callout | Tapping a card, list row or balloon turns the camera smoothly (0.5 s) to the callout's view, highlights its geometry, and redraws its dimension lines from the picks (the stored value shows even if that fails). |
+| Machinist View (user request) | A **side-scrolling strip of callout cards** along the bottom: number, title, value, tolerance, note, "Added by machinist"; tapping one shows it as above. **Show all** and **Hide all** stay pinned at the strip's left; both turn to the corner view, framed to fit. **Views (n)** dropdown and the **notepad** under the camera controls; the notepad can be hidden ("Hide notes" / "Notes"), and starts folded on phones. Machinists can add callouts (Add callout, Note tool) and edit any callout (✎ on a card), with the same editor. |
+| Share | The link title defaults to the file name and callout count ("flange_mm_AP242 — 3 callouts"); links and HTML files carry callouts, notepad and views. |
+
+### Implemented (spec requirement IDs)
+
+| ID | Status | Notes |
+|---|---|---|
+| C-1 Measurement → numbered balloon | **Done** | |
+| C-2 Note per callout (500 characters) | **Done** | |
+| C-3 Tolerance (± or limits) and spec text | **Done** | |
+| C-4 Callout list; tap flies the camera and highlights | **Done** | Author panel and machinist cards |
+| C-5 Free note pinned to a point | **Done** | Note tool |
+| C-6 Pins on prints | Not started | Needs prints (M9) |
+| C-7 Severity colour tag | **Done** | |
+| C-8 Stored geometry reference and value | **Done** | |
+| V-7 Saved views listed for the machinist | **Done** | |
+| Author-set units and precision in the manifest | **Done** | Since M5 |
+
+### Automated tests
+
+| Suite | Result |
+|---|---|
+| Unit | **158 passed**. New (`tests/unit/callouts.test.ts`): callouts round-trip through package JSON with their values; damaged callouts dropped, numbers made consecutive, notes clamped; tolerance text (±, +/−, limits, spec); store actions (add, edit, move, remove, notepad, views, fly-to; closing the part clears them); a full package with callouts, notepad, views and opening view decodes identically; M5-style manifests encode exactly as before |
+| No-external-URL check | Pass |
+| E2E, single-file build, desktop + phone | **93 passed** |
+| E2E, hosted build, desktop + phone | **94 passed** |
+
+New M8 e2e tests (both builds), the plan's test: on desktop the author adds a hole callout (note, ± tolerance, critical), an edge callout from the top view, and a free note; writes the notepad; saves and names a view; the link title reads "… — 3 callouts". On a phone the machinist sees three cards with the right values, tolerance and notes; tapping card 2 turns to the top view with its balloon and geometry highlighted, card 3 back to its corner view; Hide all removes the balloons and fits the corner view, Show all brings them back; the notepad starts folded and opens; a saved view opens. On desktop the machinist adds a callout (marked "Added by machinist") and edits the author's note; the notepad hides.
+
+### Manual checklist
+
+| # | Check | Result | Tester / device |
+|---|---|---|---|
+| 1 | Author: three callouts (Add callout and the Note tool), a note and tolerance on one, the notepad, a saved view | Not yet tested | |
+| 2 | Share → HTML file (or the attached example); open it on a phone | Not yet tested | |
+| 3 | Tap each card: the camera turns to the callout, the balloon sits where the author placed it | Not yet tested | |
+| 4 | Show all / Hide all; notes shown and hidden; Views | Not yet tested | |
+| 5 | As the machinist: add a callout, edit one | Not yet tested | |
+
+### Known issues
+
+1. **Balloons can overlap (low).** Each sits at a fixed offset from its anchor; two callouts close together overlap. Dragging balloons is not built.
+2. **Machinist callouts stay on the machinist's screen (by design for now).** Sending them back is M10 (replies); until then, "Open in Author mode" and Share passes them on.
+3. **A callout's view keeps the current projection (low).** Showing a callout turns the camera, but doesn't switch between Ortho and Persp.
+
+### Spec deviations
+
+- Callout JSON differs from the spec's sketch (`refs` hold B-rep ids of the importer with points, `value` is the measurement snapshot, `tol` is structured, plus `view`, `severity`, `by`). The format isn't released, and the parser accepts only this shape.
+- Machinists can add and edit callouts in View mode (user request), not only reply (M10).
+
+### Next
+
+M9 — Prints.
+
+---
+
 ## M7 — HTML export
 
 ### Summary
@@ -50,11 +126,7 @@ New M7 e2e tests (both builds): the flange (link about 8,300 characters) recomme
 
 | # | Check | Result | Tester / device |
 |---|---|---|---|
-| 1 | Open the flange, Share: HTML file is recommended; click it: a file downloads | Not yet tested | |
-| 2 | Email the file (or the attached *Flange example.html*) to yourself; open it on a desktop with Wi-Fi off; measure a hole | Not yet tested | |
-| 3 | Same on an Android phone | Not yet tested | |
-| 4 | Same on an iPhone (open from Mail or Files) | Not yet tested | |
-| 5 | In the opened file, Open in Author mode, then Share → HTML file again | Not yet tested | |
+| 1–5 | Export, email, open offline on desktop and phones, measure a hole, re-export | **Pass** ("tested, works well") | User, 2026-12-10 |
 
 ### Known issues
 

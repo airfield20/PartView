@@ -21,7 +21,7 @@ import {
   type Ref,
 } from '../measure/measure';
 
-export type ToolId = 'smart' | 'hole' | 'faces' | 'edge' | 'points' | 'axisFace' | 'holes' | 'fillet' | 'angle' | 'box' | 'datum';
+export type ToolId = 'smart' | 'hole' | 'faces' | 'edge' | 'points' | 'axisFace' | 'holes' | 'fillet' | 'angle' | 'box' | 'datum' | 'note';
 export type PickKind = Ref['kind'];
 
 export interface ToolDef {
@@ -182,6 +182,18 @@ export const TOOLS: ToolDef[] = [
     prompts: ['Tap a datum: a corner, hole, flat face or edge', 'Tap anything to measure from the datum'],
     accept: (g, r) => (featureOf(g, r) ? null : 'Tap a corner, hole, flat face or edge.'),
     compute: (g, [a, b]) => datumMeasure(g, a, b),
+  },
+  {
+    // C-5: a free note pinned to a point on the model (no measurement). The pick creates the note.
+    id: 'note',
+    spec: 'C-5',
+    label: 'Note',
+    short: 'Note',
+    picks: 1,
+    kinds: ['vertex', 'edge', 'face'],
+    prompts: ['Tap where the note goes'],
+    accept: () => null,
+    compute: () => null,
   },
 ];
 

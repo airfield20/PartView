@@ -1,0 +1,410 @@
+/**
+ * M8 callout UI (spec: Callouts C-1 … C-5, C-7, C-8; Saved views V-7; user requests 2026-12-10):
+ *   - CalloutEditor: note, tolerance, severity, the callout's view; opens for new callouts.
+ *   - AuthorPanel: slide-in from the left in Author mode: notepad, callout list, saved views.
+ *   - CalloutStrip: Machinist View's side-scrolling cards along the bottom, with Show all / Hide all.
+ *   - NotepadBox and ViewsMenu: Machinist View, under the camera controls.
+ * Machinists can add and edit callouts too (through the cards), but the cards are for reading.
+ */
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { store, useStore } from '../store/store';
+import { NOTEPAD_MAX, type Units } from '../store/state';
+import { NOTE_MAX, calloutTitle, toleranceText, type Callout, type Severity, type Tolerance } from '../callouts/model';
+import { setAllCallouts, showCallout } from '../callouts/actions';
+import { formatValue } from './format';
+import { viewerRef } from './viewerRef';
+import type { Value } from '../measure/measure';
+
+const SEVERITIES: { id: Severity; label: string }[] = [
+  { id: 'info', label: 'Info' },
+  { id: 'check', label: 'Check' },
+  { id: 'critical', label: 'Critical' },
+];
+
+/** The callout's value in the session units: "Ø 6.350 mm". */
+function valueText(c: Callout, u: Units): string {
+  return c.value ? `${c.value.approx ? '≈ ' : ''}${formatValue(c.value.primary, u)}` : '';
+}
+
+/** Tolerance numbers in the units the user reads: display length units, or degrees for angles. */
+function tolScale(c: Callout, u: Units): { toUser: (v: number) => number; fromUser: (v: number) => number; unit: string; isAngle: boolean } {
+  if (c.value?.primary.q === 'angle') return { toUser: (v) => (v * 180) / Math.PI, fromUser: (v) => (v * Math.PI) / 180, unit: '°', isAngle: true };
+  const f = u.display === 'in' ? 25.4 : 1;
+  return { toUser: (v) => v / f, fromUser: (v) => v * f, unit: u.display, isAngle: false };
+}
+
+export function tolText(c: Callout, u: Units): string {
+  const s = tolScale(c, u);
+  const d = s.isAngle ? Math.min(u.decimals, 3) : u.decimals;
+  return toleranceText(c.tol, (v) => `${s.toUser(v).toFixed(d)}${s.isAngle ? '°' : ''}`);
+}
+
+function Balloon({ c, small }: { c: Callout; small?: boolean }) {
+  return (
+    <span class={`balloon-chip sev-${c.severity}${small ? ' small' : ''}${c.by === 'machinist' ? ' by-machinist' : ''}`} aria-hidden="true">
+      {c.n}
+    </span>
+  );
+}
+
+// ---------------------------------------------------------------- editor
+
+export function CalloutEditor() {
+  const editing = useStore((s) => s.calloutUi.editing);
+  const c = useStore((s) => s.manifest.callouts?.find((x) => x.id === s.calloutUi.editing));
+  const units = useStore((s) => s.sessionUnits);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!editing) return;
+    box.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus();
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [editing]);
+  if (!editing || !c) return null;
+  const close = () => store.dispatch({ type: 'callout/ui', ui: { editing: null } });
+  const update = (patch: Partial<Callout>) => store.dispatch({ type: 'callout/update', id: c.id, patch });
+  const s = tolScale(c, units);
+  const tol: Tolerance = c.tol ?? { kind: 'none' };
+  const setTol = (t: Partial<Tolerance>) => update({ tol: { ...tol, ...t } });
+  const numIn = (key: 'plus' | 'minus' | 'upper' | 'lower', label: string) => (
+    <label class="tol-field">
+      <span>{label}</span>
+      <input
+        type="number"
+        inputMode="decimal"
+        step="any"
+        value={tol[key] === undefined ? '' : String(+s.toUser(tol[key]!).toFixed(6))}
+        onChange={(e) => {
+          const v = parseFloat(e.currentTarget.value);
+          setTol({ [key]: Number.isFinite(v) ? s.fromUser(key === 'plus' || key === 'minus' ? Math.abs(v) : v) : undefined });
+        }}
+        data-testid={`tol-${key}`}
+      />
+      <em>{s.unit}</em>
+    </label>
+  );
+  const nominal = typeof c.value?.primary.v === 'number' ? (c.value.primary.v as number) : undefined;
+
+  return (
+    <div class="share-backdrop" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div class="share-panel callout-editor" role="dialog" aria-modal="true" aria-labelledby="callout-editor-h" ref={box} data-testid="callout-editor">
+        <div class="share-head">
+          <h2 id="callout-editor-h">
+            <Balloon c={c} /> {calloutTitle(c)}
+            {c.value && <span class="editor-value"> · {valueText(c, units)}</span>}
+          </h2>
+          <button type="button" class="btn icon small" aria-label="Close" onClick={close} data-testid="callout-done-x">
+            ×
+          </button>
+        </div>
+        {c.by === 'machinist' && <p class="share-note">Added in Machinist View.</p>}
+        <label class="share-title">
+          <span>
+            Note <em class="count">{c.note.length}/{NOTE_MAX}</em>
+          </span>
+          <textarea rows={3} maxLength={NOTE_MAX} value={c.note} onInput={(e) => update({ note: e.currentTarget.value })} placeholder={c.kind === 'note' ? 'What should the machinist know here?' : 'e.g. Ream after heat treat'} data-testid="callout-note" />
+        </label>
+
+        {c.kind === 'measure' && (
+          <div class="editor-group">
+            <div class="display-label">Tolerance</div>
+            <div class="segmented" role="radiogroup" aria-label="Tolerance">
+              {(
+                [
+                  ['none', 'None'],
+                  ['pm', '±'],
+                  ['limit', 'Limits'],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  type="button"
+                  key={k}
+                  role="radio"
+                  aria-checked={tol.kind === k}
+                  class={tol.kind === k ? 'on' : ''}
+                  data-testid={`tol-kind-${k}`}
+                  onClick={() => setTol(k === 'limit' && tol.upper === undefined && nominal !== undefined ? { kind: k, upper: nominal, lower: nominal } : { kind: k })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {tol.kind === 'pm' && (
+              <div class="tol-row">
+                {numIn('plus', '+')}
+                {numIn('minus', '−')}
+              </div>
+            )}
+            {tol.kind === 'limit' && (
+              <div class="tol-row">
+                {numIn('upper', 'Upper')}
+                {numIn('lower', 'Lower')}
+              </div>
+            )}
+            <label class="share-title">
+              <span>Spec (thread, fit, finish)</span>
+              <input type="text" maxLength={200} value={tol.spec ?? ''} placeholder="e.g. H7, M6×1, Ra 1.6" onInput={(e) => setTol({ spec: e.currentTarget.value })} data-testid="tol-spec" />
+            </label>
+          </div>
+        )}
+
+        <div class="editor-group">
+          <div class="display-label">Severity</div>
+          <div class="segmented" role="radiogroup" aria-label="Severity">
+            {SEVERITIES.map((sv) => (
+              <button type="button" key={sv.id} role="radio" aria-checked={c.severity === sv.id} class={`${c.severity === sv.id ? 'on' : ''} sev-${sv.id}`} onClick={() => update({ severity: sv.id })} data-testid={`severity-${sv.id}`}>
+                {sv.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div class="editor-group">
+          <div class="display-label">View</div>
+          <p class="share-note">Tapping this callout turns the camera to the view saved with it: the view when it was made.</p>
+          <button
+            type="button"
+            class="btn"
+            data-testid="callout-use-view"
+            onClick={() => {
+              const v = viewerRef.current?.savedView();
+              if (v) update({ view: v });
+            }}
+          >
+            Use the current view
+          </button>
+        </div>
+
+        <div class="editor-actions">
+          <button
+            type="button"
+            class="btn danger"
+            data-testid="callout-delete"
+            onClick={() => {
+              store.dispatch({ type: 'callout/remove', id: c.id });
+            }}
+          >
+            Delete callout
+          </button>
+          <button type="button" class="btn primary" onClick={close} data-testid="callout-done">
+            Done
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Author panel
+
+export function AuthorPanel() {
+  const open = useStore((s) => s.calloutUi.panel);
+  const callouts = useStore((s) => s.manifest.callouts) ?? [];
+  const views = useStore((s) => s.manifest.views) ?? [];
+  const notepad = useStore((s) => s.manifest.notepad) ?? '';
+  const selected = useStore((s) => s.calloutUi.selected);
+  const visible = useStore((s) => s.calloutUi.visible);
+  const units = useStore((s) => s.sessionUnits);
+  if (!open) return null;
+  const close = () => store.dispatch({ type: 'callout/ui', ui: { panel: false } });
+  return (
+    <aside class="author-panel" aria-label="Callouts, notes and views" data-testid="author-panel">
+      <div class="ap-head">
+        <h2>Callouts and notes</h2>
+        <button type="button" class="btn icon small" aria-label="Close panel" onClick={close} data-testid="author-panel-close">
+          ×
+        </button>
+      </div>
+
+      <section class="ap-section">
+        <h3>Notes for the machinist</h3>
+        <textarea
+          rows={4}
+          maxLength={NOTEPAD_MAX}
+          value={notepad}
+          placeholder="General notes: material, finish, quantity, anything not tied to one feature."
+          onInput={(e) => store.dispatch({ type: 'notepad/set', text: e.currentTarget.value })}
+          data-testid="notepad-edit"
+        />
+      </section>
+
+      <section class="ap-section">
+        <div class="ap-row">
+          <h3>Callouts ({callouts.length})</h3>
+          <div class="ap-tools">
+            <button type="button" class="btn small" onClick={() => setAllCallouts(true)} data-testid="callouts-show-all" aria-pressed={visible}>
+              Show all
+            </button>
+            <button type="button" class="btn small" onClick={() => setAllCallouts(false)} data-testid="callouts-hide-all" aria-pressed={!visible}>
+              Hide all
+            </button>
+          </div>
+        </div>
+        {callouts.length === 0 ? (
+          <p class="share-note">Measure something, then press <strong>Add callout</strong> on the result. Or pick the <strong>Note</strong> tool and tap the part.</p>
+        ) : (
+          <ol class="ap-list" data-testid="callout-list">
+            {callouts.map((c, i) => (
+              <li key={c.id} class={selected === c.id ? 'on' : ''} data-testid={`callout-row-${c.n}`}>
+                <button type="button" class="ap-item" onClick={() => showCallout(c.id)} title="Show on the model">
+                  <Balloon c={c} />
+                  <span class="ap-text">
+                    <span class="ap-title">
+                      {calloutTitle(c)} {c.value && <strong>{valueText(c, units)}</strong>}
+                    </span>
+                    {(c.note || c.tol) && <span class="ap-note">{[tolText(c, units), c.note].filter(Boolean).join(' · ')}</span>}
+                  </span>
+                </button>
+                <span class="ap-actions">
+                  <button type="button" class="btn icon small" aria-label={`Move callout ${c.n} up`} disabled={i === 0} onClick={() => store.dispatch({ type: 'callout/move', id: c.id, to: i - 1 })}>
+                    ↑
+                  </button>
+                  <button type="button" class="btn icon small" aria-label={`Move callout ${c.n} down`} disabled={i === callouts.length - 1} onClick={() => store.dispatch({ type: 'callout/move', id: c.id, to: i + 1 })}>
+                    ↓
+                  </button>
+                  <button type="button" class="btn icon small" aria-label={`Edit callout ${c.n}`} onClick={() => store.dispatch({ type: 'callout/ui', ui: { editing: c.id, selected: c.id } })} data-testid={`callout-edit-${c.n}`}>
+                    ✎
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      <section class="ap-section">
+        <div class="ap-row">
+          <h3>Saved views ({views.length})</h3>
+          <button
+            type="button"
+            class="btn small"
+            data-testid="view-save"
+            onClick={() => {
+              const v = viewerRef.current?.savedView();
+              if (v) store.dispatch({ type: 'views/add', view: { name: `View ${views.length + 1}`, ...v } });
+            }}
+          >
+            Save current view
+          </button>
+        </div>
+        <ul class="ap-views" data-testid="saved-views">
+          {views.map((v, i) => (
+            <li key={i}>
+              <button type="button" class="btn small" onClick={() => store.dispatch({ type: 'fly/to', view: v })} title="Show this view" data-testid={`view-go-${i}`}>
+                Show
+              </button>
+              <input type="text" value={v.name} maxLength={60} onInput={(e) => store.dispatch({ type: 'views/rename', index: i, name: e.currentTarget.value })} aria-label="View name" data-testid={`view-name-${i}`} />
+              <button type="button" class="btn icon small" aria-label={`Delete view ${v.name}`} onClick={() => store.dispatch({ type: 'views/remove', index: i })}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </aside>
+  );
+}
+
+// ---------------------------------------------------------------- Machinist View
+
+export function CalloutStrip() {
+  const callouts = useStore((s) => s.manifest.callouts) ?? [];
+  const selected = useStore((s) => s.calloutUi.selected);
+  const visible = useStore((s) => s.calloutUi.visible);
+  const units = useStore((s) => s.sessionUnits);
+  const strip = useRef<HTMLDivElement>(null);
+  // Keep the selected card in view (a balloon tap selects a card off screen).
+  useEffect(() => {
+    if (!selected) return;
+    strip.current?.querySelector(`[data-id="${selected}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [selected]);
+  if (callouts.length === 0) return null;
+  return (
+    <div class="callout-strip" role="region" aria-label="Callouts" data-testid="callout-strip" ref={strip}>
+      <div class="strip-buttons">
+        <button type="button" class={`btn small ${visible ? 'on' : ''}`} onClick={() => setAllCallouts(true)} data-testid="callouts-show-all" aria-pressed={visible}>
+          Show all
+        </button>
+        <button type="button" class={`btn small ${!visible ? 'on' : ''}`} onClick={() => setAllCallouts(false)} data-testid="callouts-hide-all" aria-pressed={!visible}>
+          Hide all
+        </button>
+      </div>
+      {callouts.map((c) => (
+        <div key={c.id} data-id={c.id} class={`callout-card sev-${c.severity}${selected === c.id ? ' on' : ''}`} data-testid={`callout-card-${c.n}`}>
+          <button type="button" class="card-main" onClick={() => showCallout(c.id)} aria-label={`Callout ${c.n}: ${calloutTitle(c)} ${valueText(c, units)}`}>
+            <span class="card-head">
+              <Balloon c={c} small />
+              <span class="card-title">{calloutTitle(c)}</span>
+            </span>
+            {c.value && (
+              <span class="card-value" data-testid={`callout-value-${c.n}`}>
+                {valueText(c, units)}
+              </span>
+            )}
+            {c.tol && tolText(c, units) && <span class="card-tol">{tolText(c, units)}</span>}
+            {c.note && <span class="card-note">{c.note}</span>}
+            {c.by === 'machinist' && <span class="card-by">Added by machinist</span>}
+          </button>
+          <button type="button" class="card-edit" aria-label={`Edit callout ${c.n}`} onClick={() => store.dispatch({ type: 'callout/ui', ui: { editing: c.id, selected: c.id } })} data-testid={`card-edit-${c.n}`}>
+            ✎
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The author's general notes, under the camera controls; can be hidden so it's not in the way. */
+export function NotepadBox() {
+  const text = useStore((s) => s.manifest.notepad) ?? '';
+  const shown = useStore((s) => s.calloutUi.notepad);
+  if (!text.trim()) return null;
+  return (
+    <div class={`notepad-box ${shown ? '' : 'collapsed'}`} data-testid="notepad-box">
+      <button type="button" class="notepad-toggle" aria-expanded={shown} onClick={() => store.dispatch({ type: 'callout/ui', ui: { notepad: !shown } })} data-testid="notepad-toggle">
+        {shown ? 'Hide notes' : 'Notes'}
+      </button>
+      {shown && (
+        <div class="notepad-text" data-testid="notepad-text">
+          {text}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Named views (V-7), for the machinist: a small dropdown under the camera controls. */
+export function ViewsMenu() {
+  const views = useStore((s) => s.manifest.views) ?? [];
+  const [open, setOpen] = useState(false);
+  if (views.length === 0) return null;
+  return (
+    <div class="views-menu" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+      <button type="button" class="btn" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="views-toggle">
+        Views ({views.length}) <span aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <ul class="views-list" data-testid="views-list">
+          {views.map((v, i) => (
+            <li key={i}>
+              <button
+                type="button"
+                class="btn"
+                onClick={() => {
+                  setOpen(false);
+                  store.dispatch({ type: 'fly/to', view: v });
+                }}
+                data-testid={`views-item-${i}`}
+              >
+                {v.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export type { Value };

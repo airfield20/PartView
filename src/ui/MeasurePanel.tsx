@@ -10,6 +10,7 @@ import { datumLabel, type Measurement } from '../measure/measure';
 import { describeEdge, describeFace, describeVertex, type Geometry } from '../geometry/brep';
 import type { PickResult, State, Units } from '../store/state';
 import { formatValue } from './format';
+import { addCalloutFromMeasurement } from '../callouts/actions';
 
 /** The tool's result for the current picks (also used by the viewer wiring for dimension lines). */
 export function currentResult(s: State): Measurement | null {
@@ -102,6 +103,9 @@ export function ResultCard() {
             </details>
           )}
           {result.note && <div class="result-note">{result.note}</div>}
+          <button type="button" class="btn primary add-callout" onClick={() => addCalloutFromMeasurement()} data-testid="add-callout" title="Turn this measurement into a numbered callout with a note">
+            + Add callout
+          </button>
         </>
       )}
       {tool.id === 'smart' && m.picks[0] && geo && <BrepDetails geo={geo} pick={m.picks[0]} />}
