@@ -61,6 +61,52 @@ for (const target of targets) {
       expect(problems).toEqual([]);
     });
 
+    test('perspective: edges running towards the camera pick all along their length (user report)', async ({ page, isMobile }) => {
+      test.skip(isMobile, 'mouse');
+      await openApp(page, target.url());
+      await page.getByTestId('projection-persp').click();
+      const box = (await page.getByTestId('viewer').boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -200); // closer: stronger foreshortening
+      await settle(page);
+      // Every visible edge of the demo box, picked at 20 %, 50 % and 80 % of its length on screen.
+      const result = await page.evaluate(() => {
+        const v = (globalThis as any).__csvViewer;
+        const m = v.currentModel();
+        const r = v.renderer.domElement.getBoundingClientRect();
+        const P = v.camera.position.constructor;
+        const misses: string[] = [];
+        let tried = 0;
+        for (let i = 0; i < m.edgeOfSegment.length; i++) {
+          const a = new P(m.edges[i * 6], m.edges[i * 6 + 1], m.edges[i * 6 + 2]);
+          const b = new P(m.edges[i * 6 + 3], m.edges[i * 6 + 4], m.edges[i * 6 + 5]);
+          // Visible edges only: both faces beside it can't be facing away. Test the 3D midpoint's own screen spot.
+          const mid = a.clone().lerp(b, 0.5).project(v.camera);
+          const mx = ((mid.x + 1) / 2) * r.width + r.left, my = ((1 - mid.y) / 2) * r.height + r.top;
+          const top = document.elementFromPoint(mx, my);
+          if (!top || top.tagName !== 'CANVAS') continue;
+          const hidden = (() => {
+            v.raycaster.setFromCamera({ x: mid.x, y: mid.y }, v.camera);
+            const hit = v.raycaster.intersectObjects(v.facesOnly(), false)[0];
+            const pt = a.clone().lerp(b, 0.5);
+            return hit && hit.distance < v.raycaster.ray.origin.distanceTo(pt) - 0.5;
+          })();
+          if (hidden) continue;
+          const sa = a.clone().project(v.camera), sb = b.clone().project(v.camera);
+          const ax = ((sa.x + 1) / 2) * r.width + r.left, ay = ((1 - sa.y) / 2) * r.height + r.top;
+          const bx = ((sb.x + 1) / 2) * r.width + r.left, by = ((1 - sb.y) / 2) * r.height + r.top;
+          for (const t of [0.2, 0.5, 0.8]) {
+            tried++;
+            const p = v.pick(ax + (bx - ax) * t, ay + (by - ay) * t, 'mouse');
+            if (!p || p.kind !== 'edge' || p.id !== m.edgeOfSegment[i]) misses.push(`edge ${m.edgeOfSegment[i]} at ${t}: ${p ? p.kind : 'none'}`);
+          }
+        }
+        return { tried, misses };
+      });
+      expect(result.tried).toBeGreaterThanOrEqual(27); // 9 visible edges × 3 points
+      expect(result.misses).toEqual([]);
+    });
+
     test('mouse zones are twice the drawn width: 1.5 px from an edge picks it, 5 px picks the face; same for corners', async ({ page, isMobile }) => {
       test.skip(isMobile, 'mouse');
       await openApp(page, target.url());

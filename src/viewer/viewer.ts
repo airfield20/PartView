@@ -559,16 +559,27 @@ export class Viewer {
         const cur = near.get(id);
         if (!cur || d < cur.d) near.set(id, { d, seg: i, t });
       }
-      const pointOf = (n: { seg: number; t: number }) => {
+      // The model point under a screen position on a segment. Interpolating by the screen fraction is
+      // exact only in ortho: in perspective a segment running towards the camera is foreshortened, and
+      // that point would sit further along the edge, behind the face, so the edge failed the visibility
+      // check (user report: edges nearest the camera unpickable in Persp). Take the point on the segment
+      // closest to the ray through the screen position instead, exact in both projections.
+      const pointOf = (n: { seg: number; t: number }, sx: number, sy: number) => {
         const e = m.edges, i = n.seg;
-        return new Vector3(e[i * 6], e[i * 6 + 1], e[i * 6 + 2]).lerp(new Vector3(e[i * 6 + 3], e[i * 6 + 4], e[i * 6 + 5]), n.t);
+        const a = new Vector3(e[i * 6], e[i * 6 + 1], e[i * 6 + 2]);
+        const b = new Vector3(e[i * 6 + 3], e[i * 6 + 4], e[i * 6 + 5]);
+        if (this.active === this.ortho) return a.lerp(b, n.t);
+        this.raycaster.setFromCamera(toNdc(sx, sy), this.active);
+        const onSeg = new Vector3();
+        this.raycaster.ray.distanceSqToSegment(a, b, undefined, onSeg);
+        return onSeg;
       };
       let bestE: { d: number; id: number; p: Vector3 } | null = null;
       for (const [id, n] of allow.includes('edge') ? [...near.entries()].sort((a, b) => a[1].d - b[1].d) : []) {
         if (n.d > snap.edge) break;
-        const p = pointOf(n);
         const sx = seg[n.seg * 6] + n.t * (seg[n.seg * 6 + 3] - seg[n.seg * 6]);
         const sy = seg[n.seg * 6 + 1] + n.t * (seg[n.seg * 6 + 4] - seg[n.seg * 6 + 1]);
+        const p = pointOf(n, sx, sy);
         if (visible(p, sx, sy)) {
           bestE = { d: n.d, id, p };
           break;
