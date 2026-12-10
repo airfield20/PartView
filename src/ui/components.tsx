@@ -44,19 +44,17 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
     return c !== undefined && c !== 'none';
   });
   const fileInput = useRef<HTMLInputElement>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const mode = useStore((s) => s.mode);
   const canShare = useStore((s) => shownModelId(s) !== null);
   const add = (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     void openFiles(Array.from(files), { store, importers });
-    setSheetOpen(true);
   };
 
   return (
     <div class="app">
-      <TopBar />
+      <TopBar onOpen={(f) => add(f)} />
       <main class="main">
         <section class="viewport" aria-label="3D viewer">
           <ViewerPane viewerRef={viewerRef} onViewer={setViewer} />
@@ -69,22 +67,22 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
             {mode === 'author' ? (
               <>
                 <button type="button" class="btn primary" onClick={() => fileInput.current?.click()} data-testid="open-files">
-                  <Icon d="M12 16V4m0 0-5 5m5-5 5 5M5 20h14" /> Open files
+                  <Icon d="M12 16V4m0 0-5 5m5-5 5 5M5 20h14" /> <span class="btn-label">Open files</span>
                 </button>
                 <button type="button" class="btn" onClick={() => setShareOpen(true)} disabled={!canShare} data-testid="share-open" title={canShare ? 'Share as a link' : 'Open a STEP file to share it'}>
-                  <Icon d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /> Share
+                  <Icon d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /> <span class="btn-label">Share</span>
                 </button>
               </>
             ) : (
               <button type="button" class="btn primary" onClick={() => store.dispatch({ type: 'mode/set', mode: 'author' })} data-testid="author-mode" title="Edit and share this part">
-                <Icon d="M4 20h4L19 9l-4-4L4 16v4Z" /> Open in Author mode
+                <Icon d="M4 20h4L19 9l-4-4L4 16v4Z" /> <span class="btn-label">Open in Author mode</span>
               </button>
             )}
             <button type="button" class="btn" onClick={() => viewerRef.current?.fit()} data-testid="fit-view" title="Fit to view">
-              <Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /> Fit
+              <Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /> <span class="btn-label">Fit</span>
             </button>
             <button type="button" class="btn" onClick={() => viewerRef.current?.resetView()} data-testid="reset-view" title="Reset to iso view">
-              <Icon d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5" /> Iso
+              <Icon d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5" /> <span class="btn-label">Iso</span>
             </button>
             <button
               type="button"
@@ -97,11 +95,10 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
               title={projection === 'ortho' ? 'Orthographic view (click for perspective)' : 'Perspective view (click for orthographic)'}
             >
               <Icon d={projection === 'ortho' ? 'M5 5h14v14H5z' : 'M7 6h10l3 12H4L7 6Z'} />
-              {projection === 'ortho' ? 'Ortho' : 'Persp'}
+              <span class="btn-label">{projection === 'ortho' ? 'Ortho' : 'Persp'}</span>
             </button>
           </div>
         </section>
-        <FilesPanel open={sheetOpen} onToggle={() => setSheetOpen((o) => !o)} onOpen={(f) => add(f)} />
       </main>
       <input
         ref={fileInput}
@@ -123,8 +120,9 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   );
 }
 
-function TopBar() {
+function TopBar({ onOpen }: { onOpen: (files: File[]) => void }) {
   const title = useStore(displayTitle);
+  const mode = useStore((s) => s.mode);
   const units = useStore((s) => s.sessionUnits.display);
   const fileUnits = useStore((s) => {
     const id = shownModelId(s);
@@ -144,6 +142,8 @@ function TopBar() {
       <div class="doc-title" data-testid="doc-title" title={title}>
         {title}
       </div>
+      <FileCard />
+      {mode === 'author' && <TestPartsMenu onOpen={onOpen} />}
       <button
         type="button"
         class="units-badge"
@@ -372,78 +372,89 @@ function LoadingCard({ task, more }: { task: Task; more: number }) {
   );
 }
 
-function FilesPanel({ open, onToggle, onOpen }: { open: boolean; onToggle: () => void; onOpen: (files: File[]) => void }) {
-  const files = useStore((s) => s.manifest.files);
-  const mode = useStore((s) => s.mode);
-  const loaded = useStore((s) => s.loaded);
+/** The open file, in the header (one file at a time): name, size, what was found, remove. */
+function FileCard() {
+  const f = useStore((s) => s.manifest.files[0]);
+  const l = useStore((s) => (f ? s.loaded[f.id] : undefined));
+  if (!f) {
+    return (
+      <div class="file-card empty" data-testid="file-empty">
+        No file open · drop a STEP file or use <strong>Open files</strong>
+      </div>
+    );
+  }
+  const detected = l?.info?.detected as string | undefined;
   return (
-    <aside class={`panel ${open ? 'open' : ''}`} aria-label="Files">
-      <button type="button" class="panel-handle" onClick={onToggle} aria-expanded={open} data-testid="files-toggle">
-        <span class="grip" aria-hidden="true" />
-        Files ({files.length})
+    <div class={`file-card file status-${l?.status ?? 'loading'}`} data-testid="file-item">
+      <div class="file-main">
+        <div class="file-line">
+          <span class="file-name" data-testid="file-name" title={f.name}>
+            {f.name}
+          </span>
+          <span class="file-size" data-testid="file-size">
+            {formatBytes(f.bytes)}
+          </span>
+        </div>
+        <div class="file-meta">
+          {l?.status === 'loading' && <span>Reading…</span>}
+          {l?.status === 'ready' && f.type === 'step' && (
+            <span data-testid="file-detected" title={`STEP model · ${l.info?.faces} faces · ${formatInt(Number(l.info?.triangles))} triangles · file units ${String(l.info?.fileUnits)}`}>
+              STEP model · {l.info?.faces} faces · {formatInt(Number(l.info?.triangles))} triangles · file units{' '}
+              <span data-testid="file-units">{String(l.info?.fileUnits)}</span>
+            </span>
+          )}
+          {l?.status === 'ready' && f.type !== 'step' && (
+            <span data-testid="file-detected">
+              {DETECTED_LABEL[detected ?? 'unknown'] ?? detected} · id {String(l.info?.fingerprint ?? '')}
+            </span>
+          )}
+          {l?.status === 'cancelled' && <span class="warn">Cancelled</span>}
+          {l?.status === 'error' && (
+            <span class="err" data-testid="file-error" title={l.error}>
+              {l.error}
+            </span>
+          )}
+        </div>
+      </div>
+      <button type="button" class="btn icon small" aria-label={`Remove ${f.name}`} title="Close file" onClick={() => removeFile(f.id, store)}>
+        <Icon d="M6 6l12 12M18 6 6 18" />
       </button>
-      <div class="panel-body">
-        <h2 class="panel-title">File</h2>
-        {files.length === 0 ? (
-          <p class="empty">
-            Drop a STEP file (.step, .stp) on the page, use <strong>Open files</strong>, or open one of the test parts
-            below. Other files are listed with their size; prints arrive in M9.
-          </p>
-        ) : (
-          <ul class="file-list" data-testid="file-list">
-            {files.map((f) => {
-              const l = loaded[f.id];
-              const detected = l?.info?.detected as string | undefined;
-              return (
-                <li class={`file status-${l?.status ?? 'loading'}`} key={f.id} data-testid="file-item">
-                  <div class="file-main">
-                    <div class="file-name" data-testid="file-name" title={f.name}>
-                      {f.name}
-                    </div>
-                    <div class="file-size" data-testid="file-size">
-                      {formatBytes(f.bytes)}
-                    </div>
-                    <div class="file-meta">
-                      {l?.status === 'loading' && <span>Reading…</span>}
-                      {l?.status === 'ready' && f.type === 'step' && (
-                        <span data-testid="file-detected">
-                          STEP model · {l.info?.faces} faces · {formatInt(Number(l.info?.triangles))} triangles · file units{' '}
-                          <span data-testid="file-units">{String(l.info?.fileUnits)}</span>
-                        </span>
-                      )}
-                      {l?.status === 'ready' && f.type !== 'step' && (
-                        <span data-testid="file-detected">
-                          {DETECTED_LABEL[detected ?? 'unknown'] ?? detected} · id {String(l.info?.fingerprint ?? '')}
-                        </span>
-                      )}
-                      {l?.status === 'cancelled' && <span class="warn">Cancelled</span>}
-                      {l?.status === 'error' && (
-                        <span class="err" data-testid="file-error">
-                          {l.error}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    class="btn icon"
-                    aria-label={`Remove ${f.name}`}
-                    title="Remove"
-                    onClick={() => removeFile(f.id, store)}
-                  >
-                    <Icon d="M6 6l12 12M18 6 6 18" />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {mode === 'author' && <TestParts onOpen={onOpen} />}
+    </div>
+  );
+}
+
+/** Temporary (manual QA only, removed in the final version): the built-in test parts, in a header dropdown. */
+function TestPartsMenu({ onOpen }: { onOpen: (files: File[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  return (
+    <div class="test-menu" ref={root}>
+      <button type="button" class="btn test-menu-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="test-parts-toggle" title="Built-in test parts (temporary, for QA)">
+        Test parts <span aria-hidden="true">▾</span>
+      </button>
+      <div class="test-menu-panel" hidden={!open} data-testid="test-parts-menu">
+        <TestParts
+          onOpen={(f) => {
+            setOpen(false);
+            onOpen(f);
+          }}
+        />
         <p class="build-info" data-testid="build-info">
-          Milestone M5 · {__BUILD_TARGET__} build · v{__APP_VERSION__}
+          Milestone M5 · {__BUILD_TARGET__} build · v{__APP_VERSION__} · test parts are temporary
         </p>
       </div>
-    </aside>
+    </div>
   );
 }
 
@@ -458,8 +469,7 @@ function TestParts({ onOpen }: { onOpen: (files: File[]) => void }) {
   if (!parts || parts.length === 0) return null;
   const groups = [...new Set(parts.map((p) => p.group))];
   return (
-    <details class="test-parts" open data-testid="test-parts">
-      <summary>Test parts</summary>
+    <div class="test-parts" data-testid="test-parts">
       {groups.map((g) => (
         <div key={g}>
           <h3 class="test-parts-group">{g}</h3>
@@ -473,7 +483,7 @@ function TestParts({ onOpen }: { onOpen: (files: File[]) => void }) {
             ))}
         </div>
       ))}
-    </details>
+    </div>
   );
 }
 

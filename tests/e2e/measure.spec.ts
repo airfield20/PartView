@@ -19,9 +19,7 @@ for (const target of targets) {
   test.describe(`${target.name} build · measuring`, () => {
     test('smart pick: one tap on the hole shows its diameter, with a dimension line', async ({ page, isMobile }) => {
       await openApp(page, target.url());
-      if (isMobile) await page.getByTestId('files-toggle').click();
       await openStep(page, 'cube_hole_AP214IS.step');
-      if (isMobile) await page.getByTestId('files-toggle').click();
       await settle(page);
       const hole = await findPick(page, 'face', 'cylinder', isMobile ? 'touch' : 'mouse', 4);
       expect(hole).not.toBeNull();
@@ -101,7 +99,7 @@ for (const target of targets) {
       await expect(page.getByTestId('result-card')).toContainText('X from datum-50.000 mm');
       // Empty space clears the target but keeps the datum.
       const box = (await page.getByTestId('viewer').boundingBox())!;
-      await page.mouse.click(box.x + box.width - 40, box.y + box.height / 2);
+      await page.mouse.click(box.x + 40, box.y + box.height - 90); // empty background (bottom left), clear of panels
       await expect(page.getByTestId('result-datum')).toHaveText('Datum: corner');
       await expect(value(page)).toHaveCount(0);
     });

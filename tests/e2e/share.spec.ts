@@ -27,11 +27,9 @@ async function makeLink(page: Page): Promise<string> {
 
 for (const target of targets) {
   test.describe(`${target.name} build · links`, () => {
-    test('share the cube: the link opens the same part, view and units, in View mode', async ({ page, context, isMobile, problems }) => {
+    test('share the cube: the link opens the same part, view and units, in View mode', async ({ page, context, problems }) => {
       await openApp(page, target.url());
-      if (isMobile) await page.getByTestId('files-toggle').click();
       await openStep(page, 'cube_hole_AP214IS.step');
-      if (isMobile) await page.getByTestId('files-toggle').click();
       // The author picks a view and inches.
       await page.evaluate(() => (globalThis as any).__csvViewer.setView('top'));
       await page.getByTestId('units-badge').click();
@@ -41,12 +39,17 @@ for (const target of targets) {
 
       const url = await makeLink(page);
       expect(url).toContain('#1.');
-      // About 4,200 characters: fits email and chat, not QR or a text message (spec tiers).
-      await expect(page.getByTestId('channel-email')).toHaveAttribute('data-fits', 'yes');
-      await expect(page.getByTestId('channel-chat')).toHaveAttribute('data-fits', 'yes');
-      await expect(page.getByTestId('channel-qr')).toHaveAttribute('data-fits', 'no');
-      await expect(page.getByTestId('channel-text')).toHaveAttribute('data-fits', 'no');
-      await expect(page.getByTestId('channel-email')).toHaveAttribute('aria-selected', 'true');
+      // About 4,200 characters: fits Teams/Slack, email and web pages; Teams or Slack is recommended.
+      await expect(page.getByTestId('share-chat')).toHaveAttribute('data-fits', 'yes');
+      await expect(page.getByTestId('share-chat')).toHaveAttribute('data-recommended', 'yes');
+      await expect(page.getByTestId('share-email')).toHaveAttribute('data-fits', 'yes');
+      await expect(page.getByTestId('share-web')).toHaveAttribute('data-fits', 'yes');
+      await expect(page.getByTestId('share-html')).toBeDisabled();
+      await expect(page.getByTestId('share-ai')).toBeEnabled();
+      await expect(page.getByTestId('share-qr')).toHaveCount(0);
+      // Order: Teams or Slack, HTML file, Email, Embed in a web page.
+      expect(await page.locator('.share-tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))).toEqual(['share-chat', 'share-html', 'share-email', 'share-web']);
+      if (target.name === 'single-file') await expect(page.getByTestId('share-file-url')).toBeVisible();
       await expect(page.getByTestId('share-breakdown')).toContainText('cube_hole_AP214IS.step');
       await page.getByTestId('share-close').click();
 
@@ -84,14 +87,14 @@ for (const target of targets) {
       await expect(page.getByTestId('share-summary')).toBeVisible();
     });
 
-    test('Copy link puts a titled hyperlink and the plain URL on the clipboard', async ({ page, context, browserName, isMobile }) => {
+    test('Teams/Slack and Email copy a titled hyperlink plus the URL; AI copies Markdown; web page copies HTML', async ({ page, context, browserName, isMobile }) => {
       test.skip(browserName !== 'chromium' || isMobile || target.name !== 'hosted', 'clipboard permissions: Chromium, http origin');
       await context.grantPermissions(['clipboard-read', 'clipboard-write']);
       await openApp(page, target.url());
       await openStep(page, 'cube_hole_AP214IS.step');
       const url = await makeLink(page);
-      await page.getByTestId('copy-link').click();
-      await expect(page.getByTestId('share-copied')).toContainText('Link copied');
+      await page.getByTestId('share-chat').click();
+      await expect(page.getByTestId('share-copied')).toContainText('Link copied for Teams or Slack');
       const clip = await page.evaluate(async () => {
         const [item] = await navigator.clipboard.read();
         return { html: await (await item.getType('text/html')).text(), text: await (await item.getType('text/plain')).text() };
@@ -99,8 +102,12 @@ for (const target of targets) {
       expect(clip.text).toBe(url);
       expect(clip.html).toContain('>cube_hole_AP214IS</a>');
       expect(clip.html).toContain(url.replace(/&/g, '&amp;'));
-      await page.getByTestId('copy-markdown').click();
+      await page.getByTestId('share-ai').click();
+      await expect(page.getByTestId('share-copied')).toContainText('Markdown');
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`[cube_hole_AP214IS](${url})`);
+      await page.getByTestId('share-web').click();
+      await expect(page.getByTestId('share-copied')).toContainText('HTML link code');
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`<a href="${url}">cube_hole_AP214IS</a>`);
     });
 
     for (const name of ['v1-brotli-cube', 'v1-deflate-cube']) {

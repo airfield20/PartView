@@ -27,10 +27,17 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 | Codec worker | Packing and unpacking run in `codec.worker.ts` (main thread stays free): SHA-256 of each file, compression, base64url, and a per-file breakdown of the compressed size. |
 | Links | `<page address>#1.<payload>`. The fragment never reaches a server. |
 | Opening links (boot) | A `#1.` fragment opens on load, or when pasted into an open tab (`hashchange`). It opens in **View mode** ("3D Model Machinist View"), in the **author's units and decimals**, on the **author's saved view**, and measuring works as usual. "Open in Author mode" switches to editing. A damaged or cut-off link names the problem; an ordinary `#section` is ignored. Files referenced by URL download with progress and a warning if their hash changed. Opening your own file afterwards drops the link from the address bar. |
-| Share panel | **Share** button (Author mode, needs an open STEP file). Editable link title (defaults to the file name), package and link size, a breakdown bar per file, and the spec's channel table: **QR code, Text message, Email, Teams or Slack, Web page/blog/AI chat, HTML file**, each with its tier limit and ✓ fits or ✗ N characters over. The smallest tier that fits is preselected. A channel that doesn't fit says how much smaller the package would need to be. The HTML file row is marked "In M7". Phones get a bottom sheet. |
-| Copy | **Copy link** writes `text/html` (a titled hyperlink) and `text/plain` (the URL) at once; falls back to plain text, then to a selectable text box. **Copy Markdown** `[title](url)`. **QR code** (qrcode-generator 2.0.4, MIT; drawn as one SVG path, so the strict CSP holds) for links that fit. **Open link** tries it in a new tab. |
+| Share panel | **Share** button (Author mode, needs an open STEP file). Editable link title (defaults to the file name), package and link size, a breakdown bar per file, and a grid of icon buttons (see Added after QA), each saying whether the link fits. Phones get a bottom sheet. |
+| Copy | Teams or Slack and Email write `text/html` (a titled hyperlink) and `text/plain` (the URL) at once; falls back to plain text, then to a selectable text box. Embed in a web page copies `<a href>` code; Share with an AI assistant copies `[title](url)`. **Try the link in a new tab** opens it. |
 | Tier table | `src/share/tiers.ts`, one config table (spec limits: 1,500 / 2,000 / 8,000 / 64,000 characters), with `fitChannels`, `preselect` and the shortfall estimate. |
 | Golden vectors | `test-files/golden/`: four packages (deflate empty; deflate cube; Brotli cube in inches; Brotli with a URL-referenced file and a Unicode note) and `index.json` with each one's expected manifest, file hashes, and **the hash of the vector text itself**, so a regenerated vector fails the test. `scripts/make-golden.ts` never overwrites an existing vector. |
+
+### Added after QA (2026-12-10)
+
+- **Share panel redesign (user request):** a grid of icon buttons instead of a table, in this order: **Teams or Slack** (recommended when the link fits), **HTML file** (recommended when it doesn't; any size, arrives in M7), **Email**, **Embed in a web page** (copies HTML link code). A separate **Share with an AI assistant** button copies a Markdown link. **QR code and Text message were removed** at the user's request (spec deviation; their tiers stay in the config table). Each button copies straight away and says whether the link fits.
+- **Teams/Slack titled link (QA finding):** the copy writes both a titled link and the address (the automated test reads both back). The QA test used the single file, whose links are `file://` addresses; chat apps only make web addresses into links, so they pasted plain text. The panel now says so when the app runs from a file. Needs a recheck with the hosted build.
+- **Header instead of sidebar (user request):** the open file's card (name, size, faces/triangles/units, errors, close ×) sits in the header; the side panel and the phone's files sheet are gone, so the 3D view gets the full width. **Test parts** are a dropdown in the header, marked temporary: they are removed in the final version. On phones the header wraps to a second row for the file card and Test parts.
+- **Layout (user request):** the tool strip is pinned flat along the bottom edge of the 3D view. Open files, Share, Fit, Iso and Ortho/Persp moved to a column at top right, under the Display button (the Display menu opens over it). On phones the column shows icons only (48 px, labels kept for screen readers), so it stays narrow beside the part. The result card sits above the strip on phones.
 
 ### Implemented (spec requirement IDs, changes since M4)
 
@@ -39,7 +46,8 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 | Encoding pipeline steps 1, 2, 4, 5 | **Done** | Step 3 (encryption) is M6; its header flag is reserved |
 | Compression (Brotli default, deflate fallback) | **Done** | |
 | Manifest v1, files by URL entries | **Done** | Adding files by URL in the UI isn't in M5; opening them is |
-| Link mode, Copy link (rich + plain), Markdown, QR | **Done** | |
+| Link mode, Copy link (rich + plain), Markdown | **Done** | |
+| QR code, text message channels | **Removed** | User request after QA |
 | Share panel with tiers, fits/doesn't fit, preselect, breakdown, what would make it fit | **Done** | Image downscaling advice waits for prints (M9) |
 | Saved view, author units in the package | **Done** | |
 | Password protection | Not started | M6 |
@@ -56,6 +64,8 @@ Run on 2026-12-10 (Chrome for Testing, software WebGL).
 | No-external-URL check | Pass |
 | E2E, Chromium desktop + Pixel 7, hosted + single-file | **171 passed, 0 failed, 0 flaky**, 53 skipped by design (includes the M4 long-task checks, passing with the layer fix) |
 
+Re-run after the QA changes (header, share grid, layout), split so no single run takes more than about 6 minutes: single-file build, desktop **52 passed** and phone **33 passed**; hosted build, desktop and phone **86 passed**; unit **149 passed**. No failures.
+
 New M5 e2e tests (both builds): share the cube in inches from the top view, then open the link in another tab: the same part, view direction, target, distance and projection, in inches, in View mode, measuring the box in inches, then Author mode; the channel table marks Email, Teams/Slack as fitting and QR, text message as not, with Email preselected; editing the title changes the link; Copy link puts a titled `<a>` and the plain URL on the clipboard, and Copy Markdown `[title](url)`; both golden cube packages open in the app; a link pasted into an open tab opens without reloading and a damaged one says so; `#section-2` is ignored; opening a file by hand after a link clears the fragment and returns to Author mode; Share is off for the demo box.
 
 ### Manual checklist
@@ -64,9 +74,10 @@ The single file's links are `file://` links: they open on the computer that has 
 
 | # | Check | Result | Tester / device |
 |---|---|---|---|
-| 1 | Open the cube (Test parts), turn to a view you like, click **Share**: the table shows Email ✓, QR ✗; Email preselected | Not yet tested | |
-| 2 | **Copy link**, paste into an email or Word: a titled link appears; paste into Notepad: the address | Not yet tested | |
-| 3 | Paste the link into a new tab: same part, same view, same units, "Machinist View", **Open in Author mode** button | Not yet tested | |
+| 1 | Open the cube (Test parts), turn to a view you like, click **Share**: the table shows Email ✓, QR ✗; Email preselected | **Pass** (then redesigned on request) | User / desktop, 2026-12-10 |
+| 1b | Teams or Slack: pasted link shows its title | **Fail with file:// links** (expected: chat apps don't link `file://`); recheck on the hosted build | User / desktop, 2026-12-10 |
+| 2 | **Copy link**, paste into an email or Word: a titled link appears; paste into Notepad: the address | **Pass** | User / desktop, 2026-12-10 |
+| 3 | Paste the link into a new tab: same part, same view, same units, "Machinist View", **Open in Author mode** button | **Pass** | User / desktop, 2026-12-10 |
 | 4 | Change the title in the share panel, copy again: the pasted link shows the new title | Not yet tested | |
 | 5 | Switch to inches, share, open: opens in inches | Not yet tested | |
 | 6 | Cut the end off a link and open it: a clear "damaged or cut off" message | Not yet tested | |
@@ -75,13 +86,14 @@ The single file's links are `file://` links: they open on the computer that has 
 ### Known issues
 
 1. **Links from the single file are `file://` links (high until deployed).** They only open on the same computer. Links from the hosted build are real web links. Deploying to GitHub Pages is still open.
-2. **No test part fits QR or a text message (by size).** The smallest, the cube, needs 4,265 characters. The QR path is covered by unit tests only.
+2. **Teams/Slack titled links not yet seen working (medium).** File links paste as plain text in chat apps; needs a check with the hosted build.
 3. **Package units lock for the session (low).** After a package opens in inches, opening your own file keeps inches until you switch.
 4. **Breakdown sizes are estimates (low).** Each file is compressed alone at a fast setting and scaled to the real total.
 5. Carried from M4: angle arcs float between picks; the single file is now 11.3 MB.
 
 ### Spec deviations
 
+- QR code and text message aren't offered (user request); Teams or Slack is recommended first, and "Share with an AI assistant" is its own button.
 - The spec's header has three items in two bytes; the codec id and flags share byte 1 (4 bits each).
 - Container lengths are little-endian (the spec doesn't say).
 - Links open in View mode with an "Open in Author mode" button; the spec states this for HTML files (M7) and Workflow B implies it for links.
@@ -157,14 +169,15 @@ All with the built-in **Test parts** (Files panel).
 
 | # | Check | Result | Tester / device |
 |---|---|---|---|
-| 1 | Cube: tap the hole (Smart) → Ø 20.000 mm, depth 50.000 mm, a diameter circle on the hole | Not yet tested | |
-| 2 | Flange: Hole↔Hole on two neighbouring bolt holes → 37.500 mm, wall 29.500 mm | Not yet tested | |
-| 3 | Flange: tap a countersink (Smart) → 90.000°, large Ø 12.000 mm | Not yet tested | |
-| 4 | L-bracket (inches): tap the inside fillet → R 0.1250 in; switch to mm → R 3.175 mm | Not yet tested | |
+| 1 | Cube: tap the hole (Smart) → Ø 20.000 mm, depth 50.000 mm, a diameter circle on the hole | **Pass** | User / desktop, 2026-12-10 |
+| 2 | Flange: Hole↔Hole on two neighbouring bolt holes → 37.500 mm, wall 29.500 mm | **Pass** | User / desktop, 2026-12-10 |
+| 3 | Flange: tap a countersink (Smart) → 90.000°, large Ø 12.000 mm | **Pass** (90°) | User / desktop, 2026-12-10 |
+| 4 | L-bracket (inches): tap the inside fillet → R 0.1250 in; switch to mm → R 3.175 mm | **Pass** | User / desktop, 2026-12-10 |
 | 5 | Face↔Face on the flange top and bottom → 12.000 mm (orbit to reach the bottom) | Not yet tested | |
 | 6 | Box on any part → matches the part's size | Not yet tested | |
 | 7 | Datum: corner, then other corners and holes → X/Y/Z from the datum | Not yet tested | |
 | 8 | Phone: tool strip scrolls, the card doesn't cover the view cube, taps measure | Not yet tested | |
+| 9 | Layout: result card and labels readable; tool strip out of the way | **Changed after QA**: the tool strip covered the bottom buttons. Now pinned to the bottom edge, and the buttons moved to top right (see M5, Added after QA) | User / desktop, 2026-12-10 |
 
 ### Known issues
 

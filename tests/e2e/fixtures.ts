@@ -8,10 +8,22 @@ export const SINGLE_FILE_URL = 'file://' + resolve(root, 'dist-single/cad-share-
 export const STEP_FILE = resolve(root, 'test-files/cube_hole_AP214IS.step');
 
 /** Both build outputs, tested with the same steps. */
-export const targets = [
+const ALL_TARGETS = [
   { name: 'hosted', url: (query = '') => `/${query}` },
   { name: 'single-file', url: (query = '') => `${SINGLE_FILE_URL}${query}` },
 ] as const;
+
+/**
+ * Both builds by default. E2E_TARGET=single (or hosted) runs one build only: for quick runs while
+ * working (npm run test:e2e:quick); the full matrix runs before a delivery.
+ */
+export const targets = ALL_TARGETS.filter((t) => !process.env.E2E_TARGET || t.name.startsWith(process.env.E2E_TARGET));
+
+/** Open a built-in test part from the header's (temporary) Test parts dropdown. */
+export async function openSample(page: import('@playwright/test').Page, name: string): Promise<void> {
+  await page.getByTestId('test-parts-toggle').click();
+  await page.getByTestId(`sample-${name}`).click();
+}
 
 type Fixtures = {
   /** Requests to any host other than the app's own, which were blocked. */

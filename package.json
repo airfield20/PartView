@@ -15,12 +15,13 @@
     "test:e2e": "playwright test",
     "test": "npm run typecheck && npm run test:unit && npm run build && npm run check:urls && npm run test:e2e",
     "preview": "vite preview --outDir dist",
-    "build:m0": "node spikes/m0-device-test/build.mjs"
+    "build:m0": "node spikes/m0-device-test/build.mjs",
+    "test:e2e:quick": "E2E_TARGET=single playwright test --project=chromium",
+    "test:e2e:phone": "E2E_TARGET=single playwright test --project=mobile-chromium"
   },
   "dependencies": {
     "brotli-wasm": "^3.0.1",
     "preact": "^10.27.0",
-    "qrcode-generator": "^2.0.4",
     "replicad-opencascadejs": "^1.2.1",
     "three": "^0.180.0"
   },

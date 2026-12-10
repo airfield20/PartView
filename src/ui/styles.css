@@ -170,18 +170,25 @@ button {
   padding: 0;
 }
 
+/* View and file buttons: a column at top right, under the Display button (QA request, M5). */
 .toolbar {
   position: absolute;
-  left: 50%;
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
+  top: 176px;
+  right: 12px;
+  z-index: 5;
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   padding: 6px;
   background: rgba(26, 32, 40, 0.92);
   border: 1px solid var(--border);
   border-radius: calc(var(--radius) + 6px);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+}
+
+.toolbar .btn {
+  justify-content: flex-start;
 }
 
 /* ---------- loading animation ---------- */
@@ -273,87 +280,104 @@ button {
   }
 }
 
-/* ---------- files panel (side panel on desktop, bottom sheet on phones) ---------- */
-.panel {
-  flex: none;
-  width: 320px;
-  background: var(--surface);
-  border-left: 1px solid var(--border);
+/* ---------- open file (header) ---------- */
+/* ---------- open file card, in the header (QA request: no sidebar) ---------- */
+.file-card {
   display: flex;
-  flex-direction: column;
-}
-.panel-handle {
-  display: none;
-}
-.panel-body {
-  flex: 1;
-  overflow: auto;
-  padding: 14px;
-}
-.panel-title {
-  margin: 0 0 10px;
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-.empty {
-  color: var(--muted);
-  line-height: 1.5;
-  margin: 0;
-}
-.file-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.file {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 10px 6px 10px 12px;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 440px;
+  flex: 0 1 440px;
+  padding: 3px 4px 3px 10px;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-left: 3px solid var(--muted);
   border-radius: var(--radius);
 }
-.file.status-ready {
+.file-card.empty {
+  display: block;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-left-color: var(--border);
+}
+.file-card.status-ready {
   border-left-color: var(--ok);
 }
-.file.status-error {
+.file-card.status-error {
   border-left-color: var(--err);
 }
-.file.status-cancelled {
+.file-card.status-cancelled {
   border-left-color: var(--warn);
 }
 .file-main {
   flex: 1;
   min-width: 0;
 }
+.file-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
 .file-name {
   font-weight: 650;
-  word-break: break-all;
+  font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .file-size {
-  margin-top: 2px;
-  font-size: 18px;
+  flex: none;
+  font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.file-size .exact {
-  margin-left: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--muted);
-}
 .file-meta {
-  margin-top: 4px;
-  font-size: 12px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.build-info {
+  margin: 10px 0 0;
+  font-size: 11px;
   color: var(--muted);
 }
+
+/* Test parts: a temporary header dropdown for manual QA (removed in the final version). */
+.test-menu {
+  position: relative;
+  flex: none;
+}
+.test-menu-toggle {
+  min-height: 36px;
+  border-style: dashed;
+}
+.test-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 50;
+  width: 340px;
+  max-height: min(70vh, 640px);
+  overflow: auto;
+  padding: 4px 12px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+.test-menu-panel[hidden] {
+  display: none;
+}
+
 .warn {
   color: var(--warn);
 }
@@ -389,7 +413,7 @@ button {
 /* ---------- notices (bottom centre, above the toolbar, clear of the view cube and loading card) ---------- */
 .notices {
   position: fixed;
-  bottom: calc(84px + env(safe-area-inset-bottom));
+  bottom: calc(64px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 30;
@@ -444,61 +468,50 @@ button {
   .brand-name {
     display: none;
   }
-  /* The sheet sits below the 3D view and pushes it up, so the toolbar is never covered. */
-  .main {
-    flex-direction: column;
+  /* Phones: the header wraps to a second row for the open file and the test parts. */
+  .topbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding-bottom: 6px;
+    padding-top: calc(6px + env(safe-area-inset-top));
   }
-  .panel {
+  .doc-title {
+    flex: 1 1 0;
+    min-width: 50%;
+  }
+  /* Too wide for the first row, so the file card starts the second (with Test parts). */
+  .file-card {
+    order: 10;
+    flex: 1 1 calc(100% - 200px);
+    max-width: none;
+  }
+  .test-menu {
+    order: 11;
+  }
+  .test-menu-toggle {
+    min-height: 40px;
+  }
+  .test-menu-panel {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    top: auto;
     width: auto;
-    max-height: 45%;
-    border-left: none;
-    border-top: 1px solid var(--border);
-    border-radius: 16px 16px 0 0;
-    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.4);
-    z-index: 10;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .panel-handle {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    min-height: var(--touch);
-    padding: 6px 0 8px;
-    border: none;
-    background: transparent;
-    font-weight: 650;
-    cursor: pointer;
-  }
-  .grip {
-    width: 40px;
-    height: 4px;
-    border-radius: 2px;
-    background: var(--border);
-  }
-  .panel-body {
-    display: none;
-    padding-top: 0;
-  }
-  .panel.open .panel-body {
-    display: block;
-  }
-  .panel-title {
-    display: none;
+    max-height: 70vh;
   }
   .toolbar {
-    bottom: 10px;
+    top: 152px;
+    right: 6px;
   }
   .perf {
     bottom: auto;
     top: calc(60px + env(safe-area-inset-top));
     left: 10px;
   }
-  /* On phones the bottom holds the toolbar and files sheet, so notices go under the top bar. */
+  /* On phones the bottom holds the tool strip, so notices go under the header. */
   .notices {
     bottom: auto;
-    top: calc(58px + env(safe-area-inset-top));
+    top: calc(108px + env(safe-area-inset-top));
     width: calc(100% - 16px);
   }
 }
@@ -567,31 +580,43 @@ button {
     gap: 6px;
     padding: 5px;
   }
+  /* Phones: icons only, so the column stays narrow beside the part (labels stay for screen readers). */
   .toolbar .btn {
-    padding: 0 12px;
+    justify-content: center;
+    width: var(--touch);
+    padding: 0;
   }
   .toolbar .btn svg {
-    display: none;
+    display: block;
+    width: 22px;
+    height: 22px;
+  }
+  .toolbar .btn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
 /* ---------- M4 measuring: tool strip, result card, dimension labels ---------- */
+/* Pinned to the bottom edge of the 3D view (QA request, M5). */
 .tool-strip {
   position: absolute;
-  left: 50%;
-  bottom: calc(70px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 5;
   display: flex;
+  justify-content: safe center;
   gap: 4px;
-  max-width: calc(100% - 24px);
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 4px;
-  background: rgba(26, 32, 40, 0.92);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+  background: rgba(26, 32, 40, 0.95);
+  border-top: 1px solid var(--border);
 }
 .tool-strip::-webkit-scrollbar {
   display: none;
@@ -627,8 +652,8 @@ button {
   left: 12px;
   top: 36px;
   z-index: 6;
-  width: min(340px, calc(100% - 24px));
-  max-height: calc(100% - 170px);
+  width: min(340px, calc(100% - 190px));
+  max-height: calc(100% - 100px);
   overflow: auto;
   padding: 10px 12px 12px;
   background: rgba(26, 32, 40, 0.96);
@@ -802,10 +827,10 @@ button {
   /* Phones: the card sits above the tool strip, clear of the view cube and Display menu. */
   .result-card {
     top: auto;
-    bottom: calc(120px + env(safe-area-inset-bottom));
+    bottom: calc(62px + env(safe-area-inset-bottom));
     left: 8px;
     width: calc(100% - 16px);
-    max-height: 42%;
+    max-height: 40%;
     padding: 6px 10px 8px;
   }
   .result-value {
@@ -815,11 +840,8 @@ button {
     font-size: 20px;
   }
   .tool-strip {
-    bottom: calc(64px + env(safe-area-inset-bottom));
-    left: 8px;
-    right: 8px;
-    transform: none;
-    max-width: none;
+    justify-content: flex-start;
+    padding-bottom: 5px;
   }
   .tool {
     min-height: 40px;
@@ -834,17 +856,6 @@ button {
 }
 
 /* ---------- test parts (manual QA) ---------- */
-.test-parts {
-  margin-top: 16px;
-}
-.test-parts summary {
-  cursor: pointer;
-  min-height: 32px;
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
 .test-parts-group {
   margin: 10px 0 6px;
   font-size: 12px;
@@ -1053,78 +1064,101 @@ button {
   margin-right: 5px;
   border-radius: 2px;
 }
-.share-table {
-  width: 100%;
-  margin-top: 12px;
-  border-collapse: collapse;
-  font-size: 14px;
+.share-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
 }
-.share-table th {
+.share-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-height: 104px;
+  padding: 14px 14px 12px;
   text-align: left;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  padding: 4px 8px;
-}
-.share-table td {
-  padding: 7px 8px;
-  border-top: 1px solid var(--border);
-  vertical-align: top;
-}
-.share-table tr {
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 2px);
   cursor: pointer;
 }
-.share-table tbody tr:hover {
-  background: var(--surface-2);
+.share-tile:hover:not(:disabled) {
+  border-color: var(--accent);
 }
-.share-table tr.on {
-  background: rgba(78, 161, 255, 0.14);
-  box-shadow: inset 3px 0 0 var(--accent);
+.share-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
-.ch-name {
-  font-weight: 650;
+.share-tile svg {
+  color: var(--accent);
 }
-.ch-out {
+.share-tile.recommended {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.share-tile:disabled {
+  cursor: default;
+  opacity: 0.62;
+}
+.share-tile.recommended:disabled {
+  opacity: 0.85;
+}
+.tile-label {
+  font-weight: 700;
+  font-size: 15px;
+}
+.tile-status {
   font-size: 12px;
   color: var(--muted);
 }
-.ch-limit {
-  white-space: nowrap;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.ch-fit {
-  white-space: nowrap;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-tr.fits .ch-fit {
-  color: var(--ok);
-}
-tr.nofit .ch-fit {
+.share-tile.nofit .tile-status {
   color: var(--err);
 }
-tr.soon .ch-fit {
-  color: var(--muted);
+.tile-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: 10px;
 }
-.share-action {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--surface-2);
-  font-size: 14px;
-}
-.share-action.nofit {
-  color: var(--warn);
-}
-.share-action.qr {
+.share-ai {
   display: flex;
   align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
+  justify-content: flex-start;
+  white-space: normal;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 10px;
+  padding: 8px 14px;
+  text-align: left;
 }
-.share-action.qr svg {
-  border-radius: 6px;
+.share-ai svg {
+  color: #d2a8ff;
+  flex: none;
+}
+.share-ai span {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-weight: 700;
+}
+.share-ai small {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
+}
+.share-warn {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--warn);
 }
 .share-actions {
   display: flex;

@@ -1,17 +1,17 @@
 /**
- * Share panel (spec: Share panel, M5): packs the open part into a package in the codec worker, then
- * lists every way to send it and whether each fits. Copy link (rich hyperlink + URL), Markdown, QR.
- * HTML export (any size) arrives in M7, passwords in M6.
+ * Share panel (spec: Share panel, M5; layout per user QA 2026-12-10): packs the open part into a
+ * package in the codec worker, then offers a grid of ways to send it, each saying whether the link
+ * fits: Teams or Slack (recommended), HTML file (any size, M7), Email, Embed in a web page; and a
+ * separate "Share with an AI assistant" (Markdown). Passwords arrive in M6.
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import qrcode from 'qrcode-generator';
 import { store, useStore } from '../store/store';
 import { fileContent } from '../store/content';
 import { shownModelId, type Manifest } from '../store/state';
 import { encodeInWorker, type EncodeResult } from '../codec/client';
 import { CODEC_NAME, CODEC } from '../codec/header';
-import { CHANNELS, fitChannels, preselect, shortfallBytes, tierById, type ChannelId } from '../share/tiers';
-import { copyLink, copyText, markdownLink } from '../share/clipboard';
+import { AI_CHANNEL, fitChannel, fitChannels, preselect, shortfallBytes, type Channel, type ChannelFit } from '../share/tiers';
+import { copyLink, copyText, linkHtml, markdownLink } from '../share/clipboard';
 import type { Viewer } from '../viewer/viewer';
 import { formatBytes, formatInt } from './format';
 
@@ -29,7 +29,6 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
   const units = useStore((s) => s.sessionUnits);
   const [draft, setDraft] = useState(title);
   const [status, setStatus] = useState<Status>({ kind: 'packing' });
-  const [selected, setSelected] = useState<ChannelId | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const run = useRef(0);
   const dialog = useRef<HTMLDivElement>(null);
@@ -67,7 +66,6 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
         const result = await encodeInWorker(manifest, [{ id: file.id, bytes }], { signal: ac.signal });
         if (me !== run.current) return;
         setStatus({ kind: 'ready', result, raw: file.bytes });
-        setSelected((s) => s ?? preselect(fitChannels(result.fragment.length + linkBase().length + 1)));
       } catch (err) {
         if (me === run.current && !ac.signal.aborted) setStatus({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
       }
@@ -84,16 +82,23 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
   const shownTitle = draft.trim() || 'Untitled';
   const flash = (msg: string) => {
     setCopied(msg);
-    setTimeout(() => setCopied((m) => (m === msg ? null : m)), 2500);
+    setTimeout(() => setCopied((m) => (m === msg ? null : m)), 4000);
   };
-  const doCopyLink = async () => {
+  const isFileUrl = url.startsWith('file:');
+  const share = async (ch: Channel) => {
     commitTitle();
-    const r = await copyLink(url, shownTitle);
-    flash(r === 'rich' ? 'Link copied: pastes as a titled link in email and chat, or as the address elsewhere.' : r === 'plain' ? 'Link copied.' : 'Copy failed: select the link below and copy it.');
-  };
-  const doCopyMarkdown = async () => {
-    commitTitle();
-    flash((await copyText(markdownLink(url, shownTitle))) ? 'Markdown link copied.' : 'Copy failed.');
+    if (ch.copies === 'rich') {
+      const r = await copyLink(url, shownTitle);
+      flash(
+        r === 'failed'
+          ? 'Copy failed: select the link below and copy it.'
+          : `Link copied for ${ch.label}: paste it into a message.${r === 'plain' ? ' (This browser copied the address only.)' : ''}`,
+      );
+    } else if (ch.copies === 'snippet') {
+      flash((await copyText(linkHtml(url, shownTitle))) ? 'HTML link code copied: paste it into your page.' : 'Copy failed.');
+    } else if (ch.copies === 'markdown') {
+      flash((await copyText(markdownLink(url, shownTitle))) ? 'Markdown link copied: paste it into the assistant.' : 'Copy failed.');
+    }
   };
 
   return (
@@ -144,51 +149,28 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
                   <strong data-testid="share-chars">{formatInt(url.length)}</strong> characters
                 </div>
                 <Breakdown result={status.result} />
-                <table class="share-table" data-testid="share-table">
-                  <thead>
-                    <tr>
-                      <th>Send by</th>
-                      <th>Limit</th>
-                      <th>Fits?</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {fits.map((f) => (
-                      <tr
-                        key={f.channel.id}
-                        class={`${selected === f.channel.id ? 'on' : ''} ${f.channel.comingIn ? 'soon' : f.fits ? 'fits' : 'nofit'}`}
-                        onClick={() => setSelected(f.channel.id)}
-                        data-testid={`channel-${f.channel.id}`}
-                        data-fits={f.fits ? 'yes' : 'no'}
-                        aria-selected={selected === f.channel.id}
-                      >
-                        <td>
-                          <div class="ch-name">{f.channel.label}</div>
-                          <div class="ch-out">{f.channel.output}</div>
-                        </td>
-                        <td class="ch-limit">{f.limit ? `${formatInt(f.limit)} chars` : 'any size'}</td>
-                        <td class="ch-fit">{f.channel.comingIn ? `In ${f.channel.comingIn}` : f.fits ? '✓ fits' : `✗ ${formatInt(f.over)} over`}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {selected && <ChannelAction id={selected} url={url} fits={fits.find((f) => f.channel.id === selected)!} onCopyLink={doCopyLink} onCopyMarkdown={doCopyMarkdown} />}
-                <div class="share-actions">
-                  <button type="button" class="btn primary" onClick={doCopyLink} data-testid="copy-link">
-                    Copy link
-                  </button>
-                  <button type="button" class="btn" onClick={doCopyMarkdown} data-testid="copy-markdown">
-                    Copy Markdown
-                  </button>
-                  <a class="btn" href={url} target="_blank" rel="noopener" data-testid="open-link" onClick={commitTitle}>
-                    Open link
-                  </a>
+                <div class="share-grid" role="group" aria-label="Send by">
+                  {fits.map((f) => (
+                    <ShareTile key={f.channel.id} fit={f} recommended={preselect(fits) === f.channel.id} onShare={share} />
+                  ))}
                 </div>
+                <AiButton fit={fitChannel(AI_CHANNEL, url.length)} onShare={share} />
                 {copied && (
                   <div class="share-copied" role="status" data-testid="share-copied">
                     {copied}
                   </div>
                 )}
+                {isFileUrl && (
+                  <p class="share-warn" data-testid="share-file-url">
+                    This copy of the app runs from a file on this computer, so its links are <code>file://</code> addresses. They open only on this computer, and
+                    Teams and Slack paste them as plain text, not as titled links. Links from the hosted app are web links that paste as titled links.
+                  </p>
+                )}
+                <div class="share-actions">
+                  <a class="btn small-link" href={url} target="_blank" rel="noopener" data-testid="open-link" onClick={commitTitle}>
+                    Try the link in a new tab
+                  </a>
+                </div>
                 <textarea class="share-url" readOnly rows={3} value={url} data-testid="share-link" onFocus={(e) => e.currentTarget.select()} aria-label="Link" />
               </>
             )}
@@ -223,58 +205,54 @@ function Breakdown({ result }: { result: EncodeResult }) {
   );
 }
 
-function ChannelAction({ id, url, fits, onCopyLink, onCopyMarkdown }: { id: ChannelId; url: string; fits: ReturnType<typeof fitChannels>[number]; onCopyLink: () => void; onCopyMarkdown: () => void }) {
-  const ch = CHANNELS.find((c) => c.id === id)!;
-  if (ch.comingIn) {
-    return (
-      <div class="share-action" data-testid="channel-action">
-        The HTML file (the whole app with the part inside, any size, works offline) arrives in milestone {ch.comingIn}.
-      </div>
-    );
-  }
-  if (!fits.fits) {
-    const kb = shortfallBytes(fits.over);
-    return (
-      <div class="share-action nofit" data-testid="channel-action">
-        The link is {formatInt(fits.over)} characters too long for {ch.id === 'qr' ? 'a QR code' : ch.id === 'text' ? 'a text message' : ch.label} ({tierById(ch.tier!).label} tier, {formatInt(fits.limit!)} characters). It would fit
-        with a package about {formatBytes(kb)} smaller. Send the HTML file instead (M7), or use a channel that fits.
-      </div>
-    );
-  }
-  if (id === 'qr') return <QrCode text={url} />;
+const ICONS: Record<string, string> = {
+  chat: 'M4 5h16v11H8l-4 4V5Zm4 5h8M8 13h5',
+  html: 'M14 3H6v18h12V7l-4-4Zm0 0v4h4M9.5 12.5 7.5 14.5l2 2M14.5 12.5l2 2-2 2',
+  email: 'M3 6h18v12H3V6Zm0 0 9 7 9-7',
+  web: 'M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0Zm0 0h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9Z',
+  ai: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3ZM18 15l.9 2.1 2.1.9-2.1.9L18 21l-.9-2.1-2.1-.9 2.1-.9L18 15Z',
+};
+
+function TileIcon({ id }: { id: string }) {
   return (
-    <div class="share-action" data-testid="channel-action">
-      {id === 'web' ? (
-        <button type="button" class="btn" onClick={onCopyMarkdown}>
-          Copy Markdown link for the page
-        </button>
-      ) : (
-        <button type="button" class="btn" onClick={onCopyLink}>
-          {id === 'text' ? 'Copy link for a text message' : `Copy link for ${ch.label}`}
-        </button>
-      )}
-    </div>
+    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+      <path d={ICONS[id]} fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
   );
 }
 
-/** QR code drawn as one SVG path (no inline styles, so the strict CSP is happy). */
-function QrCode({ text }: { text: string }) {
-  const d = useMemo(() => {
-    const qr = qrcode(0, 'L');
-    qr.addData(text, 'Byte');
-    qr.make();
-    const n = qr.getModuleCount();
-    let p = '';
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) p += `M${c + 4} ${r + 4}h1v1h-1z`;
-    return { n: n + 8, p };
-  }, [text]);
+/** One way to send: icon, name, and whether the link fits; a click copies what that channel takes. */
+function ShareTile({ fit, recommended, onShare }: { fit: ChannelFit; recommended: boolean; onShare: (c: Channel) => void }) {
+  const ch = fit.channel;
+  const soon = !!ch.comingIn;
+  const status = soon ? `${ch.output} · arrives in ${ch.comingIn}` : fit.fits ? ch.output : `Link ${formatInt(fit.over)} characters too long`;
   return (
-    <div class="share-action qr" data-testid="channel-action">
-      <svg viewBox={`0 0 ${d.n} ${d.n}`} width="240" height="240" role="img" aria-label="QR code of the link" data-testid="share-qr" shape-rendering="crispEdges">
-        <rect width={d.n} height={d.n} fill="#fff" />
-        <path d={d.p} fill="#000" />
-      </svg>
-      <span>Scan with a phone camera, or print it on the traveler.</span>
-    </div>
+    <button
+      type="button"
+      class={`share-tile ${recommended ? 'recommended' : ''} ${soon ? 'soon' : fit.fits ? 'fits' : 'nofit'}`}
+      disabled={soon || !fit.fits}
+      onClick={() => onShare(ch)}
+      data-testid={`share-${ch.id}`}
+      data-fits={fit.fits ? 'yes' : 'no'}
+      data-recommended={recommended ? 'yes' : 'no'}
+      title={!fit.fits && !soon ? `Needs a package about ${formatBytes(shortfallBytes(fit.over))} smaller. Use the HTML file instead.` : undefined}
+    >
+      {recommended && <span class="tile-badge">Recommended</span>}
+      <TileIcon id={ch.id} />
+      <span class="tile-label">{ch.label}</span>
+      <span class="tile-status">{status}</span>
+    </button>
+  );
+}
+
+function AiButton({ fit, onShare }: { fit: ChannelFit; onShare: (c: Channel) => void }) {
+  return (
+    <button type="button" class="btn share-ai" disabled={!fit.fits} onClick={() => onShare(fit.channel)} data-testid="share-ai" data-fits={fit.fits ? 'yes' : 'no'}>
+      <TileIcon id="ai" />
+      <span>
+        {fit.channel.label}
+        <small>{fit.fits ? 'Copies a Markdown link for ChatGPT, Claude, Copilot and others' : `Link ${formatInt(fit.over)} characters too long`}</small>
+      </span>
+    </button>
   );
 }

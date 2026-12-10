@@ -14,7 +14,10 @@ npm run dev            # dev server (CSP off for HMR; long-task badge on)
 npm run build          # dist/ (hosted site) + dist-single/cad-share-viewer.html (works from file://)
 npm run check:urls     # fails on any external URL in the builds
 npm run test:unit      # Vitest
-npm run test:e2e       # Playwright: Chromium, Firefox, WebKit, phone; both builds; other hosts blocked
+npm run test:e2e       # Playwright: Chromium, Firefox, WebKit, phone; both builds; other hosts blocked (~13 min on 2 cores)
+npm run test:e2e:quick # one build (single file), desktop Chromium only; add spec paths to run just those
+npm run test:e2e:phone # one build (single file), phone only
+E2E_TARGET=hosted npx playwright test --project=chromium   # the other build
 npm test               # all of the above
 ```
 

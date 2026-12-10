@@ -1,23 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { CHANNELS, TIERS, fitChannels, linkLength, preselect, shortfallBytes } from '../../src/share/tiers';
+import { AI_CHANNEL, CHANNELS, TIERS, fitChannel, fitChannels, linkLength, preselect, shortfallBytes } from '../../src/share/tiers';
 import { linkHtml, markdownLink } from '../../src/share/clipboard';
 
 describe('share tiers (spec: Size budgets, Share panel)', () => {
-  it('has the spec limits, smallest first', () => {
+  it('has the spec limits, and the channels in the order the user chose', () => {
     expect(TIERS.map((t) => [t.id, t.maxChars])).toEqual([['qr', 1500], ['anywhere', 2000], ['email', 8000], ['browser', 64000]]);
-    expect(CHANNELS.map((c) => c.id)).toEqual(['qr', 'text', 'email', 'chat', 'web', 'html']);
+    expect(CHANNELS.map((c) => c.id)).toEqual(['chat', 'html', 'email', 'web']);
+    expect(AI_CHANNEL.copies).toBe('markdown');
   });
 
-  it('marks each channel fits or not, and preselects the smallest tier that fits', () => {
+  it('marks each channel fits or not; recommends Teams or Slack, else the HTML file', () => {
     const at = (n: number) => Object.fromEntries(fitChannels(n).map((f) => [f.channel.id, f.fits]));
-    expect(at(1500)).toMatchObject({ qr: true, text: true, email: true, web: true });
-    expect(at(1501)).toMatchObject({ qr: false, text: true });
-    expect(at(8001)).toMatchObject({ qr: false, text: false, email: false, chat: false, web: true });
-    expect(preselect(fitChannels(1200))).toBe('qr');
-    expect(preselect(fitChannels(4200))).toBe('email');
-    expect(preselect(fitChannels(30000))).toBe('web');
-    expect(preselect(fitChannels(70000))).toBe('html');
+    expect(at(8000)).toEqual({ chat: true, html: false, email: true, web: true });
+    expect(at(8001)).toEqual({ chat: false, html: false, email: false, web: true });
+    expect(preselect(fitChannels(4200))).toBe('chat');
+    expect(preselect(fitChannels(9000))).toBe('html');
     expect(fitChannels(9000).find((f) => f.channel.id === 'email')!.over).toBe(1000);
+    expect(fitChannel(AI_CHANNEL, 64001).fits).toBe(false);
   });
 
   it('estimates link length and the bytes to lose', () => {

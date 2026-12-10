@@ -21,27 +21,34 @@ export const TIERS: Tier[] = [
   { id: 'browser', label: 'Browser only', maxChars: 64000, safeFor: 'Links on web pages, rich-link paste' },
 ];
 
-export type ChannelId = 'qr' | 'text' | 'email' | 'chat' | 'web' | 'html';
+export type ChannelId = 'chat' | 'html' | 'email' | 'web' | 'ai';
 
 export interface Channel {
   id: ChannelId;
   label: string;
   /** The tier the link must fit, or null for any size (HTML file). */
   tier: TierId | null;
+  /** What gets copied: a titled link, an HTML snippet, or a Markdown link. */
+  copies: 'rich' | 'snippet' | 'markdown' | null;
   output: string;
   /** Not built yet: the milestone that brings it. */
   comingIn?: string;
 }
 
-/** Spec: Share panel, in order of the tier they need (smallest first). */
+/**
+ * The share grid, in the order the user asked for (QA, 2026-12-10): Teams or Slack first, then the
+ * HTML file when the link is too long, then email, then the rest. QR code and text message were
+ * dropped from the panel at the user's request (spec deviation); their tiers stay in the table.
+ * "Share with an AI assistant" is its own button, apart from the grid.
+ */
 export const CHANNELS: Channel[] = [
-  { id: 'qr', label: 'QR code', tier: 'qr', output: 'QR image to show or print' },
-  { id: 'text', label: 'Text message', tier: 'anywhere', output: 'Plain link' },
-  { id: 'email', label: 'Email', tier: 'email', output: 'Rich hyperlink' },
-  { id: 'chat', label: 'Teams or Slack', tier: 'email', output: 'Rich hyperlink' },
-  { id: 'web', label: 'Web page, blog or AI chat', tier: 'browser', output: 'Markdown link' },
-  { id: 'html', label: 'HTML file', tier: null, output: 'Complete app with the package inside', comingIn: 'M7' },
+  { id: 'chat', label: 'Teams or Slack', tier: 'email', copies: 'rich', output: 'Titled link' },
+  { id: 'html', label: 'HTML file', tier: null, copies: null, output: 'Any size, works offline', comingIn: 'M7' },
+  { id: 'email', label: 'Email', tier: 'email', copies: 'rich', output: 'Titled link' },
+  { id: 'web', label: 'Embed in a web page', tier: 'browser', copies: 'snippet', output: 'HTML link code' },
 ];
+
+export const AI_CHANNEL: Channel = { id: 'ai', label: 'Share with an AI assistant', tier: 'browser', copies: 'markdown', output: 'Markdown link' };
 
 export const tierById = (id: TierId): Tier => TIERS.find((t) => t.id === id)!;
 
@@ -53,6 +60,12 @@ export interface ChannelFit {
   limit: number | null;
 }
 
+export function fitChannel(channel: Channel, linkChars: number): ChannelFit {
+  if (!channel.tier) return { channel, fits: !channel.comingIn, over: 0, limit: null };
+  const limit = tierById(channel.tier).maxChars;
+  return { channel, fits: linkChars <= limit, over: Math.max(0, linkChars - limit), limit };
+}
+
 export function fitChannels(linkChars: number): ChannelFit[] {
   return CHANNELS.map((channel) => {
     if (!channel.tier) return { channel, fits: !channel.comingIn, over: 0, limit: null };
@@ -61,9 +74,9 @@ export function fitChannels(linkChars: number): ChannelFit[] {
   });
 }
 
-/** The smallest-tier channel that fits (spec: preselected), else the HTML file. */
+/** The recommended way: Teams or Slack when the link fits, else the HTML file (QA, 2026-12-10). */
 export function preselect(fits: ChannelFit[]): ChannelId {
-  return fits.find((f) => f.fits && f.channel.tier)?.channel.id ?? 'html';
+  return fits.find((f) => f.channel.id === 'chat')?.fits ? 'chat' : 'html';
 }
 
 /** Base64url makes 4 characters per 3 bytes; the link adds the page address and "#1.". */

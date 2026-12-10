@@ -2,7 +2,7 @@
  * M2 — STEP viewing. Runs on both builds (hosted and single-file from file://) with other hosts blocked.
  */
 import { resolve } from 'node:path';
-import { appLongTasks, camera, expect, expected, openApp, sameDir, settle, targets, test, TEST_FILES, waitForFile } from './fixtures';
+import { appLongTasks, camera, expect, expected, openApp, sameDir, settle, targets, test, TEST_FILES, waitForFile, openSample } from './fixtures';
 
 const GOOD = ['cube_hole_AP214IS.step', 'cube_hole_AP242DIS.step', 'bracket_inch_AP214.step', 'flange_mm_AP242.step', 'shaft_mm_AP203.step'];
 const BAD: [string, RegExp][] = [
@@ -67,11 +67,13 @@ for (const target of targets) {
     test('every test part opens from the Test parts list', async ({ page, isMobile }) => {
       test.setTimeout(120_000);
       await openApp(page, target.url());
-      if (isMobile) await page.getByTestId('files-toggle').click();
+      await page.getByTestId('test-parts-toggle').click();
       await expect(page.getByTestId('test-parts')).toBeVisible();
+      await page.getByTestId('test-parts-toggle').click();
+      void isMobile;
       const faces: Record<string, number> = { 'spike_mixed_mm.step': 8, 'colored_block_AP214.step': 7, 'two_bodies_AP242.step': 9 };
       for (const name of [...GOOD, 'spike_mixed_mm.step', 'colored_block_AP214.step', 'two_bodies_AP242.step']) {
-        await page.getByTestId(`sample-${name}`).click();
+        await openSample(page, name);
         // One active file: each part replaces the last.
         await expect(page.getByTestId('file-name')).toHaveText(name);
         await waitForFile(page);
@@ -79,7 +81,7 @@ for (const target of targets) {
         await expect(page.getByTestId('file-detected')).toContainText(`STEP model · ${faces[name] ?? expected(name).brepFaces} faces`);
       }
       for (const [name, message] of BAD) {
-        await page.getByTestId(`sample-${name}`).click();
+        await openSample(page, name);
         await expect(page.getByTestId('file-name')).toHaveText(name);
         await waitForFile(page);
         await expect(page.getByTestId('file-error')).toHaveText(message);

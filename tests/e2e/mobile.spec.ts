@@ -39,18 +39,20 @@ for (const target of targets) {
       expect((await camera(page)).dist).toBeLessThan(orbited.dist * 0.9);
     });
 
-    test('buttons are at least 48 px and the files sheet opens', async ({ page }) => {
+    test('buttons are at least 48 px and the open file shows in the header', async ({ page }) => {
       await openApp(page, target.url());
-      for (const id of ['open-files', 'fit-view', 'reset-view', 'files-toggle']) {
+      for (const id of ['open-files', 'fit-view', 'reset-view', 'projection-toggle', 'share-open']) {
         const b = (await page.getByTestId(id).boundingBox())!;
         expect(b.height, id).toBeGreaterThanOrEqual(48);
         expect(b.width, id).toBeGreaterThanOrEqual(48);
       }
+      await expect(page.getByTestId('file-empty')).toBeVisible();
       await page.getByTestId('file-input').setInputFiles(STEP_FILE);
-      await expect(page.getByTestId('files-toggle')).toHaveText(/Files \(1\)/);
-      await expect(page.getByTestId('file-name')).toBeVisible(); // sheet opens on add
-      await page.getByTestId('files-toggle').click();
-      await expect(page.getByTestId('file-name')).toBeHidden();
+      await expect(page.getByTestId('file-name')).toBeVisible();
+      await expect(page.getByTestId('file-detected')).toBeVisible({ timeout: 30_000 });
+      // The header leaves the 3D view at least half the screen.
+      const vb = (await page.getByTestId('viewer').boundingBox())!;
+      expect(vb.height).toBeGreaterThan(page.viewportSize()!.height * 0.5);
     });
   });
 }

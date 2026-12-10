@@ -94,7 +94,7 @@ for (const target of targets) {
       await expect.poll(cursor).toBe('pointer');
       expect(await page.evaluate(() => !!(globalThis as any).__csvViewer.scene.getObjectByName('hover-highlight'))).toBe(true);
       const box = (await page.getByTestId('viewer').boundingBox())!;
-      await page.mouse.move(box.x + box.width - 40, box.y + box.height / 2);
+      await page.mouse.move(box.x + 40, box.y + box.height - 90);
       await expect.poll(cursor).toBe('');
     });
 
@@ -112,7 +112,7 @@ for (const target of targets) {
       await page.mouse.click(hole.x, hole.y);
       await expect(page.getByTestId('result-card')).toBeVisible();
       const box = (await page.getByTestId('viewer').boundingBox())!;
-      await page.mouse.click(box.x + box.width - 40, box.y + box.height / 2); // empty background, clear of panels
+      await page.mouse.click(box.x + 40, box.y + box.height - 90); // empty background (bottom left), clear of panels
       await expect(page.getByTestId('result-card')).toBeHidden();
 
       // A drag that starts on the hole orbits instead of picking.
@@ -152,9 +152,7 @@ for (const target of targets) {
     test('touch: a tap on the hole reads its radius; edges snap within a finger-sized radius', async ({ page, isMobile }) => {
       test.skip(!isMobile, 'phone project');
       await openApp(page, target.url());
-      await page.getByTestId('files-toggle').click(); // sheet would cover part of the view
       await openStep(page, 'cube_hole_AP214IS.step');
-      await page.getByTestId('files-toggle').click();
       await settle(page);
       const hole = await findPick(page, 'face', 'cylinder', 'touch', 4);
       expect(hole).not.toBeNull();
