@@ -4,6 +4,20 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 
 ---
 
+## After M9 — PartView name, branding, themes, compact phone layout (user requests)
+
+| Item | Built |
+|---|---|
+| Name | The app is now **PartView (free forever)** (header and page text). |
+| Branding (author) | Hovering the name in Author mode shows **✎ Edit** (always shown on touch screens). The popup sets **your icon** (any PNG, JPEG, WebP, GIF or SVG: shrunk to 64 px on its short side, then cropped square from the centre; stored as a few-KB WebP or PNG), **your page title** (names the browser tab and replaces the app name in the header), and the **theme**. All three travel in links and HTML files (`manifest.brand`); the machinist sees them, without Edit. |
+| Themes | Dark (default), Light, **Blueprint** (blue and white), **Monochrome** (black and white), **Hacker** (black and green), and **Custom** (background, panels, text, accent; the rest is derived). The whole interface and the 3D view (background, model, edges, grid) follow the theme; prints and drawings stay black on white paper. |
+| Phones, compact | Less height in the header and tab bar; Fit, Display and Ortho/Persp at 34 px with 12 px text (the spec's 48 px touch minimum relaxed at the user's request: header buttons 38 px, camera controls 34 px); callout cards are one slim row (number, value, tolerance; the note below; 10–12 px text); **Show all / Hide all is one toggle**, the first item of the card list, so it never covers a card; on prints the cards sit under the sheet; the print's page and zoom bar is smaller. |
+| Tab bar | The tabs scroll; **Split stays pinned at the right**, always in sight. |
+
+Tests: unit **170 passed** (new `tests/unit/brand.test.ts`: brand and theme parsing, the centre crop, a package carrying the brand); new e2e `tests/e2e/brand.spec.ts` (Edit appears on hover; a 300 × 160 picture becomes a 64 × 64 icon cropped from its centre; title and Hacker theme apply and travel in the link; no Edit in View mode; custom colours). Full matrix: single-file desktop + phone **111 passed** (the 400-hole timing test was left out of that last run; it passed in the run before), hosted desktop **69 passed**, hosted phone **44 passed**; no external URLs.
+
+---
+
 ## M9 — Prints
 
 ### Summary

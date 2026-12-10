@@ -1,4 +1,6 @@
-# CAD Share Viewer — project package
+# PartView (free forever) — project package
+
+(Formerly "CAD Share Viewer".)
 
 Everything produced so far for the CAD Share Viewer: a static web app that lets a CAD designer send a machinist a STEP model, prints and dimension callouts as one link or one HTML file, measured on a phone at the machine.
 

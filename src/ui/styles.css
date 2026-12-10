@@ -183,7 +183,7 @@ button {
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  background: rgba(26, 32, 40, 0.96);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
@@ -350,7 +350,7 @@ button {
   right: 12px;
   z-index: 5;
   min-height: 40px;
-  background: rgba(35, 43, 53, 0.92);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
 }
 .projection-toggle {
   position: absolute;
@@ -361,7 +361,7 @@ button {
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
-  background: rgba(35, 43, 53, 0.92);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
 }
 .projection-toggle button {
   min-width: 58px;
@@ -430,7 +430,7 @@ button {
   inset: 0;
   z-index: 20;
   padding: 16px;
-  background: rgba(15, 19, 24, 0.7);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
   pointer-events: none;
 }
 .dropzone-inner {
@@ -583,7 +583,7 @@ button {
   place-items: center;
   padding: 0;
   border: 1px solid #5a6878;
-  background: rgba(35, 43, 53, 0.92);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
   color: var(--text);
   font-size: 11px;
   font-weight: 700;
@@ -637,7 +637,7 @@ button {
 }
 .viewcube-face:hover,
 .viewcube-face:focus-visible {
-  background: rgba(78, 161, 255, 0.85);
+  background: color-mix(in srgb, var(--accent) 85%, transparent);
   color: var(--accent-ink);
   outline: none;
 }
@@ -670,7 +670,7 @@ button {
   overflow-x: auto;
   scrollbar-width: none;
   padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
-  background: rgba(26, 32, 40, 0.95);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
   border-top: 1px solid var(--border);
 }
 .tool-strip::-webkit-scrollbar {
@@ -711,7 +711,7 @@ button {
   max-height: calc(100% - 100px);
   overflow: auto;
   padding: 10px 12px 12px;
-  background: rgba(26, 32, 40, 0.96);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
   border: 1px solid var(--border);
   border-left: 4px solid #ffb02e;
   border-radius: var(--radius);
@@ -759,7 +759,7 @@ button {
   line-height: 1.15;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
-  color: #fff;
+  color: var(--text);
   word-break: break-word;
 }
 .result-value.long {
@@ -958,13 +958,13 @@ button {
 .display-toggle {
   min-height: 40px;
   padding: 0 12px;
-  background: rgba(35, 43, 53, 0.92);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
 }
 .display-panel {
   margin-top: 6px;
   width: 236px;
   padding: 10px 12px 12px;
-  background: rgba(26, 32, 40, 0.97);
+  background: color-mix(in srgb, var(--surface) 97%, transparent);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
@@ -1297,7 +1297,7 @@ button {
 
 /* ---------- M8 callouts ---------- */
 :root {
-  --sev-info: #4ea1ff;
+  --sev-info: var(--accent);
   --sev-check: #ffb02e;
   --sev-critical: #ff5c5c;
 }
@@ -1518,7 +1518,7 @@ button {
   max-width: calc(100% - 24px);
   overflow: auto;
   padding: 10px 12px 16px;
-  background: rgba(22, 28, 36, 0.98);
+  background: color-mix(in srgb, var(--surface) 98%, transparent);
   border-right: 1px solid var(--border);
   box-shadow: 8px 0 24px rgba(0, 0, 0, 0.35);
 }
@@ -1657,11 +1657,11 @@ button {
   z-index: 1;
   margin-left: -10px;
   padding: 0 6px 0 10px;
-  background: linear-gradient(90deg, rgba(16, 20, 24, 0.95) 85%, rgba(16, 20, 24, 0));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--surface) 95%, transparent) 85%, transparent);
 }
 .strip-buttons .btn {
   min-height: 40px;
-  background: rgba(35, 43, 53, 0.95);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
 }
 .callout-card {
   position: relative;
@@ -1671,7 +1671,7 @@ button {
   border: 1px solid var(--border);
   border-top: 3px solid var(--sev-info);
   border-radius: var(--radius);
-  background: rgba(26, 32, 40, 0.96);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
 }
 .callout-card.sev-check {
@@ -1776,7 +1776,7 @@ button {
 }
 .views-menu > .btn {
   min-height: 40px;
-  background: rgba(35, 43, 53, 0.92);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
 }
 .views-list {
   position: absolute;
@@ -1800,7 +1800,7 @@ button {
 }
 .notepad-box {
   width: 100%;
-  background: rgba(26, 32, 40, 0.95);
+  background: color-mix(in srgb, var(--surface) 95%, transparent);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
@@ -1861,8 +1861,8 @@ button {
   align-items: center;
   gap: 4px;
   padding: 4px 8px;
-  background: var(--panel, #161b22);
-  border-bottom: 1px solid var(--border, #30363d);
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
   overflow-x: auto;
   scrollbar-width: thin;
   flex: none;
@@ -1874,7 +1874,7 @@ button {
   gap: 6px;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--muted, #8b949e);
+  color: var(--muted);
   font: inherit;
   font-size: 13px;
   padding: 6px 10px;
@@ -1885,22 +1885,22 @@ button {
 }
 .ws-tab:hover,
 .ws-split:hover {
-  color: var(--text, #e6edf3);
+  color: var(--text);
   background: rgba(255, 255, 255, 0.05);
 }
 .ws-tab.on {
-  color: var(--text, #e6edf3);
-  background: rgba(79, 179, 255, 0.12);
-  border-color: rgba(79, 179, 255, 0.45);
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .ws-split {
   margin-left: auto;
-  border-color: var(--border, #30363d);
+  border-color: var(--border);
 }
 .ws-split.on {
-  color: #fff;
-  background: var(--accent, #2f81f7);
-  border-color: var(--accent, #2f81f7);
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 .ws-name {
   max-width: 22ch;
@@ -1916,15 +1916,15 @@ button {
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--muted, #8b949e);
+  color: var(--muted);
   white-space: nowrap;
 }
 .ws-default select {
   font: inherit;
   font-size: 12px;
-  background: var(--bg, #0d1117);
-  color: var(--text, #e6edf3);
-  border: 1px solid var(--border, #30363d);
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 4px 6px;
   max-width: 18ch;
@@ -1943,7 +1943,7 @@ button {
   display: flex;
 }
 .main.split .print-area {
-  border-left: 2px solid var(--border, #30363d);
+  border-left: 2px solid var(--border);
 }
 @media (orientation: portrait) {
   .main.split {
@@ -1951,7 +1951,7 @@ button {
   }
   .main.split .print-area {
     border-left: none;
-    border-top: 2px solid var(--border, #30363d);
+    border-top: 2px solid var(--border);
   }
 }
 .print-pane {
@@ -1959,7 +1959,7 @@ button {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  background: #3a3f47;
+  background: var(--desk);
 }
 .print-canvas {
   position: absolute;
@@ -2006,8 +2006,8 @@ button {
   left: 50%;
   top: 40%;
   transform: translateX(-50%);
-  background: rgba(13, 17, 23, 0.85);
-  color: var(--text, #e6edf3);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  color: var(--text);
   padding: 8px 14px;
   border-radius: 8px;
   font-size: 13px;
@@ -2022,11 +2022,11 @@ button {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: rgba(13, 17, 23, 0.85);
-  border: 1px solid var(--border, #30363d);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 4px 6px;
-  color: var(--text, #e6edf3);
+  color: var(--text);
   font-size: 13px;
 }
 .print-controls .pages {
@@ -2035,7 +2035,7 @@ button {
   gap: 6px;
   padding-right: 6px;
   margin-right: 2px;
-  border-right: 1px solid var(--border, #30363d);
+  border-right: 1px solid var(--border);
 }
 @media (pointer: coarse) {
   .print-controls .btn {
@@ -2049,7 +2049,7 @@ button {
 }
 .file-prints {
   font-size: 12px;
-  color: var(--accent, #4fb3ff);
+  color: var(--accent);
   white-space: nowrap;
 }
 .print-area-inner {
@@ -2117,14 +2117,14 @@ button {
   bottom: 10px;
   display: flex;
   gap: 6px;
-  background: rgba(13, 17, 23, 0.85);
-  border: 1px solid var(--border, #30363d);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 4px;
 }
 .print-tools .btn.on {
-  background: var(--accent, #2f81f7);
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 .print-banner {
   position: absolute;
@@ -2248,16 +2248,16 @@ button {
   gap: 6px;
   padding: 6px;
   border-radius: 10px;
-  border: 2px solid var(--border, #30363d);
-  background: var(--bg, #0d1117);
-  color: var(--text, #e6edf3);
+  border: 2px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
   font: inherit;
   cursor: pointer;
   text-align: left;
 }
 .dv-choice.on {
-  border-color: var(--accent, #2f81f7);
-  background: rgba(47, 129, 247, 0.1);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .dv-thumb {
   display: block;
@@ -2296,16 +2296,16 @@ button {
   width: 20px;
   height: 20px;
   border-radius: 5px;
-  border: 2px solid var(--border, #30363d);
+  border: 2px solid var(--border);
   display: grid;
   place-items: center;
   font-size: 13px;
   flex: none;
 }
 .dv-choice.on .dv-check {
-  background: var(--accent, #2f81f7);
-  border-color: var(--accent, #2f81f7);
-  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 .md-options {
   display: flex;
@@ -2327,16 +2327,16 @@ button {
   font: inherit;
   padding: 6px 8px;
   border-radius: 6px;
-  border: 1px solid var(--border, #30363d);
-  background: var(--bg, #0d1117);
-  color: var(--text, #e6edf3);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
 }
 .drawing-pane {
   position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
-  background: #3a3f47;
+  background: var(--desk);
   padding: 10px;
   display: flex;
 }
@@ -2411,8 +2411,461 @@ button {
   flex: 1;
 }
 .ws-make {
-  border: 1px dashed var(--border, #30363d);
+  border: 1px dashed var(--border);
 }
 .drawing-pane.with-tools {
   padding-bottom: calc(58px + env(safe-area-inset-bottom));
+}
+
+/* ---- Branding and themes (user request) ---- */
+.brand {
+  position: relative;
+}
+.brand-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.brand-tag {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.85em;
+}
+.brand-edit {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translate(4px, -50%);
+  z-index: 30;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+  white-space: nowrap;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.brand.editable:hover .brand-edit,
+.brand.editable:focus-within .brand-edit {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .brand-edit {
+    position: static;
+    transform: none;
+    opacity: 1;
+    pointer-events: auto;
+    min-height: 32px;
+    padding: 2px 8px;
+  }
+}
+.brand-dialog {
+  width: min(560px, 100%);
+}
+.brand-dialog h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.bd-row {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  margin: 12px 0;
+}
+.bd-icon-box {
+  width: 72px;
+  height: 72px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--accent);
+}
+.bd-icon-box svg {
+  width: 40px;
+  height: 40px;
+}
+.bd-icon-box img {
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+}
+.bd-icon-actions {
+  flex: 1;
+  min-width: 0;
+}
+.bd-title {
+  display: block;
+  margin-bottom: 14px;
+}
+.bd-title input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+.bd-themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 6px 0 12px;
+}
+.bd-theme {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 2px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  min-height: 44px;
+}
+.bd-theme.on {
+  border-color: var(--accent);
+}
+.bd-swatch {
+  display: inline-flex;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  flex: none;
+}
+.bd-swatch span {
+  width: 12px;
+  height: 24px;
+}
+.bd-custom {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-bottom: 12px;
+}
+.bd-colour {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.bd-colour input {
+  width: 40px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: none;
+}
+
+/* ---- Phones, compact (user request after M9): less height at the top, smaller camera
+   controls, slimmer callout cards. Touch targets stay at least 34 px. ---- */
+@media (max-width: 760px) {
+  .topbar {
+    row-gap: 3px;
+    padding-top: calc(3px + env(safe-area-inset-top));
+    padding-bottom: 3px;
+  }
+  .doc-title {
+    font-size: 14px;
+  }
+  .header-actions .btn,
+  .header-actions .btn:not(.test-menu-toggle) {
+    min-height: 38px;
+  }
+  .header-actions .btn:not(.test-menu-toggle) {
+    width: 40px;
+    min-width: 40px;
+  }
+  .test-menu-toggle {
+    min-height: 38px;
+  }
+  .file-card {
+    padding-top: 1px;
+    padding-bottom: 1px;
+  }
+  .file-meta {
+    font-size: 11px;
+  }
+  .workspace-tabs {
+    padding: 2px 6px;
+  }
+  .ws-tab,
+  .ws-split {
+    min-height: 34px;
+    padding: 2px 8px;
+    font-size: 12px;
+  }
+  .ws-default,
+  .ws-default select {
+    font-size: 11px;
+  }
+
+  /* Camera and display controls under the view cube. */
+  .fit-btn,
+  .display-toggle {
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 9px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .fit-btn svg,
+  .display-toggle svg {
+    width: 15px;
+    height: 15px;
+  }
+  .fit-btn {
+    top: 98px;
+  }
+  .display-menu {
+    top: 136px;
+  }
+  .projection-toggle {
+    top: 174px;
+  }
+  .projection-toggle button {
+    min-height: 34px;
+    min-width: 44px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .view-extras {
+    top: 214px;
+  }
+  .views-menu > .btn,
+  .notepad-toggle {
+    min-height: 34px;
+    font-size: 12px;
+    padding: 0 10px;
+  }
+
+  /* Callout cards: one slim row. */
+  .callout-strip {
+    gap: 6px;
+    padding: 4px 6px;
+  }
+  .callout-card {
+    width: 168px;
+    border-top-width: 2px;
+  }
+  .card-main {
+    min-height: 0;
+    gap: 0;
+    padding: 4px 28px 4px 8px;
+  }
+  .card-title {
+    font-size: 11px;
+  }
+  .card-value {
+    font-size: 15px;
+    line-height: 1.2;
+  }
+  .card-tol,
+  .card-by {
+    font-size: 10px;
+  }
+  .card-note {
+    font-size: 12px;
+    -webkit-line-clamp: 1;
+  }
+  .card-edit {
+    width: 26px;
+    height: 26px;
+    top: 2px;
+    right: 2px;
+  }
+  .strip-buttons {
+    gap: 4px;
+    padding: 0 4px 0 8px;
+  }
+  .strip-buttons .btn {
+    min-height: 30px;
+    min-width: 0;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .viewport.has-strip .result-card {
+    bottom: calc(126px + env(safe-area-inset-bottom));
+  }
+}
+.brand-edit,
+.brand .share-backdrop {
+  color: var(--text);
+  font-weight: 600;
+  white-space: normal;
+}
+@media (max-width: 760px) {
+  /* Phone cards: number, value and tolerance on one row; the note below. */
+  .card-main {
+    grid-template-columns: auto auto 1fr;
+    align-items: baseline;
+    column-gap: 6px;
+  }
+  .card-head {
+    grid-column: 1;
+    align-self: center;
+  }
+  .card-head .card-title {
+    display: none;
+  }
+  .card-value {
+    grid-column: 2;
+  }
+  .card-tol {
+    grid-column: 3;
+  }
+  .card-note,
+  .card-by {
+    grid-column: 1 / -1;
+  }
+  /* A note-only card: its note sits beside the number. */
+  .card-head + .card-note {
+    grid-column: 2 / -1;
+  }
+  /* Stacked split view: the cards matter more than the notes button. */
+  .main.split .view-extras {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .callout-card {
+    width: auto;
+    min-width: 140px;
+    max-width: 250px;
+  }
+  .card-value,
+  .card-tol {
+    white-space: nowrap;
+  }
+  .print-controls,
+  .print-tools {
+    padding: 2px 4px;
+    gap: 2px;
+    font-size: 12px;
+  }
+  .print-controls .btn,
+  .print-tools .btn {
+    min-height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+}
+
+/* Tab bar: the tabs scroll, Split stays pinned at the right (user request). */
+.workspace-tabs {
+  overflow: hidden;
+  gap: 6px;
+}
+.ws-scroll {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.ws-split.ws-pinned {
+  margin-left: 0;
+  flex: none;
+  box-shadow: -10px 0 10px -4px var(--surface);
+}
+.ws-scroll .ws-default {
+  margin-left: auto;
+  padding-left: 8px;
+}
+
+/* Show all / Hide all: one toggle, the first item of the card list (user request). */
+.strip-toggle {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 64px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.strip-toggle.off {
+  color: var(--muted);
+}
+.st-eye {
+  font-size: 15px;
+  line-height: 1;
+}
+
+@media (max-width: 760px) {
+  .strip-toggle {
+    min-width: 52px;
+    padding: 2px 6px;
+    font-size: 10px;
+  }
+  .st-eye {
+    font-size: 12px;
+  }
+  .ws-split.ws-pinned {
+    padding: 2px 10px;
+  }
+  /* Callout cards, smaller still (user request). */
+  .callout-card {
+    min-width: 120px;
+    max-width: 210px;
+  }
+  .card-main {
+    padding: 3px 24px 3px 6px;
+    column-gap: 4px;
+  }
+  .card-value {
+    font-size: 12.5px;
+  }
+  .card-tol {
+    font-size: 9.5px;
+  }
+  .card-note {
+    font-size: 10.5px;
+    line-height: 1.25;
+  }
+  .card-by {
+    font-size: 9px;
+  }
+  .card-head .balloon-chip {
+    width: 18px;
+    height: 18px;
+    font-size: 10px;
+    border-width: 1.5px;
+  }
+  .card-edit {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+  }
+  .callout-strip {
+    gap: 4px;
+    padding: 3px 4px;
+  }
+  .viewport.has-strip .result-card {
+    bottom: calc(104px + env(safe-area-inset-bottom));
+  }
+}
+/* The toggle is a snap point too, or the strip snaps past it and it can't be scrolled back to. */
+.strip-toggle {
+  scroll-snap-align: start;
 }

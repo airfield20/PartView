@@ -39,15 +39,16 @@ for (const target of targets) {
       expect((await camera(page)).dist).toBeLessThan(orbited.dist * 0.9);
     });
 
-    test('buttons are at least 48 px and the open file shows in the header', async ({ page }) => {
+    test('buttons are finger-sized and the open file shows in the header', async ({ page }) => {
       await openApp(page, target.url());
       // View cube corner spheres are the one exception: 30 px, so they don't cover the cube's faces.
       const c = (await page.getByTestId('view-corner-top-front-right').boundingBox())!;
       expect(Math.min(c.width, c.height)).toBeGreaterThanOrEqual(30);
-      for (const id of ['open-files', 'fit-view', 'projection-ortho', 'projection-persp', 'share-open']) {
+      // Compact phone layout (user request after M9): header buttons 38 px, camera controls 34 px.
+      for (const [id, min] of [['open-files', 38], ['share-open', 38], ['fit-view', 34], ['projection-ortho', 34], ['projection-persp', 34]] as const) {
         const b = (await page.getByTestId(id).boundingBox())!;
-        expect(b.height, id).toBeGreaterThanOrEqual(48);
-        expect(b.width, id).toBeGreaterThanOrEqual(48);
+        expect(b.height, id).toBeGreaterThanOrEqual(min);
+        expect(b.width, id).toBeGreaterThanOrEqual(min);
       }
       await expect(page.getByTestId('file-empty')).toBeVisible();
       await page.getByTestId('file-input').setInputFiles(STEP_FILE);

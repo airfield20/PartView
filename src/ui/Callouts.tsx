@@ -345,14 +345,20 @@ export function CalloutStrip() {
   if (callouts.length === 0) return null;
   return (
     <div class="callout-strip" role="region" aria-label="Callouts" data-testid="callout-strip" ref={strip}>
-      <div class="strip-buttons">
-        <button type="button" class={`btn small ${visible ? 'on' : ''}`} onClick={() => setAllCallouts(true)} data-testid="callouts-show-all" aria-pressed={visible}>
-          Show all
-        </button>
-        <button type="button" class={`btn small ${!visible ? 'on' : ''}`} onClick={() => setAllCallouts(false)} data-testid="callouts-hide-all" aria-pressed={!visible}>
-          Hide all
-        </button>
-      </div>
+      {/* One button, the first item of the list (user request): it scrolls with the cards and hides none of them. */}
+      <button
+        type="button"
+        class={`strip-toggle${visible ? '' : ' off'}`}
+        onClick={() => setAllCallouts(!visible)}
+        aria-pressed={!visible}
+        data-testid="callouts-toggle-all"
+        title={visible ? 'Hide every balloon and see the whole part' : 'Show every balloon'}
+      >
+        <span class="st-eye" aria-hidden="true">
+          {visible ? '◉' : '○'}
+        </span>
+        {visible ? 'Hide all' : 'Show all'}
+      </button>
       {callouts.map((c) => (
         <div key={c.id} data-id={c.id} class={`callout-card sev-${c.severity}${selected === c.id ? ' on' : ''}`} data-testid={`callout-card-${c.n}`}>
           <button type="button" class="card-main" onClick={() => showCallout(c.id)} aria-label={`Callout ${c.n}: ${calloutTitle(c)} ${valueText(c, units)}`}>

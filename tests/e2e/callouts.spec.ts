@@ -106,14 +106,16 @@ for (const target of targets) {
       expect(c3.dir[0]).toBeGreaterThan(0.3);
 
       // Hide all: no balloons, corner view fitted; Show all: back.
-      await m.getByTestId('callouts-hide-all').tap();
+      await expect(m.getByTestId('callouts-toggle-all')).toHaveText(/Hide all/);
+      await m.getByTestId('callouts-toggle-all').tap();
       await expect(balloons(m)).toHaveCount(0);
       await settle(m);
       const iso = await camera(m);
       expect(iso.dir[0]).toBeGreaterThan(0.4);
       expect(iso.dir[1]).toBeLessThan(-0.4);
       expect(iso.dir[2]).toBeGreaterThan(0.3);
-      await m.getByTestId('callouts-show-all').tap();
+      await expect(m.getByTestId('callouts-toggle-all')).toHaveText(/Show all/);
+      await m.getByTestId('callouts-toggle-all').tap();
       await expect(balloons(m)).toHaveCount(3);
 
       // The notepad: folded on a phone; "Notes" opens it.

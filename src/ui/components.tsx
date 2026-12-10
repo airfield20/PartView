@@ -5,6 +5,7 @@
 import { WorkspaceTabs } from './PrintPane';
 import { PrintArea } from './PrintArea';
 import { importersRef } from './importersRef';
+import { BrandArea, useBrandEffects } from './BrandSettings';
 import { isPrintType } from '../prints/printImporter';
 import { isOn3d } from '../callouts/model';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -56,6 +57,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
     return c !== undefined && c !== 'none';
   });
   importersRef.current = importers;
+  useBrandEffects();
   const tab = useStore(activeTab);
   const split = useStore((s) => s.workspace.split);
   const hasModel = useStore(hasModelFile);
@@ -153,17 +155,14 @@ function TopBar({ onOpen, onPick, onShare }: { onOpen: (files: File[]) => void; 
     const id = shownModelId(s);
     return id ? String(s.loaded[id]?.info?.fileUnits ?? '') : '';
   });
+  const brandTitle = useStore((s) => s.manifest.brand?.title);
   useEffect(() => {
-    document.title = title;
-  }, [title]);
+    // The author's page title, when set, names the browser tab (user request).
+    document.title = brandTitle || title;
+  }, [title, brandTitle]);
   return (
     <header class="topbar">
-      <div class="brand" aria-label="CAD Share Viewer">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-          <path d="M12 2 3 7v10l9 5 9-5V7l-9-5Zm0 0v10m0 0 9-5m-9 5-9-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
-        </svg>
-        <span class="brand-name">CAD Share Viewer</span>
-      </div>
+      <BrandArea />
       <div class="doc-title" data-testid="doc-title" title={title}>
         {title}
       </div>

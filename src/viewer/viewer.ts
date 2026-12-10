@@ -46,11 +46,11 @@ import { faceOfTriangle, type StepModel } from '../importers/stepModel';
 import { demoModel } from './demoModel';
 
 const BACKGROUND = 0x161b22;
-const MODEL_COLOR = 0x9fb2c6;
-const EDGE_COLOR = 0x0b0f14;
+/** Theme colours (user request: themes). Set with Viewer.setPalette; defaults are the dark theme. */
+const pal = { bg: BACKGROUND, model: 0x9fb2c6, edge: 0x0b0f14, wire: 0xc9d4e0, grid1: 0x3b4450, grid2: 0x262d36 };
+const MODEL_COLOR = 0x9fb2c6; // key of the shared default-colour material; its colour follows the theme
 const ISO_DIR = new Vector3(1, -1, 0.8).normalize();
 const HIGHLIGHT = 0xffb02e;
-const WIRE_COLOR = 0xc9d4e0;
 const HOVER = 0xffd88a;
 /** Second pick, and a datum. */
 const HIGHLIGHT_B = 0x4fb3ff;
@@ -165,7 +165,7 @@ export class Viewer {
     Viewer.live++;
     this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.setClearColor(BACKGROUND);
+    this.renderer.setClearColor(pal.bg);
     const canvas = this.renderer.domElement;
     canvas.setAttribute('aria-label', '3D view. Drag to orbit, right-drag or two fingers to pan, wheel or pinch to zoom.');
     canvas.setAttribute('role', 'img');
@@ -176,7 +176,8 @@ export class Viewer {
     });
     container.appendChild(canvas);
 
-    this.scene.background = new Color(BACKGROUND);
+    this.scene.background = new Color(pal.bg);
+    Viewer.all.add(this);
     this.persp = new PerspectiveCamera(35, 1, 0.1, 100000);
     this.ortho = new OrthographicCamera(-50, 50, 50, -50, 0.1, 100000);
     for (const c of [this.persp, this.ortho]) c.up.set(0, 0, 1);
@@ -310,7 +311,8 @@ export class Viewer {
     const extent = Math.max(size.x, size.y, 1e-3);
     const step = niceStep(extent / 5);
     const half = Math.ceil((extent * 1.5) / 2 / step) * step;
-    const grid = new GridHelper(half * 2, Math.round((half * 2) / step), 0x3b4450, 0x262d36);
+    const grid = new GridHelper(half * 2, Math.round((half * 2) / step), pal.grid1, pal.grid2);
+    this.gridSpec = { half, step, z: box.min.z - extent * 1e-4, x: snap(sphere.center.x, step), y: snap(sphere.center.y, step) };
     grid.rotation.x = Math.PI / 2; // into the XY plane (Z up)
     grid.position.set(snap(sphere.center.x, step), snap(sphere.center.y, step), box.min.z - extent * 1e-4);
     const triadLen = Math.max(extent * 0.25, 1e-3);
@@ -628,8 +630,8 @@ export class Viewer {
     if (this.drawingMode) return; // drawing views keep their own look
     const wire = this.display.style === 'wireframe';
     // With no faces behind them, dark edges would vanish into the background: draw them light.
-    edgeMaterial().color.setHex(wire ? WIRE_COLOR : EDGE_COLOR);
-    vertexMaterial().color.setHex(wire ? WIRE_COLOR : EDGE_COLOR);
+    edgeMaterial().color.setHex(wire ? pal.wire : pal.edge);
+    vertexMaterial().color.setHex(wire ? pal.wire : pal.edge);
     for (const o of this.content.children) {
       if (isFaces(o)) {
         o.visible = !wire;
@@ -1077,6 +1079,7 @@ export class Viewer {
     this.resizeObserver.disconnect();
     this.controls.dispose();
     // Shared materials outlive a viewer while others (drawing views) still use them.
+    Viewer.all.delete(this);
     const last = --Viewer.live === 0;
     this.scene.traverse((o) => disposeObject(o, last));
     this.labelLayer.remove();
@@ -1096,6 +1099,34 @@ export class Viewer {
 
   /** Viewers alive on the page (the 3D view, drawing views, thumbnail makers). */
   private static live = 0;
+  private static all = new Set<Viewer>();
+  private gridSpec: { half: number; step: number; z: number; x: number; y: number } | null = null;
+
+  /** Theme colours for every 3D view (drawing views keep their paper look). Colours as '#rrggbb'. */
+  static setPalette(p: { bg: string; model: string; edge: string; wire: string; grid1: string; grid2: string }): void {
+    const n = (h: string) => parseInt(h.slice(1), 16);
+    Object.assign(pal, { bg: n(p.bg), model: n(p.model), edge: n(p.edge), wire: n(p.wire), grid1: n(p.grid1), grid2: n(p.grid2) });
+    modelMaterial(MODEL_COLOR).color.setHex(n(p.model));
+    for (const v of Viewer.all) v.applyPalette();
+  }
+
+  private applyPalette(): void {
+    if (this.drawingMode) return;
+    this.scene.background = new Color(pal.bg);
+    this.renderer.setClearColor(pal.bg);
+    // The grid: rebuilt in the new colours, same size and place.
+    const g = this.gridSpec;
+    const old = this.helpers.children.find((o) => o instanceof GridHelper);
+    if (g && old) {
+      const grid = new GridHelper(g.half * 2, Math.round((g.half * 2) / g.step), pal.grid1, pal.grid2);
+      grid.rotation.x = Math.PI / 2;
+      grid.position.set(g.x, g.y, g.z);
+      this.helpers.remove(old);
+      disposeObject(old);
+      this.helpers.add(grid);
+    }
+    this.applyDisplay();
+  }
 
   /**
    * Fat-line materials are shared between viewers, and each draws at its canvas size: set it just
@@ -1208,7 +1239,7 @@ function dotTexture(): CanvasTexture {
 
 function vertexMaterial(): PointsMaterial {
   if (!sharedVertexMaterial) {
-    sharedVertexMaterial = new PointsMaterial({ color: EDGE_COLOR, size: VERTEX_PX, sizeAttenuation: false, map: dotTexture(), alphaTest: 0.5, transparent: true });
+    sharedVertexMaterial = new PointsMaterial({ color: pal.edge, size: VERTEX_PX, sizeAttenuation: false, map: dotTexture(), alphaTest: 0.5, transparent: true });
     sharedVertexMaterial.userData.shared = true;
   }
   return sharedVertexMaterial;
@@ -1249,7 +1280,7 @@ function isFaces(o: Object3D): o is Mesh {
 function modelMaterial(color: number): MeshStandardMaterial {
   let m = sharedMaterials.get(color);
   if (!m) {
-    m = newModelMaterial(color);
+    m = newModelMaterial(color === MODEL_COLOR ? pal.model : color);
     m.userData.shared = true;
     sharedMaterials.set(color, m);
   }
@@ -1258,7 +1289,7 @@ function modelMaterial(color: number): MeshStandardMaterial {
 
 function edgeMaterial(): LineMaterial {
   if (!sharedEdgeMaterial) {
-    sharedEdgeMaterial = new LineMaterial({ color: EDGE_COLOR, linewidth: EDGE_PX });
+    sharedEdgeMaterial = new LineMaterial({ color: pal.edge, linewidth: EDGE_PX });
     sharedEdgeMaterial.userData.shared = true;
   }
   return sharedEdgeMaterial;

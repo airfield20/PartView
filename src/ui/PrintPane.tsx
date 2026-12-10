@@ -410,7 +410,9 @@ export function WorkspaceTabs() {
   const go = (t: string) => store.dispatch({ type: 'workspace/tab', tab: t });
   const icon = (t: string) => (t === 'pdf' ? '📄' : t === 'dxf' ? '📐' : t === 'drawing' ? '✏' : '🖼');
   return (
-    <div class="workspace-tabs" role="tablist" aria-label="Model and prints" data-testid="workspace-tabs">
+    <div class="workspace-tabs" data-testid="workspace-tabs">
+      {/* The tabs scroll; Split stays pinned on the right so it's always in sight (user request). */}
+      <div class="ws-scroll" role="tablist" aria-label="Model and prints">
       {hasModel && (
         <button type="button" role="tab" aria-selected={active === 'model'} class={`ws-tab ${active === 'model' || (split && hasModel) ? 'on' : ''}`} onClick={() => go('model')} data-testid="tab-model">
           <span aria-hidden="true">⬡</span> 3D model {def === 'model' && <span class="ws-star" title="The machinist opens on this">★</span>}
@@ -425,21 +427,6 @@ export function WorkspaceTabs() {
         </span>
       ))}
       {make}
-      {hasModel && (
-        <button
-          type="button"
-          class={`ws-split ${split ? 'on' : ''}`}
-          aria-pressed={split}
-          onClick={() => {
-            store.dispatch({ type: 'workspace/split', split: !split });
-            if (!split && active === 'model') go(prints[0].id);
-          }}
-          data-testid="tab-split"
-          title="Model and print together: side by side in landscape, stacked in portrait"
-        >
-          <span aria-hidden="true">◫</span> Split
-        </button>
-      )}
       {mode === 'author' && (
         <label class="ws-default" title="What the machinist sees first">
           Opens on
@@ -456,6 +443,22 @@ export function WorkspaceTabs() {
             ))}
           </select>
         </label>
+      )}
+      </div>
+      {hasModel && (
+        <button
+          type="button"
+          class={`ws-split ws-pinned ${split ? 'on' : ''}`}
+          aria-pressed={split}
+          onClick={() => {
+            store.dispatch({ type: 'workspace/split', split: !split });
+            if (!split && active === 'model') go(prints[0].id);
+          }}
+          data-testid="tab-split"
+          title="Model and print together: side by side in landscape, stacked in portrait"
+        >
+          <span aria-hidden="true">◫</span> Split
+        </button>
       )}
     </div>
   );

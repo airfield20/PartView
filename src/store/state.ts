@@ -6,6 +6,7 @@
  * All state is plain, serializable data; file bytes live in ./content.ts.
  */
 import { renumber, type Callout } from '../callouts/model';
+import type { Brand } from '../ui/brand';
 import type { Progress } from '../workers/protocol';
 
 export type LengthUnit = 'mm' | 'in';
@@ -50,6 +51,8 @@ export interface Manifest {
   callouts?: Callout[];
   /** The author's general notes for the machinist (M8). */
   notepad?: string;
+  /** The author's icon, page title and theme (user request); shown in every copy of the part. */
+  brand?: Brand;
   /** What the machinist sees first: the 3D model, or a print (its manifest file id) (M9). */
   defaultView?: string;
   /** Reserved for M10 (replies). */
@@ -196,6 +199,7 @@ export type Action =
   | { type: 'views/add'; view: SavedView }
   | { type: 'views/rename'; index: number; name: string }
   | { type: 'views/remove'; index: number }
+  | { type: 'brand/set'; brand: Brand | undefined }
   | { type: 'workspace/tab'; tab: string }
   | { type: 'workspace/split'; split: boolean }
   | { type: 'workspace/page'; file: string; page: number }
@@ -332,6 +336,8 @@ export function reducer(state: State, action: Action): State {
       };
     case 'views/remove':
       return { ...state, manifest: { ...state.manifest, views: (state.manifest.views ?? []).filter((_, i) => i !== action.index) } };
+    case 'brand/set':
+      return { ...state, manifest: { ...state.manifest, brand: action.brand } };
     case 'workspace/tab':
       return state.workspace.tab === action.tab ? state : { ...state, workspace: { ...state.workspace, tab: action.tab } };
     case 'workspace/split':

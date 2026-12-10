@@ -7,6 +7,7 @@
  * Pure apart from the injected compressors, so it runs in the codec worker and in Node tests alike.
  * Encryption (M6) goes between compression and the header.
  */
+import { brandJson, parseBrand } from '../ui/brand';
 import type { Manifest, ManifestFile, SavedView } from '../store/state';
 import { calloutJson, parseCallouts } from '../callouts/model';
 import { decodeBase64url, encodeBase64url } from './base64url';
@@ -56,6 +57,8 @@ export function manifestJson(m: Manifest): string {
   if (m.start) o.start = view(m.start);
   o.callouts = (m.callouts ?? []).map(calloutJson);
   if (m.notepad) o.notepad = m.notepad;
+  const brand = brandJson(m.brand);
+  if (brand) o.brand = brand;
   if (m.defaultView) o.defaultView = m.defaultView;
   o.replies = m.replies ?? [];
   return JSON.stringify(o);
@@ -140,6 +143,8 @@ export function parseManifest(json: string): Manifest {
   };
   if (m.start && vec3(m.start.cam) && vec3(m.start.target)) out.start = { name: String(m.start.name ?? 'Opening view'), cam: m.start.cam, target: m.start.target, ortho: !!m.start.ortho };
   if (typeof m.notepad === 'string' && m.notepad) out.notepad = m.notepad.slice(0, 4000);
+  const brand = parseBrand(m.brand);
+  if (brand) out.brand = brand;
   if (typeof m.defaultView === 'string' && m.defaultView && (m.defaultView === 'model' || files.some((f) => f.id === m.defaultView))) out.defaultView = m.defaultView;
   return out;
 }
