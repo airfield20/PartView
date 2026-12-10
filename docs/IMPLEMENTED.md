@@ -56,12 +56,12 @@ New M9 e2e tests (both builds, desktop and phone): STEP + 2-page PDF + DXF + ima
 
 | # | Check | Result | Tester / device |
 |---|---|---|---|
-| 1 | Test parts → Parts with prints: every tab opens; PDF pages, zoom, pinch on a phone | Not yet tested | |
-| 2 | DXF: tap circles, lines, two holes; Add callout | Not yet tested | |
-| 3 | ＋ Drawing: pictures in the picker; make a drawing; measure on it; Add callout | Not yet tested | |
-| 4 | Pin a 3D callout on the PDF; tap the pin; tap the card | Not yet tested | |
-| 5 | Split: landscape side by side, portrait stacked (turn the phone) | Not yet tested | |
-| 6 | Opens on: share, open the link or file, it starts on that print | Not yet tested | |
+| 1 | Test parts → Parts with prints: every tab opens; PDF pages, zoom, pinch on a phone | **Pass** | User |
+| 2 | DXF: tap circles, lines, two holes; Add callout | **Pass** | User |
+| 3 | ＋ Drawing: pictures in the picker; make a drawing; measure on it; Add callout | **Pass** | User |
+| 4 | Pin a 3D callout on the PDF; tap the pin; tap the card | **Pass** | User |
+| 5 | Split: landscape side by side, portrait stacked (turn the phone) | **Pass** | User |
+| 6 | Opens on: share, open the link or file, it starts on that print | **Pass** | User |
 | 7 | Open *Flange with prints.PartView.html* on a phone | Not yet tested | |
 | 8 | Lexend reads well; nothing looks out of place | Not yet tested | |
 
