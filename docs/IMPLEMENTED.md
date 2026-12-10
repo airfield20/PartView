@@ -128,7 +128,7 @@ M11 — compare its plan with the current UI first; then M6, M10, M12, M13.
 | Suite | Result |
 |---|---|
 | Unit | **158 passed**. New (`tests/unit/callouts.test.ts`): callouts round-trip through package JSON with their values; damaged callouts dropped, numbers made consecutive, notes clamped; tolerance text (±, +/−, limits, spec); store actions (add, edit, move, remove, notepad, views, fly-to; closing the part clears them); a full package with callouts, notepad, views and opening view decodes identically; M5-style manifests encode exactly as before |
-| No-external-URL check | Pass (pdf.js XML namespace names and two dummy URL-parsing bases allowed: never fetched) |
+| No-external-URL check | Pass |
 | E2E, single-file build, desktop + phone | **93 passed** |
 | E2E, hosted build, desktop + phone | **94 passed** |
 
@@ -283,7 +283,7 @@ Run on 2026-12-10 (Chrome for Testing, software WebGL).
 |---|---|
 | Typecheck (strict) | Pass |
 | Unit (Vitest) | **149 passed**. New for M5: base64url (every length, RFC 4648 vectors, tolerant of line breaks and padding); header (version, codec, flags; newer versions refused with a message); container (round trip, truncation); packages round-trip with both codecs, Brotli at least 15 % smaller than deflate, deterministic output, cut-off and altered links give readable errors; manifest validation; **golden vectors decode identically and are unchanged**; tier table, preselection, rich-link and Markdown escaping |
-| No-external-URL check | Pass (pdf.js XML namespace names and two dummy URL-parsing bases allowed: never fetched) |
+| No-external-URL check | Pass |
 | E2E, Chromium desktop + Pixel 7, hosted + single-file | **171 passed, 0 failed, 0 flaky**, 53 skipped by design (includes the M4 long-task checks, passing with the layer fix) |
 
 Re-run after the QA changes (header, share grid, layout), split so no single run takes more than about 6 minutes: single-file build, desktop **52 passed** and phone **33 passed**; hosted build, desktop and phone **86 passed**; unit **149 passed**. No failures.
@@ -380,7 +380,7 @@ Run on 2026-12-10 (Chrome for Testing, software WebGL).
 | Typecheck (strict) | Pass |
 | Unit (Vitest) | **125 passed**. New: `tests/unit/measure.test.ts` runs the 51 reference cases through the real pick flow and tools (every tool, all 7 good test parts) and checks each value to 0.001; the pick flow (refusals, restart, datum, empty space, duplicates) on the demo box |
 | Reference values | `tools/m4_measure_truth.py` picks faces, edges and corners by geometry and computes each value with OpenCascade (BRepAdaptor parameters, GCPnts lengths, gp and BRepExtrema distances, UV extents), independently of the app's code; every value is also asserted against the part's design value. Output: `test-files/expected/measurements.json` |
-| No-external-URL check | Pass (pdf.js XML namespace names and two dummy URL-parsing bases allowed: never fetched) |
+| No-external-URL check | Pass |
 | E2E, Chromium desktop + Pixel 7, hosted + single-file | **146 passed, 4 failed, 38 skipped** on the M4 build. The 4 failures were long-task checks: 52–61 ms spent compositing page layers (no app code), intermittent under parallel load (1 in 12 on a rerun). Fixed in the M5 build: the empty dimension-label layer is hidden and labels no longer force their own layers. See M5 for the run with the fix. |
 
 New M4 e2e tests (both builds): one tap on the cube's hole → "Ø 20.000 mm" with a dimension label; face to face across the demo box → 50.000 mm, then 1.969 in and 1.9685 in with one more decimal (card, label and badge); a tool refuses a flat face with a hint; bounding box of the flange with three labels; point to point and datum between corners, datum kept after tapping empty space; hover previews only what the tool accepts. M3 picking tests now read the smart-pick card.
@@ -468,7 +468,7 @@ Run on 2026-12-09 (Chrome for Testing 158, software WebGL).
 |---|---|
 | Typecheck (strict) | Pass |
 | Unit (Vitest) | **53 passed**. New: every generated corpus part extracted in Node with the app's code and compared face by face with the OpenCascade ground truth (types and parameters within 10⁻³ mm / 10⁻³°, circle radii and line lengths, exact bounding box); cube topology (8 corners, 12 × 50 mm edges, 2 × R10 circles, every edge between 2 faces); circle fit; readable error for a damaged file |
-| No-external-URL check | Pass (pdf.js XML namespace names and two dummy URL-parsing bases allowed: never fetched) |
+| No-external-URL check | Pass |
 | E2E, Chromium desktop + Pixel 7, hosted + single-file | **114 passed, 0 failed, 0 flaky**, 30 skipped by design |
 | E2E, Firefox and WebKit | Not run here; configured for CI |
 
