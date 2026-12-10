@@ -61,6 +61,12 @@ export interface Workspace {
   /** 'model', or a print's file id. */
   tab: string;
   split: boolean;
+  /** Page shown for each print (1-based; absent = 1). */
+  pages: Record<string, number>;
+  /** A point to bring into view on a print (from a callout card); seq changes each time. */
+  focus: { file: string; page: number; xy: [number, number]; seq: number } | null;
+  /** Placing a callout's pin: the next tap on a print sets it. */
+  pinning: string | null;
 }
 
 /** What the screen shows of the callouts (session only, not packaged). */
@@ -157,7 +163,7 @@ export const initialState = (): State => ({
   mode: 'author',
   openView: null,
   calloutUi: { selected: null, visible: true, panel: false, editing: null, notepad: true },
-  workspace: { tab: 'model', split: false },
+  workspace: { tab: 'model', split: false, pages: {}, focus: null, pinning: null },
   flyTo: null,
   tasks: [],
   notices: [],
@@ -192,6 +198,9 @@ export type Action =
   | { type: 'views/remove'; index: number }
   | { type: 'workspace/tab'; tab: string }
   | { type: 'workspace/split'; split: boolean }
+  | { type: 'workspace/page'; file: string; page: number }
+  | { type: 'workspace/focus'; file: string; page: number; xy: [number, number] }
+  | { type: 'workspace/pinning'; id: string | null }
   | { type: 'manifest/defaultView'; view: string | undefined }
   | { type: 'fly/to'; view: SavedView | 'iso' }
   | { type: 'fly/done' }
@@ -230,7 +239,12 @@ export function reducer(state: State, action: Action): State {
       const title = files.length === 0 ? 'Untitled' : state.manifest.title;
       const workspace = state.workspace.tab === action.id ? { ...state.workspace, tab: 'model' } : state.workspace;
       const defaultView = state.manifest.defaultView === action.id ? undefined : state.manifest.defaultView;
-      return { ...state, manifest: { ...state.manifest, title, files, defaultView }, loaded, workspace };
+      // Pins on a closed print go with it; a callout that lived only on that print goes too.
+      let callouts = state.manifest.callouts;
+      if (callouts?.some((c) => c.pin?.file === action.id)) {
+        callouts = renumber(callouts.filter((c) => !(c.pin?.file === action.id && c.on3d === false)).map((c) => (c.pin?.file === action.id ? { ...c, pin: undefined } : c)));
+      }
+      return { ...state, manifest: { ...state.manifest, title, files, defaultView, callouts }, loaded, workspace };
     }
     case 'task/started':
       return { ...state, tasks: [...state.tasks.filter((t) => t.id !== action.task.id), action.task] };
@@ -322,6 +336,19 @@ export function reducer(state: State, action: Action): State {
       return state.workspace.tab === action.tab ? state : { ...state, workspace: { ...state.workspace, tab: action.tab } };
     case 'workspace/split':
       return state.workspace.split === action.split ? state : { ...state, workspace: { ...state.workspace, split: action.split } };
+    case 'workspace/page':
+      return { ...state, workspace: { ...state.workspace, pages: { ...state.workspace.pages, [action.file]: action.page } } };
+    case 'workspace/focus':
+      return {
+        ...state,
+        workspace: {
+          ...state.workspace,
+          pages: { ...state.workspace.pages, [action.file]: action.page },
+          focus: { file: action.file, page: action.page, xy: action.xy, seq: (state.workspace.focus?.seq ?? 0) + 1 },
+        },
+      };
+    case 'workspace/pinning':
+      return { ...state, workspace: { ...state.workspace, pinning: action.id } };
     case 'manifest/defaultView':
       return { ...state, manifest: { ...state.manifest, defaultView: action.view } };
     case 'fly/to':

@@ -2052,3 +2052,169 @@ button {
   color: var(--accent, #4fb3ff);
   white-space: nowrap;
 }
+.print-area-inner {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.print-area-inner.placing .print-canvas {
+  cursor: crosshair;
+}
+.pin {
+  position: absolute;
+  width: 30px;
+  height: 38px;
+  padding: 0;
+  border: none;
+  background: none;
+  transform-origin: 50% 100%;
+  cursor: pointer;
+  z-index: 2;
+}
+.pin::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 2px;
+  height: 12px;
+  background: #e8590c;
+  transform: translateX(-50%);
+}
+.pin-n {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: #c2410c;
+  border: 2.5px solid #e8590c;
+  font: 700 13px/1 'Lexend', system-ui, sans-serif;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.pin.sev-check .pin-n {
+  border-color: #d29922;
+  color: #9a6700;
+}
+.pin.sev-critical .pin-n {
+  border-color: #da3633;
+  color: #b42318;
+}
+.pin.selected .pin-n {
+  background: #e8590c;
+  color: #fff;
+  box-shadow: 0 0 0 4px rgba(232, 89, 12, 0.35);
+}
+.print-tools {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 6px;
+  background: rgba(13, 17, 23, 0.85);
+  border: 1px solid var(--border, #30363d);
+  border-radius: 8px;
+  padding: 4px;
+}
+.print-tools .btn.on {
+  background: var(--accent, #2f81f7);
+  color: #fff;
+}
+.print-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #e8590c;
+  color: #fff;
+  padding: 6px 8px 6px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  z-index: 5;
+  max-width: calc(100% - 20px);
+}
+@media (pointer: coarse) {
+  .pin {
+    width: 36px;
+    height: 46px;
+  }
+  .pin-n {
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
+  }
+}
+.editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.print-area .callout-strip {
+  bottom: env(safe-area-inset-bottom);
+}
+.print-area .author-panel {
+  bottom: 0;
+}
+.print-area.panel-open .print-tools {
+  left: 352px;
+}
+.print-area .view-extras.over-print {
+  top: 10px;
+}
+.sheet > svg.dxf-svg,
+.sheet > svg.sheet-marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.dxf-svg line,
+.dxf-svg circle,
+.dxf-svg path,
+.dxf-svg polyline {
+  stroke-width: 1.1px;
+}
+.sheet > svg.sheet-marks {
+  pointer-events: none;
+}
+.sheet-marks .mark-pick {
+  stroke: #e8590c;
+  stroke-width: 3px;
+  fill: none;
+}
+.sheet-marks .mark-dim {
+  stroke: #1f6feb;
+  stroke-width: 2px;
+  stroke-dasharray: 5 3;
+}
+.pick-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e8590c;
+  border: 2px solid #fff;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+}
+.print-result {
+  left: 10px;
+  top: 10px;
+  bottom: auto;
+  right: auto;
+  width: min(280px, calc(100% - 20px));
+}
+.print-area.panel-open .print-result {
+  left: 352px;
+}

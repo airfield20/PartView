@@ -12,6 +12,7 @@ import { store, useStore } from '../store/store';
 import { fileContent } from '../store/content';
 import { activeTab, hasModelFile } from '../store/state';
 import { openPdf } from '../prints/pdf';
+import { dxfDrawing, sheetFrame, type DxfDrawing, type Shape } from '../prints/dxfSheet';
 
 interface View {
   scale: number;
@@ -26,13 +27,15 @@ export interface SheetApi {
   centreOn(xy: [number, number]): void;
 }
 
-export function PrintPane({ fileId, overlay, onTap, apiRef }: { fileId: string; overlay?: (page: number) => ComponentChildren; onTap?: (xy: [number, number], page: number) => void; apiRef?: { current: SheetApi | null } }) {
+export function PrintPane({ fileId, overlay, onTap, apiRef, tools }: { fileId: string; overlay?: (page: number, scale: number) => ComponentChildren; onTap?: (xy: [number, number], page: number, scale: number) => void; apiRef?: { current: SheetApi | null }; tools?: ComponentChildren }) {
   const file = useStore((s) => s.manifest.files.find((f) => f.id === fileId));
   const info = useStore((s) => s.loaded[fileId]);
   const pane = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 });
-  const [page, setPage] = useState(1);
+  const page = useStore((s) => Math.min(s.workspace.pages[fileId] ?? 1, Math.max(1, Number(s.loaded[fileId]?.info?.pages ?? 1))));
+  const setPage = (f: (p: number) => number) => store.dispatch({ type: 'workspace/page', file: fileId, page: f(page) });
+  const focus = useStore((s) => (s.workspace.focus?.file === fileId ? s.workspace.focus : null));
   const viewRef = useRef(view);
   viewRef.current = view;
   const pages = Number(info?.info?.pages ?? 1);
@@ -60,7 +63,16 @@ export function PrintPane({ fileId, overlay, onTap, apiRef }: { fileId: string; 
     ro.observe(el);
     return () => ro.disconnect();
   }, [size?.w, size?.h]);
-  useEffect(() => setPage(1), [fileId]);
+  // Bring a callout's pin into view (from its card or list row), once the page has its size.
+  useEffect(() => {
+    if (!focus || !size || focus.page !== page) return;
+    const el = pane.current;
+    if (!el) return;
+    const v = viewRef.current;
+    const fitScale = Math.min(el.clientWidth / size.w, el.clientHeight / size.h) * 0.94;
+    const scale = Math.max(v.scale, fitScale * 2);
+    setView({ scale, x: el.clientWidth / 2 - focus.xy[0] * size.w * scale, y: el.clientHeight / 2 - focus.xy[1] * size.h * scale });
+  }, [focus?.seq, size?.w, size?.h, page]);
 
   // Pan (drag), zoom (wheel, pinch), tap (onTap with page coordinates).
   useEffect(() => {
@@ -115,8 +127,8 @@ export function PrintPane({ fileId, overlay, onTap, apiRef }: { fileId: string; 
       pts.delete(e.pointerId);
       if (pts.size < 2) pinch = null;
       if (pts.size === 0 && start && !start.moved && performance.now() - start.t < 600 && onTapRef.current) {
-        const xy = api.toPage(e.clientX, e.clientY);
-        if (xy) onTapRef.current(xy, pageRef.current);
+        const xy = apiNow.current.toPage(e.clientX, e.clientY);
+        if (xy) onTapRef.current(xy, pageRef.current, viewRef.current.scale);
       }
       if (pts.size === 0) start = null;
     };
@@ -137,6 +149,7 @@ export function PrintPane({ fileId, overlay, onTap, apiRef }: { fileId: string; 
       el.removeEventListener('wheel', wheel);
     };
   }, []);
+  const apiNow = useRef<SheetApi>(null as unknown as SheetApi);
   const onTapRef = useRef(onTap);
   onTapRef.current = onTap;
   const pageRef = useRef(page);
@@ -160,6 +173,7 @@ export function PrintPane({ fileId, overlay, onTap, apiRef }: { fileId: string; 
     },
   };
   if (apiRef) apiRef.current = api;
+  apiNow.current = api;
 
   const zoomBy = (f: number) => {
     const el = pane.current;
@@ -179,12 +193,13 @@ export function PrintPane({ fileId, overlay, onTap, apiRef }: { fileId: string; 
         <div class="sheet" style={{ width: `${size?.w ?? 0}px`, height: `${size?.h ?? 0}px`, transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }} data-testid="print-sheet">
           {kind === 'image' && <ImageSheet fileId={fileId} onSize={setSize} />}
           {kind === 'pdf' && <PdfSheet fileId={fileId} page={page} scale={view.scale} onSize={setSize} />}
-          {kind === 'dxf' && <div class="sheet-placeholder">DXF drawings show here in the next build.</div>}
-          {overlay?.(page)}
+          {kind === 'dxf' && <DxfSheet fileId={fileId} onSize={setSize} />}
+          {overlay?.(page, view.scale)}
         </div>
         {info?.status === 'loading' && <div class="print-status">Reading {file?.name}…</div>}
         {info?.status === 'error' && <div class="print-status err">{info.error}</div>}
       </div>
+      {tools}
       <div class="print-controls" role="toolbar" aria-label="Print">
         {pages > 1 && (
           <span class="pages">
@@ -297,6 +312,64 @@ function PdfSheet({ fileId, page, scale, onSize }: { fileId: string; page: numbe
       {err && <div class="sheet-placeholder err">{err}</div>}
     </>
   );
+}
+
+/** A DXF drawing as SVG: vector lines that stay sharp at every zoom (strokes don't scale). */
+function DxfSheet({ fileId, onSize }: { fileId: string; onSize: (s: { w: number; h: number }) => void }) {
+  const [d, setD] = useState<DxfDrawing | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    dxfDrawing(fileId).then(
+      (dd) => {
+        if (!live) return;
+        setD(dd);
+        const f = sheetFrame(dd);
+        onSize({ w: f.w, h: f.h });
+      },
+      (e) => live && setErr(e instanceof Error ? e.message : String(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [fileId]);
+  if (err) return <div class="sheet-placeholder err">This DXF couldn't be drawn: {err}</div>;
+  if (!d) return null;
+  const f = sheetFrame(d);
+  return (
+    <svg class="dxf-svg" viewBox={`${f.x0} ${-f.y1} ${f.W} ${f.H}`} preserveAspectRatio="none" data-testid="dxf-svg" data-shapes={d.shapes.length}>
+      <g transform="scale(1,-1)">{d.shapes.map(drawShape)}</g>
+    </svg>
+  );
+}
+
+function drawShape(s: Shape, i: number) {
+  const dash = 'dash' in s && s.dash ? { 'stroke-dasharray': '6 4' } : {};
+  const common = { stroke: s.color, fill: 'none', 'vector-effect': 'non-scaling-stroke', ...dash };
+  switch (s.k) {
+    case 'line':
+      return <line key={i} x1={s.a[0]} y1={s.a[1]} x2={s.b[0]} y2={s.b[1]} {...common} />;
+    case 'circle':
+      return <circle key={i} cx={s.c[0]} cy={s.c[1]} r={s.r} {...common} />;
+    case 'arc': {
+      const tau = Math.PI * 2;
+      const span = ((((s.a1 - s.a0) % tau) + tau) % tau) || tau;
+      const p0 = [s.c[0] + s.r * Math.cos(s.a0), s.c[1] + s.r * Math.sin(s.a0)];
+      const p1 = [s.c[0] + s.r * Math.cos(s.a0 + span), s.c[1] + s.r * Math.sin(s.a0 + span)];
+      // y is flipped by the group, so counter-clockwise in the drawing is sweep-flag 1 here.
+      return <path key={i} d={`M${p0[0]} ${p0[1]}A${s.r} ${s.r} 0 ${span > Math.PI ? 1 : 0} 1 ${p1[0]} ${p1[1]}`} {...common} />;
+    }
+    case 'poly':
+      return <polyline key={i} points={s.pts.map((p) => `${p[0]},${p[1]}`).join(' ') + (s.closed ? ` ${s.pts[0][0]},${s.pts[0][1]}` : '')} {...common} />;
+    case 'point':
+      return <circle key={i} cx={s.at[0]} cy={s.at[1]} r={0.4} fill={s.color} />;
+    case 'text':
+      return (
+        <text key={i} transform={`translate(${s.at[0]} ${s.at[1]}) rotate(${(s.rot * 180) / Math.PI}) scale(1,-1)`} font-size={s.h} fill={s.color} text-anchor={s.anchor} font-family="Lexend, system-ui, sans-serif">
+          {s.text}
+        </text>
+      );
+  }
 }
 
 /** Tabs over the work area: the 3D model, each print; Split shows model and print together (M9). */

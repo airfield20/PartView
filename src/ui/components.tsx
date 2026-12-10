@@ -2,7 +2,9 @@
  * ui: panels, sheets and dialogs. Components only read the store and dispatch actions
  * (or call boot), never reach into other modules' internals.
  */
-import { PrintPane, WorkspaceTabs } from './PrintPane';
+import { WorkspaceTabs } from './PrintPane';
+import { PrintArea } from './PrintArea';
+import { isOn3d } from '../callouts/model';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
 import { cancelTask } from '../store/tasks';
@@ -73,8 +75,8 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
           <ViewCube viewer={viewer} />
           <DisplayMenu hasColours={hasColours} />
           <ResultCard />
-          {mode === 'author' && <AuthorPanel />}
-          {mode === 'view' && <CalloutStrip />}
+          {showModel && mode === 'author' && <AuthorPanel />}
+          {showModel && mode === 'view' && <CalloutStrip />}
           <ToolStrip />
           <LoadingIndicator />
           <button type="button" class="btn fit-btn" onClick={() => viewerRef.current?.fit()} data-testid="fit-view" title="Fit the part to the view">
@@ -96,7 +98,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
               </button>
             ))}
           </div>
-          {mode === 'view' && (
+          {showModel && mode === 'view' && (
             <div class="view-extras">
               <ViewsMenu />
               <NotepadBox />
@@ -104,8 +106,17 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
           )}
         </section>
         {showPrint && (
-          <section class="print-area" aria-label="Print">
-            <PrintPane key={tab} fileId={tab} />
+          <section class={`print-area${!showModel && panelOpen ? ' panel-open' : ''}${!showModel && hasStrip ? ' has-strip' : ''}`} aria-label="Print">
+            <PrintArea key={tab} fileId={tab} />
+            {/* With the model hidden, the callout list, cards and notepad show over the print. */}
+            {!showModel && mode === 'author' && <AuthorPanel />}
+            {!showModel && mode === 'view' && <CalloutStrip />}
+            {!showModel && mode === 'view' && (
+              <div class="view-extras over-print">
+                <ViewsMenu />
+                <NotepadBox />
+              </div>
+            )}
           </section>
         )}
       </main>
@@ -249,7 +260,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
     const sel = st.calloutUi.selected ? callouts?.find((c) => c.id === st.calloutUi.selected) : undefined;
     if (sel && measure.picks.length === 0) {
       v.setHighlight(sel.refs);
-      const tool = sel.tool ? toolById(sel.tool as ToolId) : null;
+      const tool = sel.tool && sel.tool !== 'print' && isOn3d(sel) ? toolById(sel.tool as ToolId) : null;
       const again = tool && tool.id !== 'note' ? resultFor(tool, currentGeometry(st), sel.refs) : null;
       v.setDimensions(again?.dims ?? [], (val) => formatValue(val, units));
       return;
@@ -264,7 +275,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
     const v = viewerRef.current;
     if (!v) return;
     // Balloons belong to the part: none on the demo box while a shared part is still loading.
-    const list = calloutsVisible && modelId ? callouts ?? [] : [];
+    const list = calloutsVisible && modelId ? (callouts ?? []).filter(isOn3d) : [];
     v.setCallouts(
       list.map((c) => ({ id: c.id, n: c.n, anchor: c.anchor, severity: c.severity, selected: c.id === selectedCallout, by: c.by, label: `${calloutTitle(c)}${c.note ? ` · ${c.note}` : ''}` })),
       (id) => showCallout(id),

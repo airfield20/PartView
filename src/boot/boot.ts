@@ -132,8 +132,8 @@ async function waitFor(cond: () => boolean, ms: number): Promise<void> {
 /** Point callouts pinned to prints at the files' new ids (M9). */
 function remapPins(store: BootDeps['store'], idMap: Map<string, string>): void {
   for (const c of store.getState().manifest.callouts ?? []) {
-    const pin = (c as { pin?: { file: string } }).pin;
-    if (pin && idMap.has(pin.file)) store.dispatch({ type: 'callout/update', id: c.id, patch: { pin: { ...pin, file: idMap.get(pin.file)! } } as never });
+    const pin = c.pin;
+    if (pin && idMap.has(pin.file)) store.dispatch({ type: 'callout/update', id: c.id, patch: { pin: { ...pin, file: idMap.get(pin.file)! } } });
   }
 }
 

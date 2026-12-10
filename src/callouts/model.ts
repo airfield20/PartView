@@ -32,6 +32,13 @@ export interface Tolerance {
   spec?: string;
 }
 
+/** C-6: where a callout's balloon sits on a print: file id, page (1-based), point 0..1 from top left. */
+export interface Pin {
+  file: string;
+  page: number;
+  xy: [number, number];
+}
+
 export interface Callout {
   /** Stable id, never reused in a package. */
   id: string;
@@ -51,7 +58,14 @@ export interface Callout {
   view: CalloutView;
   /** Who added it: the designer, or the machinist (editing in View mode). */
   by: 'author' | 'machinist';
+  /** C-6: its balloon on a print (M9). */
+  pin?: Pin;
+  /** false: made on a print, with no place on the 3D model (anchor and view are placeholders). */
+  on3d?: boolean;
 }
+
+/** The callout has a balloon on the 3D model. */
+export const isOn3d = (c: Callout) => c.on3d !== false;
 
 export const NOTE_MAX = 500;
 
@@ -115,8 +129,11 @@ export function parseCallouts(raw: unknown): Callout[] {
   if (!Array.isArray(raw)) return [];
   const out: Callout[] = [];
   for (const c of raw as any[]) { // eslint-disable-line @typescript-eslint/no-explicit-any
-    if (!c || typeof c.id !== 'string' || (c.kind !== 'measure' && c.kind !== 'note') || !vec3(c.anchor)) continue;
-    if (!c.view || !vec3(c.view.cam) || !vec3(c.view.target)) continue;
+    if (!c || typeof c.id !== 'string' || (c.kind !== 'measure' && c.kind !== 'note')) continue;
+    const pin = parsePin(c.pin);
+    const on3d = c.on3d !== false || !pin;
+    if (on3d && (!vec3(c.anchor) || !c.view || !vec3(c.view.cam) || !vec3(c.view.target))) continue;
+    const view: CalloutView = c.view && vec3(c.view.cam) && vec3(c.view.target) ? { cam: c.view.cam, target: c.view.target, ortho: !!c.view.ortho } : { cam: [100, -100, 80], target: [0, 0, 0], ortho: true };
     const refs: Ref[] = Array.isArray(c.refs)
       ? c.refs
           .filter((r: any) => r && (r.kind === 'face' || r.kind === 'edge' || r.kind === 'vertex') && Number.isInteger(r.id) && vec3(r.point)) // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -143,15 +160,24 @@ export function parseCallouts(raw: unknown): Callout[] {
       ...(typeof c.tool === 'string' ? { tool: c.tool } : {}),
       refs,
       ...(value ? { value } : {}),
-      anchor: c.anchor,
+      anchor: vec3(c.anchor) ? c.anchor : [0, 0, 0],
       note: typeof c.note === 'string' ? c.note.slice(0, NOTE_MAX) : '',
       ...(tol ? { tol } : {}),
       severity: c.severity === 'check' || c.severity === 'critical' ? c.severity : 'info',
-      view: { cam: c.view.cam, target: c.view.target, ortho: !!c.view.ortho },
+      view,
       by: c.by === 'machinist' ? 'machinist' : 'author',
+      ...(pin ? { pin } : {}),
+      ...(on3d ? {} : { on3d: false }),
     });
   }
   return renumber(out);
+}
+
+function parsePin(p: any): Pin | undefined { // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (!p || typeof p.file !== 'string' || !Number.isInteger(p.page) || p.page < 1) return undefined;
+  if (!Array.isArray(p.xy) || p.xy.length !== 2 || !p.xy.every((v: unknown) => typeof v === 'number' && Number.isFinite(v))) return undefined;
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  return { file: p.file, page: p.page, xy: [clamp(p.xy[0]), clamp(p.xy[1])] };
 }
 
 /** A callout as package JSON, with a fixed key order (deterministic packages). */
@@ -176,8 +202,12 @@ export function calloutJson(c: Callout): Record<string, unknown> {
   o.severity = c.severity;
   o.view = { cam: c.view.cam, target: c.view.target, ortho: c.view.ortho };
   o.by = c.by;
+  if (c.pin) o.pin = { file: c.pin.file, page: c.pin.page, xy: [round6(c.pin.xy[0]), round6(c.pin.xy[1])] };
+  if (c.on3d === false) o.on3d = false;
   return o;
 }
+
+const round6 = (v: number) => Math.round(v * 1e6) / 1e6;
 
 /** Callout title for lists and cards: "Hole diameter", or "Note". */
 export function calloutTitle(c: Callout): string {

@@ -9,8 +9,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
 import { NOTEPAD_MAX, type Units } from '../store/state';
-import { NOTE_MAX, calloutTitle, toleranceText, type Callout, type Severity, type Tolerance } from '../callouts/model';
-import { setAllCallouts, showCallout } from '../callouts/actions';
+import { isPrintType } from '../prints/printImporter';
+import { NOTE_MAX, calloutTitle, isOn3d, toleranceText, type Callout, type Severity, type Tolerance } from '../callouts/model';
+import { setAllCallouts, showCallout, startPinning } from '../callouts/actions';
 import { formatValue } from './format';
 import { viewerRef } from './viewerRef';
 import type { Value } from '../measure/measure';
@@ -53,6 +54,10 @@ export function CalloutEditor() {
   const editing = useStore((s) => s.calloutUi.editing);
   const c = useStore((s) => s.manifest.callouts?.find((x) => x.id === s.calloutUi.editing));
   const units = useStore((s) => s.sessionUnits);
+  const files = useStore((s) => s.manifest.files);
+  const hasModel = files.some((f) => !isPrintType(f.type));
+  const hasPrints = files.some((f) => isPrintType(f.type));
+  const pinName = files.find((f) => f.id === c?.pin?.file)?.name;
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!editing) return;
@@ -160,6 +165,7 @@ export function CalloutEditor() {
           </div>
         </div>
 
+        {isOn3d(c) && hasModel && (
         <div class="editor-group">
           <div class="display-label">View</div>
           <p class="share-note">Tapping this callout turns the camera to the view saved with it: the view when it was made.</p>
@@ -175,6 +181,23 @@ export function CalloutEditor() {
             Use the current view
           </button>
         </div>
+        )}
+        {hasPrints && (
+          <div class="editor-group">
+            <div class="display-label">On the prints</div>
+            <p class="share-note">{c.pin ? `Pinned on ${pinName ?? 'a print'}, page ${c.pin.page}.` : 'Not on a print yet.'}</p>
+            <div class="editor-row">
+              <button type="button" class="btn" onClick={() => startPinning(c.id)} data-testid="callout-pin">
+                {c.pin ? 'Move the pin' : 'Pin on a print'}
+              </button>
+              {c.pin && isOn3d(c) && (
+                <button type="button" class="btn" onClick={() => update({ pin: undefined })} data-testid="callout-unpin">
+                  Remove the pin
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         <div class="editor-actions">
           <button
