@@ -44,7 +44,8 @@ for (const target of targets) {
       await expect(page.getByTestId('share-chat')).toHaveAttribute('data-recommended', 'yes');
       await expect(page.getByTestId('share-email')).toHaveAttribute('data-fits', 'yes');
       await expect(page.getByTestId('share-web')).toHaveAttribute('data-fits', 'yes');
-      await expect(page.getByTestId('share-html')).toBeDisabled();
+      await expect(page.getByTestId('share-html')).toBeEnabled(); // any size (M7), not recommended while the link fits
+      await expect(page.getByTestId('share-html')).toHaveAttribute('data-recommended', 'no');
       await expect(page.getByTestId('share-ai')).toBeEnabled();
       await expect(page.getByTestId('share-qr')).toHaveCount(0);
       // Order: Teams or Slack, HTML file, Email, Embed in a web page.

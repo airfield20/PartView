@@ -22,6 +22,11 @@ export type CodecWorkerOps = {
       breakdown: { id: string; bytes: number }[];
     };
   };
+  /** The hosted site's export template, fetched here so its 11 MB never pass through the main thread. */
+  template: {
+    payload: { url: string };
+    result: { blob: Blob; bodyEnd: number };
+  };
   decode: {
     payload: { fragment: string; wasm: WasmSource | null };
     result: { manifest: Manifest; files: FileBytes[]; codec: CodecId; packageBytes: number };

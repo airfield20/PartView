@@ -4,6 +4,70 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 
 ---
 
+## M7 — HTML export
+
+### Summary
+
+| | |
+|---|---|
+| Milestone | M7 — HTML export |
+| Date | 2026-12-10 |
+| Schedule | Built before M6 at the product owner's request: new order M7 → M8 → M9 → M11 → M6 → M10 → M12 → M13 (noted in the plan) |
+| Deployed URL | Not yet deployed (repo not pushed) |
+| Export size | **10.7 MB plus the package** (the app with its STEP engine; no test parts). The flange example is 10.7 MB |
+
+### What M7 adds
+
+| Item | Built |
+|---|---|
+| HTML export (`src/share/htmlExport.ts`) | The single-file app with the package in `<script type="application/octet-stream" id="pkg">`, as the spec says: complete viewer, WASM inlined, workers from Blob URLs, works offline from `file://`. File name from the link title (letters, digits, spaces, `._-`). Downloaded through the browser. |
+| Template, single file or export | Built from the running document itself: the rendered UI, ready flag, title, test parts and any old package are removed; the two big WASM blocks pass through as they are (never copied into new strings). So an export can export again, from Author mode. |
+| Template, hosted site | The build writes `dist/viewer-template.html` (the single-file app without test parts). The codec worker fetches it and hands back a Blob; slicing a Blob costs nothing (fetching or decoding 11 MB on the main thread took 50–200 ms). |
+| Share panel | The HTML file button works for any part size, and is the one recommended whenever the link is too long for Teams/Slack. It says "Making the file…" while busy, then the file name and size. |
+| Opening an export | Opens in **Machinist View** in the author's units and view, with **Open in Author mode** (already built in M5); no Test parts menu in an export. Works with the network off. |
+| Share note | "Anyone with the link or file can open the part." (passwords postponed) |
+
+### Implemented (spec requirement IDs, changes since M5)
+
+| ID / item | Status | Notes |
+|---|---|---|
+| HTML file mode (complete app, WASM inlined, Blob workers, `#pkg` block, View mode + Open in Author mode) | **Done** | Only the STEP engine and the codec ride along; print libraries come with M9 |
+| Share panel offers the HTML file when a link doesn't fit | **Done** | Recommended automatically |
+| Password-protected exports | Postponed | With M6, after M11 |
+
+### Automated tests
+
+| Suite | Result |
+|---|---|
+| Unit | **149 passed** (share tiers: the HTML file fits any size) |
+| No-external-URL check | Pass (now also scans `dist/viewer-template.html`) |
+| E2E, single-file build, desktop + phone | **91 passed** |
+| E2E, hosted build, desktop + phone | **92 passed** |
+
+New M7 e2e tests (both builds): the flange (link about 8,300 characters) recommends the HTML file; the export runs with **no main-thread task over 50 ms**; the file holds the package block and the STEP engine and **no test parts**; opened from disk **with the network off**, it shows Machinist View, Open in Author mode, no Test parts menu, and a tap on a hole reads its diameter (desktop and phone). Export again from an opened export in Author mode: one package block, no run-time leftovers, about the same size, and the copy measures the cube's box correctly.
+
+### Manual checklist
+
+| # | Check | Result | Tester / device |
+|---|---|---|---|
+| 1 | Open the flange, Share: HTML file is recommended; click it: a file downloads | Not yet tested | |
+| 2 | Email the file (or the attached *Flange example.html*) to yourself; open it on a desktop with Wi-Fi off; measure a hole | Not yet tested | |
+| 3 | Same on an Android phone | Not yet tested | |
+| 4 | Same on an iPhone (open from Mail or Files) | Not yet tested | |
+| 5 | In the opened file, Open in Author mode, then Share → HTML file again | Not yet tested | |
+
+### Known issues
+
+1. **iPhone opening (unknown until tested).** iOS may show an HTML attachment as a preview without running it; opening it in Safari (Share → Open in Safari, or from Files) may be needed. Tracked by check 4.
+2. **10.7 MB per export (by design).** Most of it is the STEP engine. Fine for email (Gmail 25 MB, Outlook usually 20 MB), Teams, Slack and shared drives.
+3. **No password on exports (postponed with M6).** Anyone holding the file can open the part.
+
+### Next
+
+M8 — Callouts and notes.
+
+---
+
 ## M5 — Package format and links
 
 ### Summary

@@ -1,8 +1,9 @@
 /**
  * Share panel (spec: Share panel, M5; layout per user QA 2026-12-10): packs the open part into a
  * package in the codec worker, then offers a grid of ways to send it, each saying whether the link
- * fits: Teams or Slack (recommended), HTML file (any size, M7), Email, Embed in a web page; and a
- * separate "Share with an AI assistant" (Markdown). Passwords arrive in M6.
+ * fits: Teams or Slack (recommended), HTML file (any size, M7; recommended when the link is too
+ * long), Email, Embed in a web page; and a separate "Share with an AI assistant" (Markdown).
+ * Passwords (M6) are postponed until after M11.
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
@@ -12,6 +13,7 @@ import { encodeInWorker, type EncodeResult } from '../codec/client';
 import { CODEC_NAME, CODEC } from '../codec/header';
 import { AI_CHANNEL, fitChannel, fitChannels, preselect, shortfallBytes, type Channel, type ChannelFit } from '../share/tiers';
 import { copyLink, copyText, linkHtml, markdownLink } from '../share/clipboard';
+import { buildHtmlExport, download } from '../share/htmlExport';
 import type { Viewer } from '../viewer/viewer';
 import { formatBytes, formatInt } from './format';
 
@@ -30,6 +32,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
   const [draft, setDraft] = useState(title);
   const [status, setStatus] = useState<Status>({ kind: 'packing' });
   const [copied, setCopied] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const run = useRef(0);
   const dialog = useRef<HTMLDivElement>(null);
 
@@ -96,6 +99,18 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
       );
     } else if (ch.copies === 'snippet') {
       flash((await copyText(linkHtml(url, shownTitle))) ? 'HTML link code copied: paste it into your page.' : 'Copy failed.');
+    } else if (ch.copies === 'file') {
+      if (status.kind !== 'ready' || exporting) return;
+      setExporting(true);
+      try {
+        const file = await buildHtmlExport(status.result.fragment, shownTitle);
+        download(file);
+        flash(`Saved ${file.name} (${formatBytes(file.blob.size)}). Attach it to an email or put it on a shared drive: it opens in any browser, even offline.`);
+      } catch (err) {
+        flash(`Couldn't make the HTML file: ${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        setExporting(false);
+      }
     } else if (ch.copies === 'markdown') {
       flash((await copyText(markdownLink(url, shownTitle))) ? 'Markdown link copied: paste it into the assistant.' : 'Copy failed.');
     }
@@ -128,8 +143,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
               />
             </label>
             <p class="share-note">
-              Opens in <strong>{units.display}</strong> with {units.decimals} decimals, on the current view. Anyone with the link can open the part; password
-              protection arrives in M6.
+              Opens in <strong>{units.display}</strong> with {units.decimals} decimals, on the current view. Anyone with the link or file can open the part.
             </p>
 
             {status.kind === 'packing' && (
@@ -151,7 +165,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
                 <Breakdown result={status.result} />
                 <div class="share-grid" role="group" aria-label="Send by">
                   {fits.map((f) => (
-                    <ShareTile key={f.channel.id} fit={f} recommended={preselect(fits) === f.channel.id} onShare={share} />
+                    <ShareTile key={f.channel.id} fit={f} recommended={preselect(fits) === f.channel.id} busy={f.channel.id === 'html' && exporting} onShare={share} />
                   ))}
                 </div>
                 <AiButton fit={fitChannel(AI_CHANNEL, url.length)} onShare={share} />
@@ -222,15 +236,16 @@ function TileIcon({ id }: { id: string }) {
 }
 
 /** One way to send: icon, name, and whether the link fits; a click copies what that channel takes. */
-function ShareTile({ fit, recommended, onShare }: { fit: ChannelFit; recommended: boolean; onShare: (c: Channel) => void }) {
+function ShareTile({ fit, recommended, busy, onShare }: { fit: ChannelFit; recommended: boolean; busy?: boolean; onShare: (c: Channel) => void }) {
   const ch = fit.channel;
   const soon = !!ch.comingIn;
-  const status = soon ? `${ch.output} · arrives in ${ch.comingIn}` : fit.fits ? ch.output : `Link ${formatInt(fit.over)} characters too long`;
+  const status = busy ? 'Making the file…' : soon ? `${ch.output} · arrives in ${ch.comingIn}` : fit.fits ? ch.output : `Link ${formatInt(fit.over)} characters too long`;
   return (
     <button
       type="button"
       class={`share-tile ${recommended ? 'recommended' : ''} ${soon ? 'soon' : fit.fits ? 'fits' : 'nofit'}`}
-      disabled={soon || !fit.fits}
+      disabled={soon || !fit.fits || busy}
+      aria-busy={busy}
       onClick={() => onShare(ch)}
       data-testid={`share-${ch.id}`}
       data-fits={fit.fits ? 'yes' : 'no'}

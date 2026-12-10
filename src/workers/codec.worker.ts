@@ -68,6 +68,17 @@ serve<CodecWorkerOps>(self as unknown as Port, {
     return { fragment: fragmentFor(pkg), packageBytes: pkg.length, manifest: m, quality, breakdown };
   },
 
+  async template({ url }) {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`the app's export template is missing (HTTP ${r.status})`);
+    const blob = await r.blob();
+    // The last </body>, found in the tail (plain ASCII there, so character and byte offsets agree).
+    const tailStart = Math.max(0, blob.size - 4096);
+    const at = (await blob.slice(tailStart).text()).lastIndexOf('</body>');
+    if (at < 0) throw new Error("the app's export template is damaged");
+    return { blob, bodyEnd: tailStart + at };
+  },
+
   async decode({ fragment, wasm }, ctx) {
     const pkg = bytesFromFragment(fragment);
     if (!pkg) throw new PackageError("This link doesn't hold a package.");

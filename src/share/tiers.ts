@@ -29,7 +29,7 @@ export interface Channel {
   /** The tier the link must fit, or null for any size (HTML file). */
   tier: TierId | null;
   /** What gets copied: a titled link, an HTML snippet, or a Markdown link. */
-  copies: 'rich' | 'snippet' | 'markdown' | null;
+  copies: 'rich' | 'snippet' | 'markdown' | 'file';
   output: string;
   /** Not built yet: the milestone that brings it. */
   comingIn?: string;
@@ -43,7 +43,7 @@ export interface Channel {
  */
 export const CHANNELS: Channel[] = [
   { id: 'chat', label: 'Teams or Slack', tier: 'email', copies: 'rich', output: 'Titled link' },
-  { id: 'html', label: 'HTML file', tier: null, copies: null, output: 'Any size, works offline', comingIn: 'M7' },
+  { id: 'html', label: 'HTML file', tier: null, copies: 'file', output: 'Any size, works offline' },
   { id: 'email', label: 'Email', tier: 'email', copies: 'rich', output: 'Titled link' },
   { id: 'web', label: 'Embed in a web page', tier: 'browser', copies: 'snippet', output: 'HTML link code' },
 ];

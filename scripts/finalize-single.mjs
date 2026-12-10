@@ -68,15 +68,21 @@ const samplesB64 = samplePartsGzip().toString('base64');
 // Brotli WASM for the package codec (M5), the same way.
 const brotli = readFileSync(fileURLToPath(new URL('../node_modules/brotli-wasm/pkg.web/brotli_wasm_bg.wasm', import.meta.url)));
 const brotliB64 = gzipSync(brotli, { level: 9 }).toString('base64');
-html =
-  html.slice(0, bodyEnd) +
+const engines =
   `<script type="application/octet-stream" id="occt-wasm">${wasmB64}</script>\n` +
-  `<script type="application/octet-stream" id="brotli-wasm">${brotliB64}</script>\n` +
-  `<script type="application/octet-stream" id="sample-parts">${samplesB64}</script>\n` +
-  html.slice(bodyEnd);
+  `<script type="application/octet-stream" id="brotli-wasm">${brotliB64}</script>\n`;
+// The export template (M7): the same app without the test parts. HTML exports are this file with a
+// package block added; the hosted site serves it so the app there can export too.
+const template = html.slice(0, bodyEnd) + engines + html.slice(bodyEnd);
+html = html.slice(0, bodyEnd) + engines + `<script type="application/octet-stream" id="sample-parts">${samplesB64}</script>\n` + html.slice(bodyEnd);
 
 const outPath = join(dir, OUT_NAME);
 writeFileSync(outPath, html);
+const hostedDir = fileURLToPath(new URL('../dist/', import.meta.url));
+if (existsSync(hostedDir)) {
+  writeFileSync(join(hostedDir, 'viewer-template.html'), template);
+  console.log(`finalize-single: wrote dist/viewer-template.html (${(template.length / 1024).toFixed(0)} KB) for exports from the hosted site`);
+}
 rmSync(indexPath);
 if (existsSync(join(dir, 'assets'))) rmSync(join(dir, 'assets'), { recursive: true });
 

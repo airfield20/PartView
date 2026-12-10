@@ -51,3 +51,10 @@ export async function decodeInWorker(fragment: string, opts: { onProgress?: (p: 
   w.start();
   return w.call('decode', { fragment, wasm: wasmOnce() }, opts);
 }
+
+/** The hosted export template, fetched in the codec worker (the main thread only gets a Blob handle). */
+export async function templateInWorker(url: string): Promise<{ blob: Blob; bodyEnd: number }> {
+  const w = worker();
+  w.start();
+  return w.call('template', { url });
+}

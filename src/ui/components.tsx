@@ -426,7 +426,12 @@ function FileCard() {
 /** Temporary (manual QA only, removed in the final version): the built-in test parts, in a header dropdown. */
 function TestPartsMenu({ onOpen }: { onOpen: (files: File[]) => void }) {
   const [open, setOpen] = useState(false);
+  const [available, setAvailable] = useState(true);
   const root = useRef<HTMLDivElement>(null);
+  // HTML exports carry no test parts: then there's no menu at all.
+  useEffect(() => {
+    loadSamples().then((p) => setAvailable(p.length > 0), () => setAvailable(false));
+  }, []);
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
@@ -438,6 +443,7 @@ function TestPartsMenu({ onOpen }: { onOpen: (files: File[]) => void }) {
       window.removeEventListener('keydown', esc);
     };
   }, [open]);
+  if (!available) return null;
   return (
     <div class="test-menu" ref={root} onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
       <button type="button" class="btn test-menu-toggle" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="test-parts-toggle" title="Built-in test parts (temporary, for QA)">

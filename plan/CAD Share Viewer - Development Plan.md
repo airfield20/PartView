@@ -59,6 +59,8 @@ M0 is throwaway research (dashed). Foundation and Sharing run strictly in order;
 
 By the end of M4 the app opens a STEP file on a phone and measures it accurately. Nothing is shareable yet.
 
+> **Schedule change (2026-12-10, product owner):** M7, M8 and M9 are mission critical and come next, then M11 (compared against the UI built so far before starting). M6 (passwords) is expected to be rarely used and moves, with M10, M12 and M13, to after M11. New order: M7 → M8 → M9 → M11 → M6 → M10 → M12 → M13.
+
 ### M0 — Spikes (throwaway code, decisions only)
 
 Settle the questions that would change the architecture before writing the real app.

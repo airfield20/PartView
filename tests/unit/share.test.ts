@@ -11,8 +11,9 @@ describe('share tiers (spec: Size budgets, Share panel)', () => {
 
   it('marks each channel fits or not; recommends Teams or Slack, else the HTML file', () => {
     const at = (n: number) => Object.fromEntries(fitChannels(n).map((f) => [f.channel.id, f.fits]));
-    expect(at(8000)).toEqual({ chat: true, html: false, email: true, web: true });
-    expect(at(8001)).toEqual({ chat: false, html: false, email: false, web: true });
+    expect(at(8000)).toEqual({ chat: true, html: true, email: true, web: true });
+    expect(at(8001)).toEqual({ chat: false, html: true, email: false, web: true });
+    expect(at(10_000_000).html).toBe(true); // any size
     expect(preselect(fitChannels(4200))).toBe('chat');
     expect(preselect(fitChannels(9000))).toBe('html');
     expect(fitChannels(9000).find((f) => f.channel.id === 'email')!.over).toBe(1000);
