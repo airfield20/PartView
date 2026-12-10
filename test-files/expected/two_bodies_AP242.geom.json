@@ -1,0 +1,313 @@
+{
+ "file": "two_bodies_AP242.step",
+ "source": "OpenCascade (OCP) BRepAdaptor, units mm",
+ "faces": [
+  {
+   "index": 0,
+   "type": "plane",
+   "params": {
+    "origin": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "normal": [
+     1.0,
+     0.0,
+     -0.0
+    ]
+   },
+   "area": 300.0,
+   "centroid": [
+    0.0,
+    15.0,
+    5.0
+   ],
+   "reversed": true
+  },
+  {
+   "index": 1,
+   "type": "plane",
+   "params": {
+    "origin": [
+     40.0,
+     0.0,
+     0.0
+    ],
+    "normal": [
+     1.0,
+     0.0,
+     -0.0
+    ]
+   },
+   "area": 300.0,
+   "centroid": [
+    40.0,
+    15.0,
+    5.0
+   ],
+   "reversed": false
+  },
+  {
+   "index": 2,
+   "type": "plane",
+   "params": {
+    "origin": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "normal": [
+     -0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "area": 400.0,
+   "centroid": [
+    20.0,
+    0.0,
+    5.0
+   ],
+   "reversed": true
+  },
+  {
+   "index": 3,
+   "type": "plane",
+   "params": {
+    "origin": [
+     0.0,
+     30.0,
+     0.0
+    ],
+    "normal": [
+     -0.0,
+     1.0,
+     0.0
+    ]
+   },
+   "area": 400.0,
+   "centroid": [
+    20.0,
+    30.0,
+    5.0
+   ],
+   "reversed": false
+  },
+  {
+   "index": 4,
+   "type": "plane",
+   "params": {
+    "origin": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ]
+   },
+   "area": 1200.0,
+   "centroid": [
+    20.0,
+    15.0,
+    0.0
+   ],
+   "reversed": true
+  },
+  {
+   "index": 5,
+   "type": "plane",
+   "params": {
+    "origin": [
+     0.0,
+     0.0,
+     10.0
+    ],
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ]
+   },
+   "area": 1200.0,
+   "centroid": [
+    20.0,
+    15.0,
+    10.0
+   ],
+   "reversed": false
+  },
+  {
+   "index": 6,
+   "type": "cylinder",
+   "params": {
+    "axisPoint": [
+     70.0,
+     15.0,
+     0.0
+    ],
+    "axisDir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "radius": 12.0
+   },
+   "area": 2261.9467,
+   "centroid": [
+    70.0,
+    15.0,
+    15.0
+   ],
+   "reversed": false
+  },
+  {
+   "index": 7,
+   "type": "plane",
+   "params": {
+    "origin": [
+     70.0,
+     15.0,
+     30.0
+    ],
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ]
+   },
+   "area": 452.3893,
+   "centroid": [
+    70.0,
+    15.0,
+    30.0
+   ],
+   "reversed": false
+  },
+  {
+   "index": 8,
+   "type": "plane",
+   "params": {
+    "origin": [
+     70.0,
+     15.0,
+     0.0
+    ],
+    "normal": [
+     0.0,
+     0.0,
+     1.0
+    ]
+   },
+   "area": 452.3893,
+   "centroid": [
+    70.0,
+    15.0,
+    0.0
+   ],
+   "reversed": true
+  }
+ ],
+ "edges": [
+  {
+   "index": 0,
+   "type": "line",
+   "length": 10.0
+  },
+  {
+   "index": 1,
+   "type": "line",
+   "length": 30.0
+  },
+  {
+   "index": 2,
+   "type": "line",
+   "length": 10.0
+  },
+  {
+   "index": 3,
+   "type": "line",
+   "length": 30.0
+  },
+  {
+   "index": 4,
+   "type": "line",
+   "length": 10.0
+  },
+  {
+   "index": 5,
+   "type": "line",
+   "length": 30.0
+  },
+  {
+   "index": 6,
+   "type": "line",
+   "length": 10.0
+  },
+  {
+   "index": 7,
+   "type": "line",
+   "length": 30.0
+  },
+  {
+   "index": 8,
+   "type": "line",
+   "length": 40.0
+  },
+  {
+   "index": 9,
+   "type": "line",
+   "length": 40.0
+  },
+  {
+   "index": 10,
+   "type": "line",
+   "length": 40.0
+  },
+  {
+   "index": 11,
+   "type": "line",
+   "length": 40.0
+  },
+  {
+   "index": 12,
+   "type": "circle",
+   "length": 75.39822,
+   "center": [
+    70.0,
+    15.0,
+    30.0
+   ],
+   "axisDir": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "radius": 12.0
+  },
+  {
+   "index": 13,
+   "type": "line",
+   "length": 30.0
+  },
+  {
+   "index": 14,
+   "type": "circle",
+   "length": 75.39822,
+   "center": [
+    70.0,
+    15.0,
+    0.0
+   ],
+   "axisDir": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "radius": 12.0
+  }
+ ]
+}

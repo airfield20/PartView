@@ -14,6 +14,8 @@ export const SAMPLE_PARTS = [
   { name: 'bracket_inch_AP214.step', group: 'Parts', label: 'L-bracket in inches, 0.125 in fillet' },
   { name: 'shaft_mm_AP203.step', group: 'Parts', label: 'Turned shaft, R1 fillets (AP203)' },
   { name: 'spike_mixed_mm.step', group: 'Parts', label: 'Sphere, torus, free-form loft, tilted cylinder' },
+  { name: 'colored_block_AP214.step', group: 'Parts', label: 'Coloured block: blue body, red top, green hole' },
+  { name: 'two_bodies_AP242.step', group: 'Parts', label: 'Two bodies, two colours (AP242)' },
   { name: 'plate_400_holes_mm.step', group: 'Parts', label: '1.6 MB plate with 400 holes (load time)' },
   { name: 'bad_truncated.step', group: 'Bad files (error messages)', label: 'Damaged STEP (cut in half)' },
   { name: 'bad_not_step.step', group: 'Bad files (error messages)', label: 'Text file named .step' },

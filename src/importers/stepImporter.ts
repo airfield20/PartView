@@ -60,6 +60,7 @@ export function createStepImporter(): Importer {
           edges: model.brep.edges.length,
           triangles: model.stats.triangles,
           fileUnits: model.fileUnits,
+          colours: model.colourMethod ?? 'none',
         },
         model,
         displayUnits: displayUnitsFor(model.fileUnits),

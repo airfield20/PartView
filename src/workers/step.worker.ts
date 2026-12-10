@@ -10,6 +10,7 @@ import { serve, type OpContext, type Port } from './protocol';
 import type { StepWorkerOps, WasmSource } from './step.ops';
 import { checkStepHeader, detectStepUnits, StepImportError, type StepModel } from '../importers/stepModel';
 import { extractStep } from '../importers/occtExtract';
+import { assignColours, readStepColours } from '../importers/stepColors';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // The package's types omit Emscripten's instantiateWasm hook, which the runtime supports.
@@ -75,7 +76,8 @@ serve<StepWorkerOps>(self as unknown as Port, {
   async load({ file, wasm }, ctx) {
     checkStepHeader(new Uint8Array(await file.slice(0, 64).arrayBuffer()), file.size);
     const bytes = await readAll(file, ctx);
-    const fileUnits = detectStepUnits(new TextDecoder('latin1').decode(bytes));
+    const text = new TextDecoder('latin1').decode(bytes);
+    const fileUnits = detectStepUnits(text);
     const oc = await engine(wasm, ctx);
     ctx.throwIfCancelled();
     let extracted: Omit<StepModel, 'fileUnits'>;
@@ -91,7 +93,9 @@ serve<StepWorkerOps>(self as unknown as Port, {
           : `The STEP importer stopped on this file (${msg}).`,
       );
     }
-    const model: StepModel = { ...extracted, fileUnits };
+    // Surface colours from the file's own entities (this OpenCascade build has no colour reader).
+    const { colours, method } = assignColours(extracted.brep.faces, readStepColours(text));
+    const model: StepModel = { ...extracted, faceColors: colours, fileUnits, colourMethod: method };
     ctx.transfer(
       model.positions.buffer,
       model.normals.buffer,

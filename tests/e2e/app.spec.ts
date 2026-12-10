@@ -122,7 +122,9 @@ for (const target of targets) {
       await expect(loading).toBeVisible();
       await page.getByTestId('loading-cancel').click();
       await expect(loading).toBeHidden();
-      await expect(page.getByTestId('file-item').nth(1)).toContainText('Cancelled');
+      // One active file: the second replaced the first, and it was cancelled.
+      await expect(page.getByTestId('file-item')).toHaveCount(1);
+      await expect(page.getByTestId('file-item')).toContainText('Cancelled');
     });
 
     test('a package link explains that opening packages arrives in M5', async ({ page }) => {

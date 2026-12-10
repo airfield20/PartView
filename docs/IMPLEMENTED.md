@@ -90,13 +90,21 @@ Load time for the 1.6 MB plate: 6.9–9.5 s here (tests in parallel, software re
 
 ### Known issues
 
-1. **STEP face colours are gone (low).** The replicad build has no colour-aware STEP reader (STEPCAFControl). All parts show the default grey. This can come back with a custom OpenCascade build (M0 fallback).
-2. **Load time on phones (high, carried from M2).** The plate now takes 6.9–9.5 s here. M11 performance work.
-3. **Debug panel shows mm only (low).** The session mm/inch switch arrives with measurements in M4.
-4. **Edge identity by geometry (low).** This build has no OpenCascade shape map, so shared edges are matched by their exact end and middle points. Two distinct edges with identical geometry would merge, which doesn't happen in valid solids.
-5. **Narrow mouse zones (by request).** Edge zones are 4 px wide with a mouse. If that proves too tight, the multiplier is one constant (`SNAP_PX` in `src/viewer/viewer.ts`).
-7. **Test parts ship in every build (low).** They add 278 KB. They should go behind a build flag before release.
-6. **Embind patch is version-specific (medium).** It patches `replicad-opencascadejs` 1.2.1 glue for the CSP, and the build fails loudly if an upgrade changes it.
+1. **Load time on phones (high, carried from M2).** The plate takes 6.9–9.5 s here. M11 performance work.
+2. **Debug panel shows mm only (low).** The session mm/inch switch arrives with measurements in M4.
+3. **Edge identity by geometry (low).** This build has no OpenCascade shape map, so shared edges are matched by their exact end and middle points. Two distinct edges with identical geometry would merge, which doesn't happen in valid solids.
+4. **Narrow mouse zones (by request).** Edge zones are 4 px wide with a mouse. The multiplier is one constant (`SNAP_PX` in `src/viewer/viewer.ts`).
+5. **Embind patch is version-specific (medium).** It patches `replicad-opencascadejs` 1.2.1 glue for the CSP, and the build fails loudly if an upgrade changes it.
+6. **Test parts ship in every build (low).** They add about 300 KB. They should go behind a build flag before release.
+7. **STEP colours come from the app's own parser (medium).** The replicad build has no colour-aware reader, so the worker reads STYLED_ITEM colours itself and matches them to faces by shell order, checked against surface types. 37 of 38 real coloured files match OpenCascade XCAF face by face. The miss is a Pro/E file whose body colour is the predefined `red`: OpenCascade drops it, the app shows it. Assemblies with transformed instances whose face order can't be verified fall back to one colour, or to no colour.
+8. **Smooth mode keeps edges pickable (by design).** Smooth only hides the lines; tapping where an edge is still picks it.
+9. **One active file (by request).** Opening a file or a Test part replaces the current one; closing it shows the demo box. Multi-file work (M9 prints) will need this revisited.
+
+### Added after QA
+
+- STEP colours render (front-side style, sRGB). A **Display** menu under the view cube switches Edges (Lines/Smooth), Colour (Colour/No colour) and Style (Solid/Wireframe); the Colour row says when a file has no colours.
+- One active file at a time; extra files dropped together are ignored with a notice.
+- Test parts added: Coloured block (AP214) and Two bodies (AP242).
 
 ### Spec deviations
 

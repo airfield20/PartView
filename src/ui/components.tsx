@@ -10,6 +10,7 @@ import { modelContent } from '../store/content';
 import type { StepModel } from '../importers/stepModel';
 import { ViewCube } from './ViewCube';
 import { PickPanel } from './PickPanel';
+import { DisplayMenu } from './DisplayMenu';
 import { loadSamples, sampleFile, type SamplePart } from '../boot/samples';
 import { openFiles, removeFile } from '../boot/boot';
 import type { ImporterRegistry } from '../importers/registry';
@@ -34,6 +35,11 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   const viewerRef = useRef<Viewer | null>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const projection = useStore((s) => s.view.projection);
+  const hasColours = useStore((s) => {
+    const id = shownModelId(s);
+    const c = id ? s.loaded[id]?.info?.colours : undefined;
+    return c !== undefined && c !== 'none';
+  });
   const fileInput = useRef<HTMLInputElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const add = (files: FileList | File[] | null) => {
@@ -49,6 +55,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
         <section class="viewport" aria-label="3D viewer">
           <ViewerPane viewerRef={viewerRef} onViewer={setViewer} />
           <ViewCube viewer={viewer} />
+          <DisplayMenu hasColours={hasColours} />
           <PickPanel />
           <LoadingIndicator />
           <div class="toolbar" role="toolbar" aria-label="View">
@@ -245,6 +252,11 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
   useEffect(() => {
     viewerRef.current?.setProjection(projection);
   }, [projection, ready]);
+
+  const display = useStore((s) => s.view);
+  useEffect(() => {
+    viewerRef.current?.setDisplay({ edges: display.edges, colour: display.colour, style: display.style });
+  }, [display.edges, display.colour, display.style, ready]);
   return (
     <div class="viewer-host" ref={host} data-testid="viewer">
       {problem && (
@@ -325,7 +337,7 @@ function FilesPanel({ open, onToggle, onOpen }: { open: boolean; onToggle: () =>
         Files ({files.length})
       </button>
       <div class="panel-body">
-        <h2 class="panel-title">Files</h2>
+        <h2 class="panel-title">File</h2>
         {files.length === 0 ? (
           <p class="empty">
             Drop a STEP file (.step, .stp) on the page, use <strong>Open files</strong>, or open one of the test parts

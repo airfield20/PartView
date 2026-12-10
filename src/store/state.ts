@@ -62,11 +62,22 @@ export interface PickResult {
   point: [number, number, number];
 }
 
+/** How the model is drawn (session only). */
+export interface ViewSettings {
+  projection: 'perspective' | 'ortho';
+  /** Edge lines and corner dots, or smooth shading with no lines. */
+  edges: 'lines' | 'smooth';
+  /** STEP colours, or uniform grey. */
+  colour: 'colour' | 'none';
+  /** Shaded faces, or edges only. */
+  style: 'solid' | 'wireframe';
+}
+
 export interface State {
   manifest: Manifest;
   loaded: Record<string, LoadedFile>;
   selection: PickResult | null;
-  view: { projection: 'perspective' | 'ortho' };
+  view: ViewSettings;
   /** The session's display units. Starts from manifest.units; switching never changes the package. */
   sessionUnits: Units;
   mode: 'author' | 'view';
@@ -78,7 +89,7 @@ export const initialState = (): State => ({
   manifest: { v: 1, title: 'Untitled', units: { display: 'mm', decimals: 3 }, files: [] },
   loaded: {},
   selection: null,
-  view: { projection: 'ortho' },
+  view: { projection: 'ortho', edges: 'lines', colour: 'colour', style: 'solid' },
   sessionUnits: { display: 'mm', decimals: 3 },
   mode: 'author',
   tasks: [],
@@ -99,7 +110,8 @@ export type Action =
   | { type: 'selection/set'; selection: PickResult | null }
   | { type: 'units/session'; units: Partial<Units> }
   | { type: 'title/set'; title: string }
-  | { type: 'view/projection'; projection: 'perspective' | 'ortho' };
+  | { type: 'view/projection'; projection: 'perspective' | 'ortho' }
+  | { type: 'view/display'; display: Partial<Omit<ViewSettings, 'projection'>> };
 
 export function reducer(state: State, action: Action): State {
   switch (action.type) {
@@ -147,6 +159,11 @@ export function reducer(state: State, action: Action): State {
     case 'view/projection':
       if (state.view.projection === action.projection) return state;
       return { ...state, view: { ...state.view, projection: action.projection } };
+    case 'view/display': {
+      const next = { ...state.view, ...action.display };
+      const same = (Object.keys(next) as (keyof ViewSettings)[]).every((k) => next[k] === state.view[k]);
+      return same ? state : { ...state, view: next };
+    }
     case 'title/set':
       return { ...state, manifest: { ...state.manifest, title: action.title.trim() || 'Untitled' } };
     default: {

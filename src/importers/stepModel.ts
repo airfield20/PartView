@@ -18,8 +18,10 @@ export interface StepModel {
   /** B-rep face i covers triangles faceFirstTri[i] … faceFirstTri[i] + faceTriCount[i] - 1. */
   faceFirstTri: Uint32Array;
   faceTriCount: Uint32Array;
-  /** rgb per face in 0..1, or -1 where the file gives no color. */
+  /** rgb per face in 0..1, or -1 where the file gives no colour. */
   faceColors: Float32Array;
+  /** How colours were matched to faces: by face order, one colour for all, or none found/usable. */
+  colourMethod?: 'order' | 'single' | 'none';
   /** B-rep edges as line segments on the mesh: 6 floats (two points) per segment, mm. Seams excluded. */
   edges: Float32Array;
   /** B-rep edge id of each segment in `edges` (for edge picking). */

@@ -10,7 +10,7 @@
  */
 import type { Store } from '../store/store';
 import { fileContent, modelContent } from '../store/content';
-import { startTask } from '../store/tasks';
+import { cancelTask, startTask } from '../store/tasks';
 import type { ImporterRegistry } from '../importers/registry';
 import { isCancelled } from '../workers/protocol';
 
@@ -48,9 +48,26 @@ export async function openPackage(_bytes: Uint8Array, _deps: BootDeps): Promise<
   throw new PackageNotSupportedError();
 }
 
-/** Add raw files (drop or file picker) to the open document. Each loads independently. */
-export function openFiles(files: Iterable<File>, deps: BootDeps): Promise<void[]> {
-  return Promise.all([...files].map((f) => openOneFile(f, deps)));
+/** The loading task of each file, so removing a file can cancel its import. */
+const taskOfFile = new Map<string, string>();
+
+/**
+ * Open a file (drop, file picker or test part). The viewer has one active file at a time:
+ * the new file replaces whatever is open, cancelling it if it is still loading.
+ * If several files arrive at once, the first STEP file (else the first file) opens and a notice says so.
+ */
+export function openFiles(files: Iterable<File>, deps: BootDeps): Promise<void> {
+  const list = [...files];
+  if (list.length === 0) return Promise.resolve();
+  const file = list.find((f) => /\.(step|stp)$/i.test(f.name)) ?? list[0];
+  if (list.length > 1) {
+    deps.store.dispatch({
+      type: 'notice/shown',
+      notice: { id: 'one-file', level: 'info', text: `One file at a time: opened "${file.name}" and ignored ${list.length - 1} other${list.length > 2 ? 's' : ''}.`, ttlMs: 8000 },
+    });
+  }
+  for (const f of deps.store.getState().manifest.files) removeFile(f.id, deps.store);
+  return openOneFile(file, deps);
 }
 
 async function openOneFile(file: File, { store, importers }: BootDeps): Promise<void> {
@@ -78,6 +95,7 @@ async function openOneFile(file: File, { store, importers }: BootDeps): Promise<
   store.dispatch({ type: 'file/added', file: { id, name: file.name, type: importer.type, bytes: file.size } });
 
   const task = startTask(store, file.name);
+  taskOfFile.set(id, task.id);
   try {
     const result = await importer.load(file, file.name, { onProgress: task.progress, signal: task.signal });
     if (result.model !== undefined) modelContent.set(id, result.model);
@@ -96,11 +114,15 @@ async function openOneFile(file: File, { store, importers }: BootDeps): Promise<
       });
     }
   } finally {
+    taskOfFile.delete(id);
     task.end();
   }
 }
 
+/** Close a file: cancels its import if it is still loading. The demo box shows when no file is open. */
 export function removeFile(id: string, store: Store): void {
+  const t = taskOfFile.get(id);
+  if (t) cancelTask(t);
   fileContent.delete(id);
   modelContent.delete(id);
   store.dispatch({ type: 'file/removed', id });

@@ -28,6 +28,7 @@ import {
   PointsMaterial,
   Raycaster,
   Scene,
+  SRGBColorSpace,
   Sphere,
   Vector2,
   Vector3,
@@ -37,7 +38,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import type { PickResult } from '../store/state';
+import type { PickResult, ViewSettings } from '../store/state';
 import { faceOfTriangle, type StepModel } from '../importers/stepModel';
 import { demoModel } from './demoModel';
 
@@ -46,6 +47,7 @@ const MODEL_COLOR = 0x9fb2c6;
 const EDGE_COLOR = 0x0b0f14;
 const ISO_DIR = new Vector3(1, -1, 0.8).normalize();
 const HIGHLIGHT = 0xffb02e;
+const WIRE_COLOR = 0xc9d4e0;
 const HOVER = 0xffd88a;
 
 /** Drawn sizes, CSS pixels: edge lines and vertex dots. */
@@ -106,6 +108,9 @@ export class Viewer {
   private radius = 43;
   private center = new Vector3();
   private model: StepModel | null = null;
+  private display: Omit<ViewSettings, 'projection'> = { edges: 'lines', colour: 'colour', style: 'solid' };
+  /** The shown mesh's per-face colour materials, kept so "No colour" can switch back and forth. */
+  private colourMaterials: MeshStandardMaterial[] | MeshStandardMaterial | null = null;
   private isDemo = false;
   private dirty = true;
   private frame = 0;
@@ -200,7 +205,8 @@ export class Viewer {
       let i = matIndex.get(key);
       if (i === undefined) {
         i = materials.length;
-        materials.push(modelMaterial(r < 0 ? MODEL_COLOR : new Color(r, gr, b).getHex()));
+        // STEP COLOUR_RGB values are display (sRGB) colours.
+        materials.push(modelMaterial(r < 0 ? MODEL_COLOR : new Color().setRGB(r, gr, b, SRGBColorSpace).getHex()));
         matIndex.set(key, i);
       }
       return i;
@@ -210,8 +216,10 @@ export class Viewer {
       g.addGroup(model.faceFirstTri[f] * 3, model.faceTriCount[f] * 3, materialFor(c[f * 3], c[f * 3 + 1], c[f * 3 + 2]));
     }
     g.computeBoundingSphere();
-    const mesh = new Mesh(g, materials.length === 1 ? materials[0] : materials);
+    this.colourMaterials = materials.length === 1 ? materials[0] : materials;
+    const mesh = new Mesh(g, this.colourMaterials);
     mesh.name = 'step-model';
+    mesh.userData.faces = true;
 
     const edges = this.fatLines(model.edges, edgeMaterial(), 'step-edges');
     const vg = new BufferGeometry();
@@ -219,6 +227,7 @@ export class Viewer {
     const vertices = new Points(vg, vertexMaterial());
     vertices.name = 'step-vertices';
     this.content.add(mesh, edges, vertices);
+    this.applyDisplay();
     this.afterContentChange();
   }
 
@@ -345,6 +354,39 @@ export class Viewer {
     this.ortho.updateProjectionMatrix();
   }
 
+  /** The shaded faces mesh only. (Thick edge lines are Mesh subclasses too, so match on the tag, not the type.) */
+  private facesOnly(): Mesh[] {
+    return this.content.children.filter(isFaces) as Mesh[];
+  }
+
+  /** Lines or smooth, colour or grey, solid or wireframe (spec V-4 and the display menu). */
+  setDisplay(d: Omit<ViewSettings, 'projection'>): void {
+    this.display = { ...d };
+    this.applyDisplay();
+  }
+
+  get displaySettings(): Omit<ViewSettings, 'projection'> {
+    return this.display;
+  }
+
+  private applyDisplay(): void {
+    const wire = this.display.style === 'wireframe';
+    // With no faces behind them, dark edges would vanish into the background: draw them light.
+    edgeMaterial().color.setHex(wire ? WIRE_COLOR : EDGE_COLOR);
+    vertexMaterial().color.setHex(wire ? WIRE_COLOR : EDGE_COLOR);
+    for (const o of this.content.children) {
+      if (isFaces(o)) {
+        o.visible = !wire;
+        o.material = this.display.colour === 'colour' && this.colourMaterials ? this.colourMaterials : modelMaterial(MODEL_COLOR);
+      } else {
+        // Edge lines and corner dots: hidden in smooth mode, always shown in wireframe.
+        o.visible = wire || this.display.edges === 'lines';
+      }
+    }
+    this.projCache = null;
+    this.requestRender();
+  }
+
   /** Line segments drawn EDGE_PX wide (WebGL lines are always 1 px, so these are screen-space quads). */
   private fatLines(positions: ArrayLike<number>, mat: LineMaterial, name: string): LineSegments2 {
     const g = new LineSegmentsGeometry();
@@ -408,7 +450,9 @@ export class Viewer {
     const toNdc = (x: number, y: number) => new Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
     this.active.updateMatrixWorld();
     this.raycaster.setFromCamera(toNdc(clientX, clientY), this.active);
-    const faceHit = this.raycaster.intersectObjects(this.content.children, true).find((h) => h.object instanceof Mesh);
+    // In wireframe no faces are drawn: nothing picks or hides behind them.
+    const wire = this.display.style === 'wireframe';
+    const faceHit = wire ? undefined : this.raycaster.intersectObjects(this.facesOnly(), false)[0];
     const m = this.model;
     const hitFace = m && faceHit?.faceIndex != null ? faceOfTriangle(m.faceFirstTri, faceHit.faceIndex) : -1;
 
@@ -418,8 +462,9 @@ export class Viewer {
       const tol = Math.max(this.radius * 2e-3, 1e-4);
       // Is a model point visible from the camera (not behind another face)?
       const visible = (pt: Vector3, sx: number, sy: number) => {
+        if (wire) return true;
         this.raycaster.setFromCamera(toNdc(sx, sy), this.active);
-        const first = this.raycaster.intersectObjects(this.content.children, true).find((h) => h.object instanceof Mesh);
+        const first = this.raycaster.intersectObjects(this.facesOnly(), false)[0];
         return !first || this.raycaster.ray.origin.distanceTo(pt) <= first.distance + tol;
       };
 
@@ -503,7 +548,7 @@ export class Viewer {
     group.clear();
     const m = this.model;
     if (pick && pick.kind === 'face') {
-      const mesh = this.content.children.find((o) => o instanceof Mesh) as Mesh | undefined;
+      const mesh = this.facesOnly()[0];
       if (mesh) {
         const g = new BufferGeometry();
         g.setAttribute('position', mesh.geometry.getAttribute('position'));
@@ -636,6 +681,10 @@ function vertexMaterial(): PointsMaterial {
     sharedVertexMaterial.userData.shared = true;
   }
   return sharedVertexMaterial;
+}
+
+function isFaces(o: Object3D): o is Mesh {
+  return o.userData.faces === true;
 }
 
 function modelMaterial(color: number): MeshStandardMaterial {

@@ -69,20 +69,25 @@ for (const target of targets) {
       await openApp(page, target.url());
       if (isMobile) await page.getByTestId('files-toggle').click();
       await expect(page.getByTestId('test-parts')).toBeVisible();
-      let i = 0;
-      for (const name of [...GOOD, 'spike_mixed_mm.step']) {
+      const faces: Record<string, number> = { 'spike_mixed_mm.step': 8, 'colored_block_AP214.step': 7, 'two_bodies_AP242.step': 9 };
+      for (const name of [...GOOD, 'spike_mixed_mm.step', 'colored_block_AP214.step', 'two_bodies_AP242.step']) {
         await page.getByTestId(`sample-${name}`).click();
-        await waitForFile(page, i);
-        const faces = name === 'spike_mixed_mm.step' ? 8 : expected(name).brepFaces;
-        await expect(page.getByTestId('file-item').nth(i)).toContainText(`STEP model · ${faces} faces`);
-        i++;
+        // One active file: each part replaces the last.
+        await expect(page.getByTestId('file-name')).toHaveText(name);
+        await waitForFile(page);
+        await expect(page.getByTestId('file-item')).toHaveCount(1);
+        await expect(page.getByTestId('file-detected')).toContainText(`STEP model · ${faces[name] ?? expected(name).brepFaces} faces`);
       }
       for (const [name, message] of BAD) {
         await page.getByTestId(`sample-${name}`).click();
-        await waitForFile(page, i);
-        await expect(page.getByTestId('file-item').nth(i).getByTestId('file-error')).toHaveText(message);
-        i++;
+        await expect(page.getByTestId('file-name')).toHaveText(name);
+        await waitForFile(page);
+        await expect(page.getByTestId('file-error')).toHaveText(message);
       }
+      // Closing the file brings back the demo box.
+      await page.getByRole('button', { name: `Remove ${BAD[BAD.length - 1][0]}` }).click();
+      await expect(page.getByTestId('file-item')).toHaveCount(0);
+      expect((await shown(page)).kind).toBe('demo');
     });
 
     test('view cube and standard views', async ({ page }) => {
@@ -166,13 +171,15 @@ for (const target of targets) {
       await page.getByTestId('file-input').setInputFiles(file('plate_400_holes_mm.step'));
       await expect(stage).toHaveText('Importing model', { timeout: 20_000 });
       await page.getByTestId('loading-cancel').click();
-      await expect(page.getByTestId('file-item').nth(1)).toContainText('Cancelled');
+      await expect(page.getByTestId('file-item')).toHaveCount(1);
+      await expect(page.getByTestId('file-item')).toContainText('Cancelled');
       await expect(page.getByTestId('loading')).toBeHidden();
 
-      // A fresh worker opens the next file.
+      // A fresh worker opens the next file, which replaces the cancelled one.
       await page.getByTestId('file-input').setInputFiles(file('cube_hole_AP214IS.step'));
-      await waitForFile(page, 2);
-      await expect(page.getByTestId('file-item').nth(2)).toContainText('7 faces');
+      await expect(page.getByTestId('file-name')).toHaveText('cube_hole_AP214IS.step');
+      await waitForFile(page);
+      await expect(page.getByTestId('file-item')).toContainText('7 faces');
     });
 
     test('no main-thread task over 50 ms while importing and viewing a part', async ({ page, browser, browserName }, info) => {
@@ -181,9 +188,9 @@ for (const target of targets) {
       const long = await appLongTasks(browser, page, async () => {
         for (const name of ['flange_mm_AP242.step', 'shaft_mm_AP203.step']) {
           await page.getByTestId('file-input').setInputFiles(file(name));
+          await expect(page.getByTestId('file-name')).toHaveText(name);
+          await waitForFile(page);
         }
-        await waitForFile(page, 1);
-        await waitForFile(page, 0);
         await page.getByTestId('view-top').click();
         await page.getByTestId('projection-toggle').click();
         await page.getByTestId('fit-view').click();

@@ -64,21 +64,61 @@ describe('boot', () => {
     expect(s.tasks).toEqual([]);
   });
 
-  it('reports failures as a notice and keeps other files loading', async () => {
+  it('reports a failure as a readable notice', async () => {
     const store = createStore();
     const importers = new ImporterRegistry();
     importers.register(
-      fake('file', 0, () => true, async (f) => {
-        if (f.size === 3) throw new Error('nope');
-        return { info: {} };
+      fake('file', 0, () => true, async () => {
+        throw new Error('nope');
       }),
     );
-    await openFiles([new File(['abc'], 'bad.bin'), new File(['abcd'], 'good.bin')], { store, importers });
+    await openFiles([new File(['abc'], 'bad.bin')], { store, importers });
     const s = store.getState();
-    const statuses = s.manifest.files.map((f) => s.loaded[f.id].status);
-    expect(statuses).toEqual(['error', 'ready']);
+    expect(s.loaded[s.manifest.files[0].id].status).toBe('error');
     expect(s.notices.map((n) => n.level)).toEqual(['error']);
     expect(s.notices[0].text).toContain('bad.bin');
+  });
+
+  it('keeps one active file: a new file replaces the open one', async () => {
+    const store = createStore();
+    const importers = new ImporterRegistry();
+    importers.register(fake('file', 0, () => true));
+    await openFiles([new File(['a'], 'first.step')], { store, importers });
+    await openFiles([new File(['bb'], 'second.step')], { store, importers });
+    const s = store.getState();
+    expect(s.manifest.files.map((f) => f.name)).toEqual(['second.step']);
+    expect(Object.keys(s.loaded)).toEqual([s.manifest.files[0].id]);
+  });
+
+  it('opens only the first STEP file when several arrive at once, and says so', async () => {
+    const store = createStore();
+    const importers = new ImporterRegistry();
+    importers.register(fake('file', 0, () => true));
+    await openFiles([new File(['x'], 'print.pdf'), new File(['y'], 'part.STEP'), new File(['z'], 'other.stp')], { store, importers });
+    const s = store.getState();
+    expect(s.manifest.files.map((f) => f.name)).toEqual(['part.STEP']);
+    expect(s.notices[0].text).toMatch(/One file at a time: opened "part.STEP" and ignored 2 others/);
+  });
+
+  it('cancels a file that is still loading when it is replaced', async () => {
+    const store = createStore();
+    const importers = new ImporterRegistry();
+    let firstSignal: AbortSignal | null = null;
+    importers.register(
+      fake('file', 0, () => true, (f, _n, ctx) => {
+        if (f.size === 1) {
+          firstSignal = ctx.signal;
+          return new Promise((_res, rej) => ctx.signal.addEventListener('abort', () => rej(new CancelledError())));
+        }
+        return Promise.resolve({ info: {} });
+      }),
+    );
+    const slow = openFiles([new File(['a'], 'slow.step')], { store, importers });
+    await new Promise((r) => setTimeout(r, 0));
+    await openFiles([new File(['bb'], 'fast.step')], { store, importers });
+    await slow;
+    expect(firstSignal!.aborted).toBe(true);
+    expect(store.getState().manifest.files.map((f) => f.name)).toEqual(['fast.step']);
   });
 
   it('marks a cancelled load as cancelled, without an error notice', async () => {
