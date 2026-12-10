@@ -85,6 +85,8 @@ const VIEW_DIRS: Record<StandardView, Vector3> = {
 
 /** How long a view cube click takes to turn the camera (slow enough to follow, user request). */
 const VIEW_ANIM_MS = 800;
+/** Shape of the view turn's ease in and out: lower is quicker to start and stop, with a lower top speed. */
+const VIEW_EASE_POWER = 1.5;
 
 interface ViewState {
   t: Vector3;
@@ -415,7 +417,8 @@ export class Viewer {
     const a = this.anim;
     if (!a) return;
     const k = Math.min(1, (now - a.start) / VIEW_ANIM_MS);
-    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; // ease in and out
+    // Ease in and out. Power 1.5 (was 3): speeds up and slows down sooner, with half the top speed (user request).
+    const e = k < 0.5 ? Math.pow(2 * k, VIEW_EASE_POWER) / 2 : 1 - Math.pow(2 - 2 * k, VIEW_EASE_POWER) / 2;
     this.placeState({ t: a.from.t.clone().lerp(a.to.t, e), d: slerpDir(a.from.d, a.to.d, e), h: a.from.h + (a.to.h - a.from.h) * e });
     if (k >= 1) this.anim = null;
   }
