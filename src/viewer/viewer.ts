@@ -124,6 +124,9 @@ function slerpDir(a: Vector3, b: Vector3, e: number): Vector3 {
   return a.clone().applyAxisAngle(axis.normalize(), angle * e).normalize();
 }
 
+/** Which viewer draws into a canvas (picture export draws each view fresh, M13). */
+export const viewerOfCanvas = new WeakMap<HTMLCanvasElement, Viewer>();
+
 export function webgl2Available(): boolean {
   try {
     const c = document.createElement('canvas');
@@ -184,6 +187,7 @@ export class Viewer {
     canvas.setAttribute('aria-label', '3D view. Drag to orbit, right-drag or two fingers to pan, wheel or pinch to zoom.');
     canvas.setAttribute('role', 'img');
     canvas.dataset.testid = 'viewer-canvas';
+    viewerOfCanvas.set(canvas, this);
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       events.onContextLost?.();

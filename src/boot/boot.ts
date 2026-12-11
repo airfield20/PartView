@@ -15,6 +15,7 @@ import { fileContent, modelContent } from '../store/content';
 import { cancelTask, startTask } from '../store/tasks';
 import type { ImporterRegistry } from '../importers/registry';
 import { isCancelled } from '../workers/protocol';
+import { fingerprint, linkOk, nameOfLink } from '../share/fingerprint';
 
 export type PackageSource =
   | { kind: 'fragment'; text: string }
@@ -95,12 +96,17 @@ async function openDecoded(manifest: Manifest, bytes: Map<string, Uint8Array>, d
   let titled = false;
   for (const entry of order) {
     let data = bytes.get(entry.id);
-    if (!data && entry.url) data = await download(entry, deps);
+    if (!data && entry.url) data = await fetchLink(entry.url, entry.name, deps);
     if (!data) continue;
     const file = new File([data as BlobPart], entry.name, { type: 'application/octet-stream' });
+    // A linked file keeps its link and the fingerprint it had when the PartView was made; if it no
+    // longer matches, its callouts are hidden until the author takes the new file (M13).
+    const now = entry.url ? fingerprint(data) : '';
+    if (entry.url) linkOf.set(file, { url: entry.url, fp: entry.fp ?? now });
     jobs.push(
       openOneFile(file, deps, (id) => {
         idMap.set(entry.id, id);
+        if (entry.url && entry.fp && entry.fp !== now) store.dispatch({ type: 'file/changed', id, fp: now });
         if (!titled) {
           titled = true;
           store.dispatch({ type: 'title/set', title: manifest.title });
@@ -121,7 +127,8 @@ async function openDecoded(manifest: Manifest, bytes: Map<string, Uint8Array>, d
     remapPins(store, idMap);
   };
   // All ids are known once every file has been added: wait for that, not for the imports.
-  await waitFor(() => idMap.size >= order.filter((e) => bytes.has(e.id) || e.url).length, 5000);
+  // (A linked file that couldn't be loaded has no job: its notice says so.)
+  await waitFor(() => idMap.size >= jobs.length, 5000);
   remap();
   await Promise.all(jobs);
 }
@@ -140,36 +147,74 @@ function remapPins(store: BootDeps['store'], idMap: Map<string, string>): void {
   }
 }
 
-/** A file referenced by URL: download it, and warn if it changed since the package was made. */
-async function download(entry: Manifest['files'][number], { store }: BootDeps): Promise<Uint8Array | undefined> {
-  const task = startTask(store, entry.name);
+/**
+ * A linked file (M13): load it from its exact link. Relative links resolve next to this page.
+ * Always asks the server for its current copy (no stale cache), with progress. On failure it says
+ * so and returns nothing.
+ */
+export async function fetchLink(link: string, label: string, { store }: Pick<BootDeps, 'store'>): Promise<Uint8Array | undefined> {
+  const task = startTask(store, label);
   try {
-    task.progress({ stage: 'Downloading', done: 0, total: entry.bytes || null });
-    const res = await fetch(entry.url!, { signal: task.signal, credentials: 'omit' });
-    if (!res.ok) throw new Error(`the server answered HTTP ${res.status}`);
-    const data = new Uint8Array(await res.arrayBuffer());
-    if (entry.sha256 && crypto?.subtle) {
-      const d = new Uint8Array(await crypto.subtle.digest('SHA-256', data as BufferSource));
-      const hex = [...d].map((x) => x.toString(16).padStart(2, '0')).join('');
-      if (hex !== entry.sha256.toLowerCase()) {
-        store.dispatch({
-          type: 'notice/shown',
-          notice: { id: `changed-${entry.id}`, level: 'error', text: `"${entry.name}" has changed since this package was made, so measurements and notes may point at the wrong geometry.` },
-        });
-      }
+    task.progress({ stage: 'Downloading', done: 0, total: null });
+    let res: Response;
+    try {
+      res = await fetch(link, { signal: task.signal, cache: 'no-cache' });
+    } catch (err) {
+      if (task.signal.aborted) throw err;
+      throw new Error("the server couldn't be reached, or doesn't allow this page to load it");
     }
-    return data;
+    if (!res.ok) throw new Error(res.status === 404 ? 'not found (HTTP 404)' : `the server answered HTTP ${res.status}`);
+    const total = Number(res.headers.get('content-length')) || null;
+    if (!res.body) return new Uint8Array(await res.arrayBuffer());
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let done = 0;
+    for (;;) {
+      const r = await reader.read();
+      if (r.done) break;
+      chunks.push(r.value);
+      done += r.value.length;
+      task.progress({ stage: 'Downloading', done, total: total && total >= done ? total : null });
+    }
+    const out = new Uint8Array(done);
+    let at = 0;
+    for (const c of chunks) {
+      out.set(c, at);
+      at += c.length;
+    }
+    return out;
   } catch (err) {
-    if (!isCancelled(err)) {
+    if (!isCancelled(err) && !task.signal.aborted) {
       store.dispatch({
         type: 'notice/shown',
-        notice: { id: `dl-${entry.id}`, level: 'error', text: `Couldn't download "${entry.name}" (${err instanceof Error ? err.message : String(err)}). The host must allow downloads from other sites.` },
+        notice: { id: `dl-${label}`, level: 'error', text: `Couldn't load "${label}" from ${link}: ${err instanceof Error ? err.message : String(err)}.` },
       });
     }
     return undefined;
   } finally {
     task.end();
   }
+}
+
+/** Files that came from a link: their link and fingerprint go into the manifest with them. */
+const linkOf = new WeakMap<File, { url: string; fp: string }>();
+
+/**
+ * Add a file by its exact link (M13, Author mode). It opens like a picked file (a STEP starts a new
+ * part, a print joins it), but stays linked: shares point at the link instead of packing the file.
+ */
+export async function addByUrl(link: string, deps: BootDeps): Promise<boolean> {
+  if (!linkOk(link)) {
+    deps.store.dispatch({ type: 'notice/shown', notice: { id: 'link-bad', level: 'error', text: `"${link}" isn't a web address PartView can load.`, ttlMs: 8000 } });
+    return false;
+  }
+  const name = nameOfLink(link);
+  const data = await fetchLink(link, name, deps);
+  if (!data) return false;
+  const file = new File([data as BlobPart], name, { type: 'application/octet-stream' });
+  linkOf.set(file, { url: link, fp: fingerprint(data) });
+  await openFiles([file], deps);
+  return true;
 }
 
 /** The loading task of each file, so removing a file can cancel its import. */
@@ -254,7 +299,8 @@ async function openOneFile(file: File, { store, importers }: BootDeps, afterAdde
   }
 
   fileContent.set(id, file);
-  store.dispatch({ type: 'file/added', file: { id, name: file.name, type: importer.type, bytes: file.size } });
+  const link = linkOf.get(file);
+  store.dispatch({ type: 'file/added', file: { id, name: file.name, type: importer.type, bytes: file.size, ...(link ? { url: link.url, fp: link.fp } : {}) } });
   afterAdded?.(id);
 
   const task = startTask(store, file.name);

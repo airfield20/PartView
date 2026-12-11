@@ -127,11 +127,21 @@ describe('manifest validation', () => {
     expect(m).toEqual(manifest({ title: 'Untitled', units: { display: 'mm', decimals: 3 } }));
     expect(manifestJson(m)).toBe('{"v":1,"title":"Untitled","units":{"display":"mm","decimals":3},"files":[],"views":[],"callouts":[],"replies":[]}');
   });
-  it('rejects broken entries and non-https file links', () => {
+  it('rejects broken entries and file links that aren\'t web addresses', () => {
     expect(() => parseManifest('not json')).toThrow(/can’t be read/);
     expect(() => parseManifest('{"v":2,"files":[]}')).toThrow(/version 2/);
     expect(() => parseManifest('{"v":1,"files":[{"id":"f0"}]}')).toThrow(/incomplete/);
-    expect(() => parseManifest('{"v":1,"files":[{"id":"f0","name":"a","type":"step","bytes":1,"url":"http://x"}]}')).toThrow(/isn't https/);
+    expect(() => parseManifest('{"v":1,"files":[{"id":"f0","name":"a","type":"step","bytes":1,"url":"javascript:alert(1)"}]}')).toThrow(/isn't a web address/);
+    expect(() => parseManifest('{"v":1,"files":[{"id":"f0","name":"a","type":"step","bytes":1,"url":"data:,x"}]}')).toThrow(/isn't a web address/);
+  });
+  it('M13: keeps a linked file\'s exact link (relative or http/https) and its fingerprint', () => {
+    for (const url of ['flange.step', 'prints/flange drawing.pdf', '../parts/a.step?v=2', 'http://example.com/a.step', 'https://example.com/a.step']) {
+      const m = parseManifest(JSON.stringify({ v: 1, files: [{ id: 'f0', name: 'a.step', type: 'step', bytes: 5, url, fp: '5-1a2b' }] }));
+      expect(m.files[0]).toEqual({ id: 'f0', name: 'a.step', type: 'step', bytes: 5, url, fp: '5-1a2b' });
+      expect(JSON.parse(manifestJson(m)).files[0]).toEqual({ id: 'f0', name: 'a.step', type: 'step', bytes: 5, url, fp: '5-1a2b' });
+    }
+    // A fingerprint only means something on a linked file.
+    expect(parseManifest('{"v":1,"files":[{"id":"f0","name":"a","type":"step","bytes":1,"fp":"1-ab"}]}').files[0].fp).toBeUndefined();
   });
 });
 

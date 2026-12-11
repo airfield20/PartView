@@ -3621,3 +3621,186 @@ html.gloves .section-row .btn {
     padding: 0 12px;
   }
 }
+
+/* M13: Pack linked files inside. */
+.pack-choice {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.pack-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  cursor: pointer;
+  min-height: 32px;
+}
+.pack-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.pack-files {
+  margin: 4px 0 6px;
+  padding-left: 18px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.pack-explain {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* M13: Files panel, Add by URL, changed-file banner. */
+.files-btn {
+  flex: none;
+}
+.file-card.empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.files-panel {
+  max-width: 560px;
+}
+.add-url {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.add-url label {
+  font-weight: 650;
+}
+.add-url-row {
+  display: flex;
+  gap: 6px;
+}
+.add-url-row input {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+}
+.add-url-help {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.add-url-help .err,
+.files-where .err {
+  color: #ff7b72;
+}
+.files-msg {
+  margin: 0 0 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.files-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.files-row {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.files-name,
+.files-where {
+  overflow-wrap: anywhere;
+}
+.files-where {
+  font-size: 12px;
+}
+.files-row .muted,
+.files-where.muted {
+  color: var(--muted);
+}
+.files-changed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #f0b429;
+  font-size: 12px;
+}
+.files-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.files-actions .btn {
+  min-height: 32px;
+}
+.changed-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px;
+  background: color-mix(in srgb, #f0b429 18%, var(--surface));
+  border-bottom: 1px solid #f0b429;
+  font-size: 13px;
+}
+.changed-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.changed-item > span {
+  flex: 1;
+}
+.changed-banner { flex: none; }
+/* M13: Outdated callouts. */
+.outdated-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f0b429;
+  color: #1a1a1a;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  vertical-align: middle;
+}
+.callout-card .outdated-badge {
+  margin: 2px 0 0;
+  align-self: flex-start;
+}
+.mark-correct {
+  min-height: 28px;
+  font-size: 11px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.callout-card .mark-correct {
+  margin: 0 6px 6px;
+  align-self: flex-start;
+}
+@media (max-width: 760px) {
+  /* Room for the Files button; the print tabs list the prints. */
+  .file-card .file-prints {
+    display: none;
+  }
+}

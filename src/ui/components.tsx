@@ -14,7 +14,7 @@ import { isOn3d } from '../callouts/model';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
 import { cancelTask } from '../store/tasks';
-import { activeTab, displayTitle, hasModelFile, shownModelId, type Task } from '../store/state';
+import { activeTab, displayTitle, hasModelFile, shownCallouts, shownModelId, type Task } from '../store/state';
 import { modelContent } from '../store/content';
 import type { StepModel } from '../importers/stepModel';
 import { ViewCube } from './ViewCube';
@@ -23,6 +23,7 @@ import { applyPick, complete, resultFor, toolById, type ToolId } from '../tools/
 import { currentGeometry } from '../tools/current';
 import { DisplayMenu } from './DisplayMenu';
 import { SectionControl, sectionFromPick } from './Section';
+import { ChangedBanner, FilesButton } from './FilesPanel';
 import { SharePanel } from './SharePanel';
 import { AuthorPanel, CalloutEditor, CalloutStrip, NotepadBox, ViewsMenu, calloutLabel, calloutName } from './Callouts';
 import { pickSource, viewerRef as sharedViewerRef } from './viewerRef';
@@ -88,7 +89,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   const mode = useStore((s) => s.mode);
   const panelOpen = useStore((s) => s.calloutUi.panel && s.mode === 'author');
   // The callout cards show in both modes (user request: in Author mode they were nowhere to be found).
-  const hasStrip = useStore((s) => (s.manifest.callouts?.length ?? 0) > 0);
+  const hasStrip = useStore((s) => shownCallouts(s).length > 0);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const projection = useStore((s) => s.view.projection);
   const hasColours = useStore((s) => {
@@ -117,6 +118,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
     <div class="app">
       <TopBar onOpen={(f) => add(f)} onPick={() => fileInput.current?.click()} onShare={() => setShareOpen(true)} />
       <WorkspaceTabs />
+      <ChangedBanner />
       <main class={`main${showPrint ? (showModel ? ' split' : ' print-only') : ''}`}>
         <section class={`viewport${panelOpen ? ' panel-open' : ''}${hasStrip ? ' has-strip' : ''}`} aria-label="3D viewer">
           <ViewerPane viewerRef={viewerRef} onViewer={setViewer} />
@@ -255,7 +257,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
   const projection = useStore((s) => s.view.projection);
   const measure = useStore((s) => s.measure);
   const units = useStore((s) => s.sessionUnits);
-  const callouts = useStore((s) => s.manifest.callouts);
+  const callouts = useStore(shownCallouts);
   const selectedCallout = useStore((s) => s.calloutUi.selected);
   const calloutsVisible = useStore((s) => s.calloutUi.visible);
   const flyTo = useStore((s) => s.flyTo);
@@ -327,7 +329,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
     // Balloons belong to the part: none on the demo box while a shared part is still loading.
     const list = calloutsVisible && modelId ? (callouts ?? []).filter(isOn3d) : [];
     v.setCallouts(
-      list.map((c) => ({ id: c.id, n: c.n, anchor: c.anchor, severity: c.severity, selected: c.id === selectedCallout, by: c.by, label: `${calloutName(c, units)}${c.note ? ` · ${c.note}` : ''}`, offset: c.balloon, text: [calloutLabel(c, units)], variant: 'pill' as const })),
+      list.map((c) => ({ id: c.id, n: c.n, anchor: c.anchor, severity: c.severity, selected: c.id === selectedCallout, by: c.by, label: `${calloutName(c, units)}${c.note ? ` · ${c.note}` : ''}`, offset: c.balloon, text: [`${c.outdated ? '⚠ Outdated · ' : ''}${calloutLabel(c, units)}`], variant: 'pill' as const })),
       (id) => showCallout(id),
       (id, offset) => store.dispatch({ type: 'callout/update', id, patch: { balloon: offset } }),
       calloutAction,
@@ -562,7 +564,10 @@ function FileCard() {
   if (!f) {
     return (
       <div class="file-card empty" data-testid="file-empty">
-        No file open · drop a STEP file or prints, or use <strong>Open files</strong>
+        <span>
+          No file open · drop a STEP file or prints, or use <strong>Open files</strong>
+        </span>
+        <FilesButton />
       </div>
     );
   }
@@ -609,6 +614,7 @@ function FileCard() {
           )}
         </div>
       </div>
+      <FilesButton />
       <button type="button" class="btn icon small" aria-label={`Remove ${f.name}`} title={files.length > 1 ? 'Close the part and its prints' : 'Close file'} onClick={() => files.forEach((x) => removeFile(x.id, store))}>
         <Icon d="M6 6l12 12M18 6 6 18" />
       </button>

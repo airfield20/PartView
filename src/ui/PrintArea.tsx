@@ -10,6 +10,7 @@ import { dxfDrawing, drawingToPage, pageToDrawing, sheetFrame, type DxfDrawing }
 import { measureDxf, pickDxf, type DxfPick, type P2 } from '../prints/dxf';
 import type { Value } from '../measure/measure';
 import { store, useStore } from '../store/store';
+import { shownCallouts } from '../store/state';
 import { PrintPane } from './PrintPane';
 import { DrawingPane } from './DrawingPane';
 import { addPrintMeasurement, addPrintNote, calloutAction, setPin, showCallout } from '../callouts/actions';
@@ -28,7 +29,7 @@ export function PrintArea({ fileId, modelShown }: { fileId: string; modelShown: 
 }
 
 function PrintSheetArea({ fileId }: { fileId: string }) {
-  const callouts = useStore((s) => s.manifest.callouts);
+  const callouts = useStore(shownCallouts);
   const visible = useStore((s) => s.calloutUi.visible);
   const selected = useStore((s) => s.calloutUi.selected);
   const pinning = useStore((s) => s.workspace.pinning);

@@ -68,10 +68,15 @@ export interface Callout {
   balloon?: [number, number];
   /** false: made on a print, with no place on the 3D model (anchor and view are placeholders). */
   on3d?: boolean;
+  /** Its file changed and the author kept it (M13): shown as Outdated until edited or marked correct. */
+  outdated?: boolean;
 }
 
 /** The callout has a balloon on the 3D model. */
 export const isOn3d = (c: Callout) => c.on3d !== false;
+
+/** Does the callout sit on this file: its 3D balloon on the model, or its pin on this print (M13)? */
+export const calloutOnFile = (c: Callout, fileId: string, isModel: boolean) => (isModel ? isOn3d(c) : c.pin?.file === fileId);
 
 export const NOTE_MAX = 500;
 
@@ -176,6 +181,7 @@ export function parseCallouts(raw: unknown): Callout[] {
       ...(typeof c.name === 'string' && c.name.trim() ? { name: c.name.trim().slice(0, NAME_MAX) } : {}),
       ...(pair(c.balloon, 4000) ? { balloon: [Math.round(c.balloon[0]), Math.round(c.balloon[1])] as [number, number] } : {}),
       ...(on3d ? {} : { on3d: false }),
+      ...(c.outdated === true ? { outdated: true } : {}),
     });
   }
   return renumber(out);
@@ -219,6 +225,7 @@ export function calloutJson(c: Callout): Record<string, unknown> {
   if (c.name) o.name = c.name;
   if (c.balloon) o.balloon = [Math.round(c.balloon[0]), Math.round(c.balloon[1])];
   if (c.on3d === false) o.on3d = false;
+  if (c.outdated) o.outdated = true;
   return o;
 }
 

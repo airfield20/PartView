@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
-import { NOTEPAD_MAX, type Units } from '../store/state';
+import { NOTEPAD_MAX, shownCallouts, type Units } from '../store/state';
 import { isPinnable, isPrintType } from '../prints/printImporter';
 import { NAME_MAX, NOTE_MAX, calloutTitle, isOn3d, toleranceText, type Callout, type Severity, type Tolerance } from '../callouts/model';
 import { setAllCallouts, showCallout, startPinning } from '../callouts/actions';
@@ -274,7 +274,7 @@ export function CalloutEditor() {
 
 export function AuthorPanel() {
   const open = useStore((s) => s.calloutUi.panel);
-  const callouts = useStore((s) => s.manifest.callouts) ?? [];
+  const callouts = useStore(shownCallouts);
   const views = useStore((s) => s.manifest.views) ?? [];
   const notepad = useStore((s) => s.manifest.notepad) ?? '';
   const selected = useStore((s) => s.calloutUi.selected);
@@ -328,6 +328,7 @@ export function AuthorPanel() {
                   <span class="ap-text">
                     <span class="ap-title">
                       {c.name ?? calloutTitle(c)} {c.value && <strong>{valueText(c, units)}</strong>}
+                      {c.outdated && <OutdatedBadge n={c.n} />}
                     </span>
                     {(c.note || c.tol) && <span class="ap-note">{[tolText(c, units), c.note].filter(Boolean).join(' · ')}</span>}
                   </span>
@@ -339,6 +340,7 @@ export function AuthorPanel() {
                   <button type="button" class="btn icon small" aria-label={`Move callout ${c.n} down`} disabled={i === callouts.length - 1} onClick={() => store.dispatch({ type: 'callout/move', id: c.id, to: i + 1 })}>
                     ↓
                   </button>
+                  {c.outdated && <MarkCorrect id={c.id} n={c.n} />}
                   <button type="button" class="btn icon small" aria-label={`Edit callout ${c.n}`} onClick={() => store.dispatch({ type: 'callout/ui', ui: { editing: c.id, selected: c.id } })} data-testid={`callout-edit-${c.n}`}>
                     ✎
                   </button>
@@ -384,8 +386,35 @@ export function AuthorPanel() {
 
 // ---------------------------------------------------------------- Machinist View
 
+/** M13: the callout's file changed and it hasn't been checked since. */
+function OutdatedBadge({ n }: { n: number }) {
+  return (
+    <span class="outdated-badge" title="Its file changed: check it, then edit it or mark it correct" data-testid={`callout-outdated-${n}`}>
+      Outdated
+    </span>
+  );
+}
+
+function MarkCorrect({ id, n }: { id: string; n: number }) {
+  return (
+    <button
+      type="button"
+      class="btn small mark-correct"
+      onClick={(e) => {
+        e.stopPropagation();
+        store.dispatch({ type: 'callout/update', id, patch: { outdated: false } });
+      }}
+      title="It's still right on the new file"
+      data-testid={`callout-ok-${n}`}
+    >
+      ✓ Mark correct
+    </button>
+  );
+}
+
 export function CalloutStrip() {
-  const callouts = useStore((s) => s.manifest.callouts) ?? [];
+  const mode = useStore((s) => s.mode);
+  const callouts = useStore(shownCallouts);
   const selected = useStore((s) => s.calloutUi.selected);
   const visible = useStore((s) => s.calloutUi.visible);
   const units = useStore((s) => s.sessionUnits);
@@ -429,7 +458,9 @@ export function CalloutStrip() {
             {c.tol && tolText(c, units) && <span class="card-tol">{tolText(c, units)}</span>}
             {c.note && <span class="card-note">{c.note}</span>}
             {c.by === 'machinist' && <span class="card-by">Added by machinist</span>}
+            {c.outdated && <OutdatedBadge n={c.n} />}
           </button>
+          {c.outdated && mode === 'author' && <MarkCorrect id={c.id} n={c.n} />}
           <button type="button" class="card-edit" aria-label={`Edit callout ${c.n}`} onClick={() => store.dispatch({ type: 'callout/ui', ui: { editing: c.id, selected: c.id } })} data-testid={`card-edit-${c.n}`}>
             ✎
           </button>

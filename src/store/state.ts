@@ -5,7 +5,7 @@
  * Everything else is session-only and never leaves the browser tab.
  * All state is plain, serializable data; file bytes live in ./content.ts.
  */
-import { renumber, type Callout } from '../callouts/model';
+import { calloutOnFile, renumber, type Callout } from '../callouts/model';
 import type { Brand } from '../ui/brand';
 import type { ThemeSpec } from '../ui/theme';
 import type { Progress } from '../workers/protocol';
@@ -35,8 +35,13 @@ export interface ManifestFile {
   bytes: number;
   /** SHA-256 of the file's bytes, hex. Set when a package is made. */
   sha256?: string;
-  /** Referenced by URL instead of embedded (https only); the package then carries no bytes for it. */
+  /**
+   * M13: a linked file, loaded from this exact link (relative to the PartView page, or absolute)
+   * instead of being packed in; the package then carries no bytes for it.
+   */
   url?: string;
+  /** M13: the linked file's fingerprint when it was added (size and checksum), to spot changes. */
+  fp?: string;
 }
 
 /** A saved camera view (spec: Manifest "views"). Lengths in mm. */
@@ -201,6 +206,8 @@ export interface State {
   /** The section plane, if one is on; `picking` while the next tap on the model chooses its face. */
   section: Section | null;
   sectionPicking: boolean;
+  /** M13: linked files whose content no longer matches their fingerprint: file id → new fingerprint. */
+  changed: Record<string, string>;
   /** A view to turn to smoothly (a callout card, a saved view, Show/Hide all); the viewer clears it. */
   flyTo: { view: SavedView | 'iso'; seq: number } | null;
   tasks: Task[];
@@ -222,6 +229,7 @@ export const initialState = (): State => ({
   kept: [],
   section: null,
   sectionPicking: false,
+  changed: {},
   flyTo: null,
   tasks: [],
   notices: [],
@@ -260,6 +268,8 @@ export type Action =
   | { type: 'kept/add'; p: [number, number, number]; label: string }
   | { type: 'kept/clear' }
   | { type: 'section/set'; section: Section | null }
+  | { type: 'file/changed'; id: string; fp: string }
+  | { type: 'file/useNew'; id: string }
   | { type: 'section/picking'; on: boolean }
   | { type: 'origin/session'; origin: [number, number, number] | undefined }
   | { type: 'workspace/tab'; tab: string }
@@ -292,6 +302,10 @@ export function reducer(state: State, action: Action): State {
     case 'file/cancelled':
       return withLoaded(state, action.id, { status: 'cancelled' });
     case 'file/removed': {
+      if (action.id in state.changed) {
+        const { [action.id]: _gone, ...changed } = state.changed;
+        state = { ...state, changed };
+      }
       // Callouts, notes and views belong to the part: closing it clears them.
       if (state.manifest.files.length === 1 && state.manifest.files[0].id === action.id) {
         state = {
@@ -371,7 +385,12 @@ export function reducer(state: State, action: Action): State {
     case 'callout/update': {
       const list = state.manifest.callouts ?? [];
       if (!list.some((c) => c.id === action.id)) return state;
-      return { ...state, manifest: { ...state.manifest, callouts: list.map((c) => (c.id === action.id ? { ...c, ...action.patch } : c)) } };
+      // Editing a callout (anything but dragging its balloon) counts as fixing it (M13).
+      const fixes = !('outdated' in action.patch) && Object.keys(action.patch).some((k) => k !== 'balloon');
+      return {
+        ...state,
+        manifest: { ...state.manifest, callouts: list.map((c) => (c.id === action.id ? { ...c, ...action.patch, ...(fixes && c.outdated ? { outdated: false } : {}) } : c)) },
+      };
     }
     case 'callout/remove': {
       const list = state.manifest.callouts ?? [];
@@ -408,6 +427,19 @@ export function reducer(state: State, action: Action): State {
       if (state.kept.some((k) => Math.hypot(k.p[0] - action.p[0], k.p[1] - action.p[1], k.p[2] - action.p[2]) < 1e-9)) return state;
       const id = state.kept.reduce((m, k) => Math.max(m, k.id + 1), 0);
       return { ...state, kept: [...state.kept, { id, p: action.p, label: action.label }] };
+    }
+    case 'file/changed':
+      return { ...state, changed: { ...state.changed, [action.id]: action.fp } };
+    case 'file/useNew': {
+      // Keep the callouts on the new file, each marked Outdated until it's fixed or marked correct.
+      const fp = state.changed[action.id];
+      const f = state.manifest.files.find((x) => x.id === action.id);
+      if (fp === undefined || !f) return state;
+      const { [action.id]: _, ...changed } = state.changed;
+      const isModel = !['pdf', 'image', 'dxf', 'drawing'].includes(f.type);
+      const callouts = (state.manifest.callouts ?? []).map((c) => (calloutOnFile(c, action.id, isModel) ? { ...c, outdated: true } : c));
+      const files = state.manifest.files.map((x) => (x.id === action.id ? { ...x, fp, bytes: x.bytes } : x));
+      return { ...state, changed, manifest: { ...state.manifest, files, callouts } };
     }
     case 'section/set':
       return { ...state, section: action.section, sectionPicking: false };
@@ -525,4 +557,19 @@ export function displayTitle(state: State): string {
 export function stripExtension(name: string): string {
   const i = name.lastIndexOf('.');
   return i > 0 ? name.slice(0, i) : name;
+}
+
+/**
+ * The callouts to show (M13): none on a linked file that changed since the PartView was made (until
+ * the author takes the new file). The same array while nothing relevant changes, for useStore.
+ */
+let shownMemo: { src: Callout[] | undefined; changed: Record<string, string>; files: ManifestFile[]; out: Callout[] } | null = null;
+export function shownCallouts(state: State): Callout[] {
+  const src = state.manifest.callouts;
+  if (shownMemo && shownMemo.src === src && shownMemo.changed === state.changed && shownMemo.files === state.manifest.files) return shownMemo.out;
+  const changed = state.manifest.files.filter((f) => f.id in state.changed);
+  const all = src ?? [];
+  const out = changed.length === 0 ? all : all.filter((c) => !changed.some((f) => calloutOnFile(c, f.id, !['pdf', 'image', 'dxf', 'drawing'].includes(f.type))));
+  shownMemo = { src, changed: state.changed, files: state.manifest.files, out };
+  return out;
 }

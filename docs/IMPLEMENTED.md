@@ -930,3 +930,33 @@ M2 — STEP viewing:
 - **Rendering:** two passes. Pass one draws the model with the renderer's clipping plane, counting back and front faces in the stencil buffer. Pass two draws, uncut and without clearing, the cap plane (only where the stencil count is non-zero) and the helpers. The renderer and the loupe's render target have a stencil buffer. The background is suspended in pass two, since a colour background forces a clear.
 - **Phones:** the panel docks above the tool strip.
 - **Not saved:** the section is session only and isn't part of the shared package. It is cleared when the part changes.
+
+## M13 — Files by URL (for a PartView on a static web server)
+
+Use case: PartView is one HTML file on a static server, next to the part's STEP file and prints. A blog post links to it. Updating the STEP or a print on the server needs no new PartView file.
+
+- **Files panel:** the folder button on the file card, in both modes.
+  - **Add by URL** (Author mode) uses the exact link typed, with no default path. The Add button is disabled while the field is empty.
+  - A relative link (`flange.step`, `prints/flange.pdf`) resolves next to the PartView page. http(s) links also work: the CSP allows the page's own server and any https host.
+  - The file loads like a picked one: a STEP starts a new part, a print joins it. It stays *linked*: its manifest entry keeps `url` (exactly as typed) and `fp`.
+  - If it can't be loaded, a message says so: `Couldn't load "x" from link: not found (HTTP 404).` There is no other fallback (product owner).
+- **Loading:** a linked file is fetched with `cache: 'no-cache'`, so the server's current copy is always used. Progress is shown per file.
+- **Fingerprint** (`src/share/fingerprint.ts`): `size-checksum`, using a 53-bit cyrb53. It's plain JS because `crypto.subtle` isn't available on plain-http servers.
+  - On load, a linked file whose fingerprint differs from the stored one is recorded in `state.changed`.
+  - Callouts on it are hidden (`shownCallouts`): 3D callouts if the model changed, callouts pinned on it if a print changed. A banner says why.
+- **Use new file** (Author mode; banner or Files panel):
+  - Records the new fingerprint and shows the callouts again, each with `outdated: true`.
+  - An Outdated badge shows on cards, the author list and 3D balloons until the callout is edited (any change but dragging its balloon) or **Mark correct** is pressed.
+  - Outdated travels with the package.
+- **Share:** linked files stay links. **Pack linked files inside** (off by default, shown only when there are linked files) packs copies instead.
+  - The panel lists the linked files and explains each state: small and always current but only where the links work (for relative links: same folder, same server), or self-contained/offline but bigger and frozen.
+  - The HTML-file tile and the saved-file message say where the file must go when the files stay linked.
+- **Download any file** (both modes):
+  - The original of every file (STEP, PDF, DXF, image).
+  - The 3D view, and each drawing made from the model, as PNG or a one-page lossless PDF (`src/share/exportView.ts`).
+  - The picture is drawn from the WebGL views (rendered fresh), the HTML labels and boxes, and the SVG leaders, in page order. The `[data-export-skip]` hint and buttons are left out.
+- **Codec:** `url` may be relative or http(s); other schemes are refused. `fp` is kept only on linked files.
+- **Not done (by request):** encryption; loading from other sites beyond what their servers allow.
+- **Tests:**
+  - `tests/e2e/linked.spec.ts` serves a temp folder over a local http server: author adds by URL, exports the website copy, then the files are changed or deleted on the "server". It also covers downloads.
+  - `tests/unit/linked.test.ts` and `codec.test.ts`.

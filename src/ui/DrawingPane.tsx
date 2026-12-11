@@ -10,7 +10,7 @@ import { GreaterDepth } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { store, useStore } from '../store/store';
 import { fileContent, modelContent } from '../store/content';
-import { shownModelId } from '../store/state';
+import { shownCallouts, shownModelId } from '../store/state';
 import type { StepModel } from '../importers/stepModel';
 import { Viewer } from '../viewer/viewer';
 import { DRAWING_VIEWS, parseDrawing, silhouette, viewDef, type DrawingDef, type DrawingViewDef } from '../prints/drawing';
@@ -108,7 +108,7 @@ export function DrawingPane({ fileId, withTools }: { fileId: string; withTools: 
         <div class="drawing-title" data-testid="drawing-title">
           <span class="dt-name">{partName.replace(/\.(step|stp)$/i, '')}</span>
           <span>Made from the 3D model · {units} · each view fitted to its area</span>
-          <span>Tap a line, corner or face to measure</span>
+          <span data-export-skip>Tap a line, corner or face to measure</span>
         </div>
       </div>
       {withTools && (
@@ -128,7 +128,7 @@ function DrawingView({ view, model, hidden, siblings }: { view: DrawingViewDef; 
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const measure = useStore((s) => s.measure);
   const units = useStore((s) => s.sessionUnits);
-  const callouts = useStore((s) => s.manifest.callouts);
+  const callouts = useStore(shownCallouts);
   const selected = useStore((s) => s.calloutUi.selected);
   const visible = useStore((s) => s.calloutUi.visible);
 

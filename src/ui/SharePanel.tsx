@@ -46,6 +46,10 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
     return n > 0 && !/\bcallouts?\b/i.test(title) ? `${title} — ${n} callout${n === 1 ? '' : 's'}` : title;
   });
   const [status, setStatus] = useState<Status>({ kind: 'packing' });
+  // M13: linked files stay links unless the author packs them in.
+  const linked = parts.filter((f) => f.url);
+  const [pack, setPack] = useState(false);
+  const isLink = (f: (typeof parts)[number]) => !!f.url && !pack;
   const [copied, setCopied] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const run = useRef(0);
@@ -73,7 +77,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
           v: 1,
           title: draft.trim() || 'Untitled',
           units: { ...units },
-          files: parts.map((f) => ({ id: f.id, name: f.name, type: f.type, bytes: f.bytes })),
+          files: parts.map((f) => ({ id: f.id, name: f.name, type: f.type, bytes: f.bytes, ...(isLink(f) ? { url: f.url, ...(f.fp ? { fp: f.fp } : {}) } : {}) })),
           ...(defaultView && parts.some((f) => f.id === defaultView || defaultView === 'model') ? { defaultView } : {}),
           views: extras.views,
           ...(view ? { start: { name: 'Opening view', ...view } } : {}),
@@ -83,10 +87,11 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
           ...(origin ? { origin } : {}),
           replies: [],
         };
-        const contents = await Promise.all(parts.map(async (f) => ({ id: f.id, bytes: await fileContent.get(f.id)!.arrayBuffer() })));
+        const packed = parts.filter((f) => !isLink(f));
+        const contents = await Promise.all(packed.map(async (f) => ({ id: f.id, bytes: await fileContent.get(f.id)!.arrayBuffer() })));
         const result = await encodeInWorker(manifest, contents, { signal: ac.signal });
         if (me !== run.current) return;
-        setStatus({ kind: 'ready', result, raw: parts.reduce((n, f) => n + f.bytes, 0) });
+        setStatus({ kind: 'ready', result, raw: packed.reduce((n, f) => n + f.bytes, 0) });
       } catch (err) {
         if (me === run.current && !ac.signal.aborted) setStatus({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
       }
@@ -95,7 +100,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
       clearTimeout(t);
       ac.abort();
     };
-  }, [draft, partKey, defaultView, brand, origin, units.display, units.decimals, savedViews, callouts, notepad]);
+  }, [draft, partKey, defaultView, brand, origin, units.display, units.decimals, savedViews, callouts, notepad, pack]);
 
   const commitTitle = () => store.dispatch({ type: 'title/set', title: draft });
   const url = status.kind === 'ready' ? `${linkBase()}#${status.result.fragment}` : '';
@@ -123,7 +128,11 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
       try {
         const file = await buildHtmlExport(status.result.fragment, shownTitle);
         download(file);
-        flash(`Saved ${file.name} (${formatBytes(file.blob.size)}). Attach it to an email or put it on a shared drive: it opens in any browser, even offline.`);
+        flash(
+          linked.length && !pack
+            ? `Saved ${file.name} (${formatBytes(file.blob.size)}). It loads ${linked.length === 1 ? 'its linked file' : `its ${linked.length} linked files`} from their links: put it where those links work (for links like "${linked[0].url}", in the same folder as the files on your server).`
+            : `Saved ${file.name} (${formatBytes(file.blob.size)}). Attach it to an email or put it on a shared drive: it opens in any browser, even offline.`,
+        );
       } catch (err) {
         flash(`Couldn't make the HTML file: ${err instanceof Error ? err.message : String(err)}`);
       } finally {
@@ -163,6 +172,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
             <p class="share-note">
               Opens in <strong>{units.display}</strong> with {units.decimals} decimals, on the current view. Anyone with the link or file can open the part.
             </p>
+            {linked.length > 0 && <PackChoice linked={linked.map((f) => ({ name: f.name, url: f.url!, bytes: f.bytes }))} pack={pack} onPack={setPack} />}
 
             {status.kind === 'packing' && (
               <div class="share-status" role="status" data-testid="share-packing">
@@ -182,9 +192,11 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
                 </div>
                 <Breakdown result={status.result} />
                 <div class="share-grid" role="group" aria-label="Send by">
-                  {fits.map((f) => (
-                    <ShareTile key={f.channel.id} fit={f} recommended={preselect(fits) === f.channel.id} busy={f.channel.id === 'html' && exporting} onShare={share} />
-                  ))}
+                  {fits.map((f) => {
+                    // With linked files left as links, the HTML file needs them nearby: not "offline" (M13).
+                    const fit = f.channel.id === 'html' && linked.length > 0 && !pack ? { ...f, channel: { ...f.channel, output: 'Small; loads the linked files' } } : f;
+                    return <ShareTile key={f.channel.id} fit={fit} recommended={preselect(fits) === f.channel.id} busy={f.channel.id === 'html' && exporting} onShare={share} />;
+                  })}
                 </div>
                 <AiButton fit={fitChannel(AI_CHANNEL, url.length)} onShare={share} />
                 {copied && (
@@ -287,5 +299,49 @@ function AiButton({ fit, onShare }: { fit: ChannelFit; onShare: (c: Channel) => 
         <small>{fit.fits ? 'Copies a Markdown link for ChatGPT, Claude, Copilot and others' : `Link ${formatInt(fit.over)} characters too long`}</small>
       </span>
     </button>
+  );
+}
+
+/**
+ * M13: the "Pack linked files inside" choice, with what it does to this share spelled out
+ * (user request: explain exactly what the checkbox does and how it affects the share).
+ */
+function PackChoice({ linked, pack, onPack }: { linked: { name: string; url: string; bytes: number }[]; pack: boolean; onPack: (on: boolean) => void }) {
+  const relative = linked.some((f) => !/^[a-z][a-z0-9+.-]*:/i.test(f.url));
+  const total = linked.reduce((n, f) => n + f.bytes, 0);
+  return (
+    <div class="pack-choice" data-testid="pack-choice">
+      <label class="pack-toggle">
+        <input type="checkbox" checked={pack} onChange={(e) => onPack(e.currentTarget.checked)} data-testid="pack-linked" />
+        <span>Pack linked files inside</span>
+      </label>
+      <ul class="pack-files">
+        {linked.map((f) => (
+          <li key={f.url}>
+            <strong>{f.name}</strong> · linked from <code>{f.url}</code>
+          </li>
+        ))}
+      </ul>
+      {pack ? (
+        <p class="pack-explain" data-testid="pack-explain">
+          <strong>Ticked:</strong> copies of these files ({formatBytes(total)}) go inside this link or HTML file, as they are now. The share works anywhere: by
+          email, on another site, offline. It's bigger, and it won't pick up later changes to the files on your server.
+        </p>
+      ) : (
+        <p class="pack-explain" data-testid="pack-explain">
+          <strong>Not ticked:</strong> these files stay where they are. This link or HTML file only points to them, so it stays small and always shows the
+          current version of each file. It works only where those links can be reached
+          {relative ? (
+            <>
+              : a link like <code>{linked.find((f) => !/^[a-z][a-z0-9+.-]*:/i.test(f.url))!.url}</code> means "next to this PartView page", so the PartView
+              must sit in the same folder on the same server as the files
+            </>
+          ) : (
+            <>, and the server hosting them must allow other sites to load them</>
+          )}
+          . If a linked file changes later, its callouts are hidden until the author reviews them.
+        </p>
+      )}
+    </div>
   );
 }

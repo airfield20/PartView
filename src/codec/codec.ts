@@ -10,6 +10,7 @@
 import { brandJson, parseBrand } from '../ui/brand';
 import type { Manifest, ManifestFile, SavedView } from '../store/state';
 import { calloutJson, parseCallouts } from '../callouts/model';
+import { linkOk } from '../share/fingerprint';
 import { decodeBase64url, encodeBase64url } from './base64url';
 import { buildContainer, parseContainer } from './container';
 import { CODEC, HEADER_BYTES, PackageError, readHeader, writeHeader, type CodecId, type Header } from './header';
@@ -43,6 +44,7 @@ export function manifestJson(m: Manifest): string {
     const o: Record<string, unknown> = { id: f.id, name: f.name, type: f.type, bytes: f.bytes };
     if (f.sha256) o.sha256 = f.sha256;
     if (f.url) o.url = f.url;
+    if (f.url && f.fp) o.fp = f.fp;
     return o;
   };
   const view = (v: SavedView) => ({ name: v.name, cam: v.cam, target: v.target, ortho: v.ortho });
@@ -122,10 +124,11 @@ export function parseManifest(json: string): Manifest {
   const vec3 = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x));
   const files: ManifestFile[] = m.files.map((f: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
     if (!f || typeof f.id !== 'string' || typeof f.name !== 'string' || typeof f.type !== 'string' || !Number.isInteger(f.bytes) || f.bytes < 0) throw bad('a file entry is incomplete');
-    if (f.url !== undefined && (typeof f.url !== 'string' || !/^https:\/\//i.test(f.url))) throw bad(`"${f.name}" has a file link that isn't https`);
+    if (f.url !== undefined && (typeof f.url !== 'string' || !linkOk(f.url))) throw bad(`"${f.name}" has a file link that isn't a web address`);
     const out: ManifestFile = { id: f.id, name: f.name, type: f.type, bytes: f.bytes };
     if (typeof f.sha256 === 'string') out.sha256 = f.sha256;
     if (typeof f.url === 'string') out.url = f.url;
+    if (typeof f.url === 'string' && typeof f.fp === 'string' && /^\d+-[0-9a-f]{1,14}$/.test(f.fp)) out.fp = f.fp;
     return out;
   });
   const display = m.units?.display === 'in' ? 'in' : 'mm';
