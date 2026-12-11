@@ -79,6 +79,8 @@ export interface DeviceSettings {
   theme: ThemeSpec | null;
   wake: boolean;
   gloves: boolean;
+  /** The S Pen button deselects even with the pen away from the screen (via Air actions' media controls). */
+  penRemote: boolean;
 }
 
 /** The work area: which tab shows, and model and print side by side (or stacked) (M9). */
@@ -200,7 +202,7 @@ export const initialState = (): State => ({
   openView: null,
   calloutUi: { selected: null, visible: true, panel: false, editing: null, notepad: true },
   workspace: { tab: 'model', split: false, pages: {}, focus: null, pinning: null },
-  device: { theme: null, wake: true, gloves: false },
+  device: { theme: null, wake: true, gloves: false, penRemote: false },
   kept: [],
   flyTo: null,
   tasks: [],

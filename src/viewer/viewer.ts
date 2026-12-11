@@ -323,6 +323,7 @@ export class Viewer {
   }
 
   private originAt: [number, number, number] | null = null;
+  private gridTriad: LineSegments | null = null;
   private originMarker: Object3D | null = null;
 
   /**
@@ -340,6 +341,7 @@ export class Viewer {
       disposeObject(this.originMarker);
       this.originMarker = null;
     }
+    if (this.gridTriad) this.gridTriad.visible = !this.originAt;
     if (!this.originAt || this.drawingMode) return this.requestRender();
     const m = triad(Math.max(this.radius * 0.18, 1e-3), new Vector3(...this.originAt));
     m.name = 'zero-marker';
@@ -375,7 +377,10 @@ export class Viewer {
     grid.rotation.x = Math.PI / 2; // into the XY plane (Z up)
     grid.position.set(snap(sphere.center.x, step), snap(sphere.center.y, step), box.min.z - extent * 1e-4);
     const triadLen = Math.max(extent * 0.25, 1e-3);
-    this.helpers.add(grid, triad(triadLen, new Vector3(box.min.x - triadLen * 0.6, box.min.y - triadLen * 0.6, box.min.z)));
+    // Direction arrows by the grid, only when there's no zero marker: one origin on screen, ever (user request).
+    this.gridTriad = triad(triadLen, new Vector3(box.min.x - triadLen * 0.6, box.min.y - triadLen * 0.6, box.min.z));
+    this.gridTriad.visible = !this.originAt;
+    this.helpers.add(grid, this.gridTriad);
     this.setView('iso');
   }
 

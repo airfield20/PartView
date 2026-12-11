@@ -24,6 +24,16 @@ for (const target of targets) {
       await openApp(page, target.url());
       await openSample(page, 'rounded_plate_mm.step');
       await loaded(page);
+      // One origin on screen, ever: the zero marker, and no second set of axes by the grid.
+      const visibleTriads = () =>
+        page.evaluate(() => {
+          let n = 0;
+          (globalThis as any).__csvViewer.scene.traverseVisible((o: any) => {
+            if (o.name === 'axis-triad' || o.name === 'zero-marker') n++;
+          });
+          return n;
+        });
+      await expect.poll(visibleTriads).toBe(1);
       // Default: the box corner at X, Y, Z min (−30, −20, 0): the top face centre reads (30, 20, 10).
       await page.getByTestId('callouts-panel-toggle').click();
       await expect(page.getByTestId('zero-label')).toContainText('Box corner (X min, Y min, Z min) (default)');
@@ -92,6 +102,36 @@ for (const target of targets) {
         [corner.x, corner.y],
       );
       await expect(page.getByTestId('result-card')).toHaveCount(0);
+      // Hovering (not touching) with the button held: deselects too.
+      await tap(page, corner, isMobile);
+      await expect(page.getByTestId('result-card')).toBeVisible();
+      await page.evaluate(
+        ([x, y]) =>
+          document
+            .querySelector('[data-testid=viewer]')!
+            .dispatchEvent(new PointerEvent('pointermove', { pointerId: 9, pointerType: 'pen', button: -1, buttons: 2, clientX: x, clientY: y, bubbles: true })),
+        [corner.x, corner.y],
+      );
+      await expect(page.getByTestId('result-card')).toHaveCount(0);
+    });
+
+    test('S Pen button from a distance: a media button (from Air actions) deselects', async ({ page, isMobile }) => {
+      await openApp(page, target.url());
+      await openSample(page, 'rounded_plate_mm.step');
+      await loaded(page);
+      await page.getByTestId('display-toggle').click();
+      await page.getByTestId('device-pen-remote').check();
+      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.penRemote)).toMatch(/on|waiting/);
+      await page.getByTestId('display-toggle').click();
+      const corner = (await findPick(page, 'vertex', null, isMobile ? 'touch' : 'mouse'))!;
+      await tap(page, corner, isMobile);
+      await expect(page.getByTestId('result-card')).toBeVisible();
+      await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'MediaPlayPause', bubbles: true })));
+      await expect(page.getByTestId('result-card')).toHaveCount(0);
+      // Off: media buttons are left alone.
+      await page.getByTestId('display-toggle').click();
+      await page.getByTestId('device-pen-remote').uncheck();
+      await expect.poll(() => page.evaluate(() => document.documentElement.dataset.penRemote ?? 'off')).toBe('off');
     });
   });
 }

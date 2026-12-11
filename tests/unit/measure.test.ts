@@ -311,7 +311,7 @@ describe('kept points and X/Y/Z legs (user request)', () => {
       { kind: 'point', id: 0, point: [30, -20, 10] },
       { kind: 'vertex', id: v.id, point: v.point },
     ])!;
-    expect(valueOf(res, 'dx')).toBeCloseTo(60, 9);
+    expect(valueOf(res, 'dx')).toBeCloseTo(-60, 9); // signed: from the first point to the second
     expect(valueOf(res, 'dy')).toBeCloseTo(35, 9);
     expect(valueOf(res, 'dz')).toBeCloseTo(0, 9);
     const legs = res.dims.filter((d) => d.t === 'linear' && d.axis !== undefined) as any[];

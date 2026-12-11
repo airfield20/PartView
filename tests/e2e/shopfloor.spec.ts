@@ -127,7 +127,7 @@ for (const target of targets) {
       await expect(page.getByTestId('result-value')).toHaveText(/mm/);
       const legs = await page.evaluate(() => ['x', 'y', 'z'].map((k) => !!(globalThis as any).__csvViewer.scene.getObjectByName(`dim-leg-${k}`)));
       expect(legs[0] && legs[1]).toBe(true); // ΔX and ΔY legs; ΔZ only if the heights differ
-      await expect(page.locator('.dim-label.leg.x')).toHaveText(/ΔX\s*60\.000 mm/);
+      await expect(page.locator('.dim-label.leg.x')).toHaveText(/ΔX\s*-60\.000 mm/);
       await expect(page.locator('.dim-label.leg.y')).toHaveText(/ΔY\s*35\.000 mm/);
       // Clear removes the kept point.
       if (isMobile && !(await page.getByTestId('kept-clear').isVisible())) await page.locator('.result-more > summary').click();

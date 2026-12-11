@@ -125,6 +125,15 @@ function DeviceSettingsGroup() {
         </span>
         <input type="checkbox" class="switch" checked={device.gloves} onChange={(e) => set({ gloves: e.currentTarget.checked })} data-testid="device-gloves" />
       </label>
+      <label class="device-row">
+        <span>
+          S Pen button from a distance
+          <em class="display-note">
+            The pen button deselects even with the pen away from the screen. Set Air actions to use media controls. Takes over play/pause while on.
+          </em>
+        </span>
+        <input type="checkbox" class="switch" checked={device.penRemote} onChange={(e) => set({ penRemote: e.currentTarget.checked })} data-testid="device-pen-remote" />
+      </label>
     </div>
   );
 }

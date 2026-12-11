@@ -329,7 +329,8 @@ export function edgeMeasure(geo: Geometry, ref: Ref): Measurement | null {
     return {
       title: 'Edge length',
       primary: v,
-      values: [v, length('dx', 'ΔX', Math.abs(d[0])), length('dy', 'ΔY', Math.abs(d[1])), length('dz', 'ΔZ', Math.abs(d[2])), point('start', 'Start', c.start), point('end', 'End', c.end)],
+      // Signed: from the first point to the second (user request).
+    values: [v, length('dx', 'ΔX', d[0]), length('dy', 'ΔY', d[1]), length('dz', 'ΔZ', d[2]), point('start', 'Start', c.start), point('end', 'End', c.end)],
       dims: [{ t: 'linear', a: c.start, b: c.end, label: v }],
     };
   }
@@ -494,7 +495,7 @@ function deltaLegs(a: Vec3, b: Vec3): Dim[] {
     if (Math.abs(d) < 1e-9) continue;
     const next: Vec3 = [at[0], at[1], at[2]];
     next[i] = b[i];
-    out.push({ t: 'linear', a: at, b: next, label: { ...length(`d${'xyz'[i]}`, `Δ${'XYZ'[i]}`, Math.abs(d)), prefix: `Δ${'XYZ'[i]}` }, axis: i });
+    out.push({ t: 'linear', a: at, b: next, label: { ...length(`d${'xyz'[i]}`, `Δ${'XYZ'[i]}`, d), prefix: `Δ${'XYZ'[i]}` }, axis: i });
     at = next;
   }
   return out;
@@ -510,7 +511,8 @@ export function pointToPointMeasure(geo: Geometry, a: Ref, b: Ref): Measurement 
   return {
     title: 'Point to point',
     primary: v,
-    values: [v, length('dx', 'ΔX', Math.abs(d[0])), length('dy', 'ΔY', Math.abs(d[1])), length('dz', 'ΔZ', Math.abs(d[2])), point('from', `From (${pa.what})`, pa.p), point('to', `To (${pb.what})`, pb.p)],
+    // Signed: from the first point to the second (user request).
+    values: [v, length('dx', 'ΔX', d[0]), length('dy', 'ΔY', d[1]), length('dz', 'ΔZ', d[2]), point('from', `From (${pa.what})`, pa.p), point('to', `To (${pb.what})`, pb.p)],
     dims: [...deltaLegs(pa.p, pb.p), { t: 'linear', a: pa.p, b: pb.p, label: v }, { t: 'point', p: pa.p }, { t: 'point', p: pb.p }],
     approx,
     note: approx ? 'A pick on a face or a curved edge uses the picked point. Pick corners, circular edges or holes for exact values.' : undefined,
