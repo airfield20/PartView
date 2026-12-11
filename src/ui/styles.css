@@ -3355,3 +3355,98 @@ html.gloves .topbar .header-actions .btn {
   min-height: 48px;
   min-width: 48px;
 }
+
+/* Phones (user request): the result card is a slim bar at the top, over the model's sky, with
+   every value still a tap away; the model stays in view. */
+@media (max-width: 760px) {
+  .result-card,
+  .viewport.has-strip .result-card {
+    top: 6px;
+    bottom: auto;
+    left: 6px;
+    right: 118px;
+    width: auto;
+    max-height: 48vh;
+    overflow: auto;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 1px;
+    padding: 5px 8px 6px 10px;
+  }
+  .result-card > * {
+    grid-column: 1 / -1;
+  }
+  .result-card .result-head {
+    min-height: 0;
+    margin: 0;
+  }
+  .result-card .result-head .btn.icon {
+    min-height: 26px;
+    min-width: 26px;
+    width: 26px;
+    height: 26px;
+  }
+  .result-card .result-tool {
+    font-size: 10px;
+  }
+  .result-card .result-value,
+  .result-card .result-value.long {
+    grid-column: 1;
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.15;
+  }
+  .result-card .add-callout {
+    grid-column: 2;
+    grid-row: span 1;
+    min-height: 30px;
+    width: auto;
+    margin: 0;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .result-card .result-title {
+    grid-column: 1 / -1;
+    font-size: 11px;
+    margin: 0;
+  }
+  .result-card .result-prompt,
+  .result-card .result-hint,
+  .result-card .result-datum,
+  .result-card .result-note {
+    font-size: 12px;
+    margin: 2px 0 0;
+  }
+  .result-card details {
+    margin: 2px 0 0;
+    font-size: 12px;
+  }
+  .result-card details > summary {
+    padding: 2px 0;
+    min-height: 24px;
+    line-height: 20px;
+  }
+  .result-card .result-lines div {
+    padding: 1px 0;
+  }
+  .result-card .units-control {
+    margin-top: 4px;
+    padding-top: 4px;
+  }
+}
+@media (max-width: 760px) {
+  .result-card .result-head {
+    grid-row: 1;
+  }
+  .result-card .result-value {
+    grid-row: 2;
+  }
+  .result-card .add-callout {
+    grid-row: 2;
+  }
+  .result-card .result-title {
+    grid-row: 3;
+  }
+}

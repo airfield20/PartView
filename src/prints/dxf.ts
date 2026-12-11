@@ -445,7 +445,24 @@ export function measureDxf(picks: DxfPick[], k: number, d?: DxfDrawing): PrintMe
       if (p.full) return { title: 'Circle', primary: len('diameter', 'Diameter', 2 * p.r * k, 'Ø'), values: [len('radius', 'Radius', p.r * k, 'R')], marks: [{ a: [p.c[0] - p.r, p.c[1]], b: [p.c[0] + p.r, p.c[1]] }] };
       const tau = Math.PI * 2;
       const span = ((((p.a1! - p.a0!) % tau) + tau) % tau) || tau;
-      return { title: 'Arc', primary: len('radius', 'Radius', p.r * k, 'R'), values: [len('diameter', 'Diameter', 2 * p.r * k, 'Ø'), ang('sweep', 'Angle', span), len('arcLength', 'Arc length', p.r * span * k)], marks: [{ a: p.c, b: p.at }] };
+      const values: PrintValue[] = [len('diameter', 'Diameter', 2 * p.r * k, 'Ø'), ang('sweep', 'Angle', span), len('arcLength', 'Arc length', p.r * span * k)];
+      const marks = [{ a: p.c, b: p.at }];
+      // A corner radius: where its tangent lines meet (the corner as programmed: two lines, then the radius).
+      if (span < Math.PI - 1e-6) {
+        const mid = p.a0! + span / 2;
+        const dc = p.r / Math.cos(span / 2);
+        const corner: P2 = [p.c[0] + dc * Math.cos(mid), p.c[1] + dc * Math.sin(mid)];
+        const e1: P2 = [p.c[0] + p.r * Math.cos(p.a0!), p.c[1] + p.r * Math.sin(p.a0!)];
+        const e2: P2 = [p.c[0] + p.r * Math.cos(p.a0! + span), p.c[1] + p.r * Math.sin(p.a0! + span)];
+        values.push(
+          len('cornerX', 'Sharp corner X', corner[0] * k),
+          len('cornerY', 'Sharp corner Y', corner[1] * k),
+          ang('cornerAngle', 'Angle between the lines', Math.PI - span),
+          len('setback', 'Corner to start of radius', p.r * Math.tan(span / 2) * k),
+        );
+        marks.push({ a: e1, b: corner }, { a: e2, b: corner });
+      }
+      return { title: 'Arc', primary: len('radius', 'Radius', p.r * k, 'R'), values, marks };
     }
     return null;
   }

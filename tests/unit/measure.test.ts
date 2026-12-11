@@ -219,3 +219,42 @@ describe('hole patterns (user request)', () => {
     expect(performance.now() - t).toBeLessThan(400);
   });
 });
+
+describe('sharp corners of corner radii (user request: two lines, their intersection, then the radius)', () => {
+  it('rounded plate: an R5 arc edge gives the sharp corner (30, 20), 90°, 5 mm to each tangent', async () => {
+    const m = await model('measure/rounded_plate_mm.step');
+    const geo = new Geometry(m.brep);
+    const arc = m.brep.edges.find((e) => e.curve.type === 'circle' && (e.curve as any).center[0] > 0 && (e.curve as any).center[1] > 0 && (e.curve as any).center[2] > 5)!;
+    expect(arc).toBeTruthy();
+    const res = resultFor(toolById('smart'), geo, [{ kind: 'edge', id: arc.id, point: m.brep.vertices[arc.vertices[0]].point }])!;
+    expect(res.title).toBe('Arc');
+    expect(valueOf(res, 'radius')).toBeCloseTo(5, 9);
+    const corner = [res.primary, ...res.values].find((v) => v.key === 'sharpCorner')!.v as number[];
+    expect(corner[0]).toBeCloseTo(30, 9);
+    expect(corner[1]).toBeCloseTo(20, 9);
+    expect(corner[2]).toBeCloseTo(10, 9);
+    expect(valueOf(res, 'cornerAngle')).toBeCloseTo(90, 9);
+    expect(valueOf(res, 'setback')).toBeCloseTo(5, 9);
+  });
+
+  it('the fillet face (Smart pick and Fillet tool) gives the same corner', async () => {
+    const m = await model('measure/rounded_plate_mm.step');
+    const geo = new Geometry(m.brep);
+    const face = m.brep.faces.find((f) => f.surface.type === 'cylinder' && f.sample!.point[0] < 0 && f.sample!.point[1] < 0)!;
+    for (const tool of ['smart', 'fillet'] as const) {
+      const res = resultFor(toolById(tool), geo, [{ kind: 'face', id: face.id, point: face.sample!.point }])!;
+      expect(valueOf(res, 'radius')).toBeCloseTo(5, 9);
+      const corner = [res.primary, ...res.values].find((v) => v.key === 'sharpCorner')!.v as number[];
+      expect(corner[0]).toBeCloseTo(-30, 9);
+      expect(corner[1]).toBeCloseTo(-20, 9);
+    }
+  });
+
+  it('a full circle (a hole) has no corner', async () => {
+    const m = await model('flange_mm_AP242.step');
+    const geo = new Geometry(m.brep);
+    const hole = m.brep.edges.find((e) => e.curve.type === 'circle' && Math.abs((e.curve as any).radius - 4) < 1e-9)!;
+    const res = resultFor(toolById('smart'), geo, [{ kind: 'edge', id: hole.id, point: [0, 0, 0] }])!;
+    expect([res.primary, ...res.values].some((v) => v.key === 'sharpCorner')).toBe(false);
+  });
+});

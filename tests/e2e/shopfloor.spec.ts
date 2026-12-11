@@ -72,6 +72,33 @@ for (const target of targets) {
       await expect(page.getByTestId('result-title')).toHaveText('Flat face');
     });
 
+    test('a corner radius gives its sharp corner; on phones the result is a slim bar at the top', async ({ page, isMobile }) => {
+      await openApp(page, target.url());
+      await openSample(page, 'rounded_plate_mm.step');
+      await loaded(page);
+      // Tap the R5 radius at the (+30, −20) corner, halfway up.
+      const pt = await page.evaluate(() => {
+        const v = (globalThis as any).__csvViewer;
+        const cam = v.active;
+        const q = cam.position.clone().set(25 + 5 * Math.SQRT1_2, -15 - 5 * Math.SQRT1_2, 5).project(cam);
+        const r = v.container.getBoundingClientRect();
+        return { x: r.left + ((q.x + 1) / 2) * r.width, y: r.top + ((1 - q.y) / 2) * r.height };
+      });
+      await page.mouse.click(pt.x, pt.y);
+      await expect(page.getByTestId('result-value')).toHaveText('R 5.000 mm');
+      await page.locator('.result-more > summary').click();
+      await expect(page.locator('[data-key=sharpCorner] dd')).toHaveText(/^\(30\.000, -20\.000, (0|10)\.000\) mm$/);
+      await expect(page.locator('[data-key=cornerAngle] dd')).toHaveText('90.000°');
+      await expect(page.locator('[data-key=setback] dd')).toHaveText('5.000 mm');
+      if (isMobile) {
+        await page.locator('.result-more > summary').click();
+        const card = (await page.getByTestId('result-card').boundingBox())!;
+        const view = (await page.getByTestId('viewer').boundingBox())!;
+        expect(card.y - view.y).toBeLessThan(12); // at the top
+        expect(card.height).toBeLessThan(view.height * 0.3); // low profile: the model stays in view
+      }
+    });
+
     test('device settings: Shop theme on this device only; big buttons; keep screen on', async ({ page, isMobile }) => {
       await openApp(page, target.url());
       await openSample(page, 'flange_mm_AP242.step');

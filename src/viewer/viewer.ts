@@ -689,24 +689,42 @@ export class Viewer {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     const v = new Vector3();
-    for (const b of this.balloons) {
+    // Where each balloon would go, kept inside the view.
+    const spots = this.balloons.map((b) => {
       const o = b.off;
       v.copy(b.at).project(this.active);
       const off = v.z < -1 || v.z > 1;
       const ax = ((v.x + 1) / 2) * w;
       const ay = ((1 - v.y) / 2) * h;
-      b.el.style.display = off ? 'none' : '';
-      b.line.style.display = off ? 'none' : '';
-      // Keep the whole balloon (or text box) inside the view; the leader still reaches the point.
       const hw = b.el.offsetWidth / 2;
       const hh = b.el.offsetHeight / 2;
       const bx = hw * 2 < w ? Math.min(w - hw - 2, Math.max(hw + 2, ax + o.x)) : ax + o.x;
       const by = hh * 2 < h ? Math.min(h - hh - 2, Math.max(hh + 2, ay + o.y)) : ay + o.y;
-      b.el.style.transform = `translate(${bx}px, ${by}px) translate(-50%, -50%)`;
-      b.line.setAttribute('x1', String(ax));
-      b.line.setAttribute('y1', String(ay));
-      b.line.setAttribute('x2', String(bx));
-      b.line.setAttribute('y2', String(by));
+      return { b, off, ax, ay, bx, by, hw, hh };
+    });
+    // Balloons that land on each other (named ones are wide) are moved down or up until they don't.
+    const shown = spots.filter((s) => !s.off).sort((p, q) => p.by - q.by);
+    for (let i = 0; i < shown.length; i++) {
+      let tries = 0;
+      for (let j = 0; j < i; j++) {
+        const a = shown[j];
+        const c = shown[i];
+        if (Math.abs(a.bx - c.bx) < a.hw + c.hw + 2 && Math.abs(a.by - c.by) < a.hh + c.hh + 2) {
+          const down = a.by + a.hh + c.hh + 4;
+          c.by = down + c.hh <= h ? down : Math.max(c.hh + 2, a.by - a.hh - c.hh - 4);
+          if (++tries > 50) break;
+          j = -1; // check again against all placed so far
+        }
+      }
+    }
+    for (const s of spots) {
+      s.b.el.style.display = s.off ? 'none' : '';
+      s.b.line.style.display = s.off ? 'none' : '';
+      s.b.el.style.transform = `translate(${s.bx}px, ${s.by}px) translate(-50%, -50%)`;
+      s.b.line.setAttribute('x1', String(s.ax));
+      s.b.line.setAttribute('y1', String(s.ay));
+      s.b.line.setAttribute('x2', String(s.bx));
+      s.b.line.setAttribute('y2', String(s.by));
     }
   }
 

@@ -336,12 +336,12 @@ export function edgeMeasure(geo: Geometry, ref: Ref): Measurement | null {
       return { ...m, title: m.title.replace('diameter', 'diameter (circular edge)') };
     }
     const r = length('radius', 'Radius', c.radius, 'R');
-    return {
+    return addSharpCorner(geo, ref, {
       title: 'Arc',
       primary: r,
       values: [r, length('diameter', 'Diameter', 2 * c.radius, 'Ø'), angleV('arcAngle', 'Arc angle', c.arcAngle), length('length', 'Arc length', e.length), point('centre', 'Centre', c.center)],
       dims: [{ t: 'radius', center: c.center, axis: c.axisDir, radius: c.radius, label: r, toward: ref.point }],
-    };
+    });
   }
   const v = length('length', 'Length', e.length);
   return { title: `Edge length (${c.type} curve)`, primary: v, values: [v], dims: [] };
@@ -354,7 +354,7 @@ export function filletMeasure(geo: Geometry, ref: Ref): Measurement | null {
     if (!e || e.curve.type !== 'circle') return null;
     const c = e.curve;
     const r = length('radius', 'Radius', c.radius, 'R');
-    return { title: 'Radius (arc edge)', primary: r, values: [r, length('diameter', 'Diameter', 2 * c.radius, 'Ø'), angleV('arcAngle', 'Arc angle', c.arcAngle)], dims: [{ t: 'radius', center: c.center, axis: c.axisDir, radius: c.radius, label: r, toward: ref.point }] };
+    return addSharpCorner(geo, ref, { title: 'Radius (arc edge)', primary: r, values: [r, length('diameter', 'Diameter', 2 * c.radius, 'Ø'), angleV('arcAngle', 'Arc angle', c.arcAngle)], dims: [{ t: 'radius', center: c.center, axis: c.axisDir, radius: c.radius, label: r, toward: ref.point }] });
   }
   if (ref.kind !== 'face') return null;
   const f = geo.face(ref.id);
@@ -374,12 +374,12 @@ export function filletMeasure(geo: Geometry, ref: Ref): Measurement | null {
     const fe = featureOf(geo, ref) as Extract<Feature, { k: 'axis' }>;
     const r = length('radius', 'Radius', s.radius, 'R');
     const centre = projectToLine(ref.point, s.axisPoint, norm(s.axisDir));
-    return {
+    return addSharpCorner(geo, ref, {
       title: fe.hole ? 'Fillet radius (inside)' : fe.hole === false ? 'Round radius (outside)' : 'Radius',
       primary: r,
       values: [r, length('diameter', 'Diameter', 2 * s.radius, 'Ø'), text('axis', 'Axis direction', fmtDir(norm(s.axisDir)))],
       dims: [{ t: 'radius', center: centre, axis: norm(s.axisDir), radius: s.radius, label: r, toward: ref.point }],
-    };
+    });
   }
   if (s.type === 'sphere') {
     const r = length('radius', 'Sphere radius', s.radius, 'R');
@@ -714,3 +714,110 @@ export function holePatternMeasure(geo: Geometry, ref: Ref): Measurement | null 
 }
 
 const fmtNum = (v: number) => (Math.round(v * 1000) / 1000).toString();
+
+// ---------------------------------------------------------------- sharp corners (user request)
+
+export interface SharpCorner {
+  /** Where the two straight edges (or the arc's tangent lines) meet: the corner as programmed. */
+  corner: Vec3;
+  /** The arc's ends (where it meets the lines). */
+  t1: Vec3;
+  t2: Vec3;
+  /** Angle between the two lines, inside the corner. */
+  angle: number;
+  radius: number;
+  centre: Vec3;
+  /** The lines are the part's own edges (true), or the arc's tangents (false). */
+  fromEdges: boolean;
+}
+
+/** Nearest point of line (p, d) to line (q, e); null when they're parallel. */
+function lineMeet(p: Vec3, d: Vec3, q: Vec3, e: Vec3): Vec3 | null {
+  const w = sub(p, q);
+  const a = dot(d, d);
+  const b = dot(d, e);
+  const c = dot(e, e);
+  const den = a * c - b * b;
+  if (Math.abs(den) < 1e-12 * a * c) return null;
+  const s = (b * dot(e, w) - c * dot(d, w)) / den;
+  const t = (a * dot(e, w) - b * dot(d, w)) / den;
+  return mid(add(p, scale(d, s)), add(q, scale(e, t)));
+}
+
+/**
+ * The sharp corner of a corner radius, as a machinist programs it: two lines and their intersection,
+ * then the radius. Uses the straight edges joining the arc's ends when there are two in its plane,
+ * else the arc's tangent lines at its ends. None for a full circle or an arc of 180° or more.
+ */
+export function sharpCorner(geo: Geometry, edgeId: number): SharpCorner | null {
+  const e = geo.edge(edgeId);
+  if (!e || e.curve.type !== 'circle' || e.vertices.length < 2) return null;
+  const c = e.curve;
+  if (c.arcAngle >= Math.PI - 1e-6) return null;
+  const axis = norm(c.axisDir);
+  const ends = e.vertices.map((v) => geo.vertex(v)?.point).filter((p): p is Vec3 => !!p);
+  if (ends.length < 2 || dist(ends[0], ends[1]) < 1e-9) return null;
+  const [t1, t2] = ends;
+  const tangent = (p: Vec3) => norm(cross(axis, sub(p, c.center)));
+  // A straight edge at this end, lying in the arc's plane.
+  const lineAt = (vid: number, p: Vec3): Vec3 | null => {
+    for (const id of geo.vertex(vid)?.edges ?? []) {
+      if (id === edgeId) continue;
+      const n = geo.edge(id);
+      if (!n || n.curve.type !== 'line') continue;
+      const d = norm(sub(n.curve.end, n.curve.start));
+      if (Math.abs(dot(d, axis)) > 1e-6) continue;
+      if (dist(n.curve.start, p) > 1e-6 && dist(n.curve.end, p) > 1e-6) continue;
+      return d;
+    }
+    return null;
+  };
+  const l1 = lineAt(e.vertices[0], t1);
+  const l2 = lineAt(e.vertices[1], t2);
+  const fromEdges = !!(l1 && l2);
+  const d1 = fromEdges ? l1! : tangent(t1);
+  const d2 = fromEdges ? l2! : tangent(t2);
+  const corner = lineMeet(t1, d1, t2, d2);
+  if (!corner) return null;
+  // The inside angle: between the directions from the corner back to the arc's ends.
+  const angle = angleBetween(sub(t1, corner), sub(t2, corner));
+  return { corner, t1, t2, angle, radius: c.radius, centre: c.center, fromEdges };
+}
+
+/** Values and lines for a sharp corner, added to an arc or fillet measurement. */
+function withCorner(m: Measurement, k: SharpCorner): Measurement {
+  m.values.push(
+    point('sharpCorner', 'Sharp corner (where the lines meet)', k.corner),
+    angleV('cornerAngle', 'Angle between the lines', k.angle),
+    length('setback', 'Corner to start of radius', dist(k.corner, k.t1)),
+    point('tangent1', 'Radius starts', k.t1),
+    point('tangent2', 'Radius ends', k.t2),
+  );
+  if (dist(k.corner, k.t2) - dist(k.corner, k.t1) > 1e-6) m.values.push(length('setback2', 'Corner to end of radius', dist(k.corner, k.t2)));
+  m.dims.push({ t: 'axis', a: k.t1, b: k.corner }, { t: 'axis', a: k.t2, b: k.corner }, { t: 'point', p: k.corner });
+  if (!k.fromEdges) m.note = 'Sharp corner from the radius’s tangent lines.';
+  return m;
+}
+
+/** The arc edge of a fillet face nearest a point (a cylinder fillet bounded by arcs). */
+function arcOfFace(geo: Geometry, faceId: number, near: Vec3): number | null {
+  const f = geo.face(faceId);
+  if (!f) return null;
+  let best: { id: number; d: number } | null = null;
+  for (const id of f.edges) {
+    const e = geo.edge(id);
+    if (!e || e.curve.type !== 'circle' || e.curve.arcAngle >= Math.PI - 1e-6) continue;
+    const d = Math.abs(dot(sub(near, e.curve.center), norm(e.curve.axisDir)));
+    if (!best || d < best.d) best = { id, d };
+  }
+  return best?.id ?? null;
+}
+
+/** Add the sharp corner to an arc or fillet result when the pick has one. */
+export function addSharpCorner(geo: Geometry, ref: Ref, m: Measurement | null): Measurement | null {
+  if (!m) return m;
+  const edgeId = ref.kind === 'edge' ? ref.id : ref.kind === 'face' && geo.face(ref.id)?.surface.type === 'cylinder' ? arcOfFace(geo, ref.id, ref.point) : null;
+  if (edgeId === null) return m;
+  const k = sharpCorner(geo, edgeId);
+  return k ? withCorner(m, k) : m;
+}

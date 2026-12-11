@@ -42,6 +42,8 @@ for (const target of targets) {
       await expect(value(page)).toHaveText('50.000 mm');
       await expect(page.getByTestId('dim-label')).toHaveText('50.000 mm');
 
+      // Phones: the units buttons are inside More values (the result card is a slim bar there).
+      if (isMobile && (await page.locator('.result-more > summary').count())) await page.locator('.result-more > summary').click();
       await page.getByTestId('units-in').click();
       await expect(value(page)).toHaveText('1.969 in');
       await page.getByTestId('decimals-plus').click();

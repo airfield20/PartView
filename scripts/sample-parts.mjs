@@ -27,6 +27,7 @@ export const SAMPLE_PARTS = [
   { name: 'prints/flange_drawing.pdf', group: 'Prints only (no model)', label: 'Flange drawing, 2-page PDF (A3)' },
   { name: 'prints/flange_drawing.dxf', group: 'Prints only (no model)', label: 'Flange drawing, DXF at 1:1 mm' },
   { name: 'prints/flange_print.jpg', group: 'Prints only (no model)', label: 'Scanned print, JPEG 2481 × 1754' },
+  { name: 'measure/rounded_plate_mm.step', group: 'Measuring', label: 'Plate with R5 corners (sharp corners at 60 × 40)' },
   { name: 'bad_truncated.step', group: 'Bad files (error messages)', label: 'Damaged STEP (cut in half)' },
   { name: 'bad_not_step.step', group: 'Bad files (error messages)', label: 'Text file named .step' },
   { name: 'bad_empty.step', group: 'Bad files (error messages)', label: 'Empty file' },

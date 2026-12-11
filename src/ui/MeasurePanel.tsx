@@ -100,16 +100,18 @@ export function ResultCard() {
                   </div>
                 ))}
               </dl>
+              {narrow && <UnitsControl units={units} />}
             </details>
           )}
           {result.note && <div class="result-note">{result.note}</div>}
           <button type="button" class="btn primary add-callout" onClick={() => addCalloutFromMeasurement()} data-testid="add-callout" title="Turn this measurement into a numbered callout with a note">
-            + Add callout
+            {narrow ? '+ Callout' : '+ Add callout'}
           </button>
         </>
       )}
       {tool.id === 'smart' && m.picks[0] && geo && <BrepDetails geo={geo} pick={m.picks[0]} />}
-      <UnitsControl units={units} />
+      {/* Phones: inside More values, so the card stays a slim bar over the model. */}
+      {!(narrow && result && others.length > 0) && <UnitsControl units={units} />}
     </div>
   );
 }

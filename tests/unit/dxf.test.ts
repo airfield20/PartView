@@ -75,3 +75,18 @@ describe('DXF hole patterns (user request)', () => {
     expect(measureDxf([pickDxf(d, [0, 20.05], 0.1)!], 1, d)!.title).toBe('Circle');
   });
 });
+
+describe('DXF corner radii (user request)', () => {
+  it('a 90° R5 arc gives its sharp corner, 90° between the lines, 5 to each tangent', () => {
+    const dxf = ['0', 'SECTION', '2', 'ENTITIES', '0', 'ARC', '8', '0', '10', '25', '20', '15', '30', '0', '40', '5', '50', '0', '51', '90', '0', 'ENDSEC', '0', 'EOF', ''].join('\n');
+    const d = parseDxf(dxf);
+    const pick = pickDxf(d, [25 + 5 * Math.SQRT1_2, 15 + 5 * Math.SQRT1_2], 0.1)!;
+    const m = measureDxf([pick], 1, d)!;
+    const v = (key: string) => m.values.find((x) => x.key === key)!.v;
+    expect(m.primary.v).toBeCloseTo(5, 9);
+    expect(v('cornerX')).toBeCloseTo(30, 9);
+    expect(v('cornerY')).toBeCloseTo(20, 9);
+    expect((v('cornerAngle') * 180) / Math.PI).toBeCloseTo(90, 9);
+    expect(v('setback')).toBeCloseTo(5, 9);
+  });
+});

@@ -217,7 +217,8 @@ for (const target of targets) {
       await expect(box).toHaveCount(1);
       await expect(box).toContainText('6× Ø 8.000 on Ø 75.000 mm B.C., EQ SP');
       await expect(box).toContainText('Ream after facing');
-      // Drag the box (number and text move together).
+      // Back to Smart (no result bar over the drawing), then drag the box: number and text move together.
+      await page.getByTestId('tool-smart').click();
       const b0 = (await box.boundingBox())!;
       await page.mouse.move(b0.x + 10, b0.y + b0.height / 2);
       await page.mouse.down();
