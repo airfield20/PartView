@@ -344,11 +344,17 @@ button {
 }
 
 /* Fit right under the view cube, then Display, then the Ortho | Persp toggle (user request). */
-.fit-btn {
+.fit-row {
   position: absolute;
   top: 128px;
   right: 12px;
   z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.fit-btn,
+.section-btn {
   min-height: 40px;
   background: color-mix(in srgb, var(--surface) 92%, transparent);
 }
@@ -1019,9 +1025,12 @@ button {
     width: 36px;
     height: 36px;
   }
-  .fit-btn {
+  .fit-row {
     top: 104px;
     right: 6px;
+  }
+  .fit-btn,
+  .section-btn {
     min-height: var(--touch);
   }
   .projection-toggle {
@@ -2611,6 +2620,7 @@ button {
 
   /* Camera and display controls under the view cube. */
   .fit-btn,
+  .section-btn,
   .display-toggle {
     min-height: 34px;
     min-width: 34px;
@@ -2619,11 +2629,12 @@ button {
     gap: 4px;
   }
   .fit-btn svg,
+  .section-btn svg,
   .display-toggle svg {
     width: 15px;
     height: 15px;
   }
-  .fit-btn {
+  .fit-row {
     top: 98px;
   }
   .display-menu {
@@ -3247,6 +3258,7 @@ html.gloves .btn,
 html.gloves .ws-tab,
 html.gloves .ws-split,
 html.gloves .fit-btn,
+html.gloves .section-btn,
 html.gloves .display-toggle,
 html.gloves .projection-toggle button,
 html.gloves .tool-strip button,
@@ -3259,7 +3271,7 @@ html.gloves .print-tools .btn {
   font-size: 15px;
 }
 @media (max-width: 760px) {
-  html.gloves .fit-btn {
+  html.gloves .fit-row {
     top: 100px;
   }
   html.gloves .display-menu {
@@ -3487,4 +3499,125 @@ html.gloves .topbar .header-actions .btn {
   text-decoration: underline;
   cursor: pointer;
   min-height: 24px;
+}
+
+/* Section plane (user request): button beside Fit, panel dropping below it. */
+.section-ctl {
+  position: relative;
+}
+/* Over the Display menu while the section panel is open; under the result card otherwise. */
+.fit-row:has(.section-panel) {
+  z-index: 8;
+}
+.section-btn.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.section-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 236px;
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: color-mix(in srgb, var(--surface) 97%, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+.section-modes {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.section-modes button {
+  flex: 1;
+  min-height: 36px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 650;
+  cursor: pointer;
+}
+.section-modes button + button {
+  border-left: 1px solid var(--border);
+}
+.section-modes button.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.section-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.section-slider {
+  width: 100%;
+  accent-color: var(--accent);
+  min-height: 28px;
+}
+.section-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.section-row .btn {
+  flex: 1;
+  min-height: 34px;
+}
+.section-at {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  width: 100%;
+}
+.section-at input {
+  flex: 1;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+}
+html.gloves .section-modes button,
+html.gloves .section-row .btn {
+  min-height: 48px;
+}
+@media (max-width: 760px) {
+  /* Phones: docked low, above the tools, so the part stays in view while sliding the cut. */
+  .section-panel {
+    position: fixed;
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: calc(60px + env(safe-area-inset-bottom));
+    width: auto;
+    padding: 8px 10px;
+    gap: 6px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .section-panel .section-modes,
+  .section-panel .section-hint,
+  .section-panel .section-slider {
+    grid-column: 1 / -1;
+  }
+  .section-modes button {
+    min-height: 32px;
+  }
+  .section-row .btn {
+    min-height: 32px;
+    padding: 0 12px;
+  }
 }

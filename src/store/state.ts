@@ -141,6 +141,19 @@ export interface PickResult {
   point: [number, number, number];
 }
 
+/**
+ * A section plane (session only, user request). `n` is the plane's direction (unit), `d` its
+ * position along it (n·p = d). The part beyond it (n·p > d) is hidden, or the part before with
+ * `flip`. `ref` is where the readout's 0 is along n: the zero for X/Y/Z, the picked face or axis.
+ */
+export interface Section {
+  mode: 'x' | 'y' | 'z' | 'face' | 'axis';
+  n: [number, number, number];
+  d: number;
+  ref: number;
+  flip: boolean;
+}
+
 /** A point kept on the model to measure against (user request: a radius's sharp corner). */
 export interface KeptPoint {
   id: number;
@@ -185,6 +198,9 @@ export interface State {
   device: DeviceSettings;
   /** Points kept on the model for measuring against (session only). */
   kept: KeptPoint[];
+  /** The section plane, if one is on; `picking` while the next tap on the model chooses its face. */
+  section: Section | null;
+  sectionPicking: boolean;
   /** A view to turn to smoothly (a callout card, a saved view, Show/Hide all); the viewer clears it. */
   flyTo: { view: SavedView | 'iso'; seq: number } | null;
   tasks: Task[];
@@ -204,6 +220,8 @@ export const initialState = (): State => ({
   workspace: { tab: 'model', split: false, pages: {}, focus: null, pinning: null },
   device: { theme: null, wake: true, gloves: false, penRemote: false },
   kept: [],
+  section: null,
+  sectionPicking: false,
   flyTo: null,
   tasks: [],
   notices: [],
@@ -241,6 +259,8 @@ export type Action =
   | { type: 'origin/set'; origin: ZeroPoint | undefined }
   | { type: 'kept/add'; p: [number, number, number]; label: string }
   | { type: 'kept/clear' }
+  | { type: 'section/set'; section: Section | null }
+  | { type: 'section/picking'; on: boolean }
   | { type: 'origin/session'; origin: [number, number, number] | undefined }
   | { type: 'workspace/tab'; tab: string }
   | { type: 'workspace/split'; split: boolean }
@@ -295,7 +315,8 @@ export function reducer(state: State, action: Action): State {
       const modelGone = !!gone && !['pdf', 'image', 'dxf', 'drawing'].includes(gone.type);
       const origin = modelGone ? undefined : state.manifest.origin;
       const kept = modelGone ? [] : state.kept;
-      return { ...state, manifest: { ...state.manifest, title, files, defaultView, callouts, origin }, loaded, workspace, kept };
+      const section = modelGone ? null : state.section;
+      return { ...state, manifest: { ...state.manifest, title, files, defaultView, callouts, origin }, loaded, workspace, kept, section, sectionPicking: modelGone ? false : state.sectionPicking };
     }
     case 'task/started':
       return { ...state, tasks: [...state.tasks.filter((t) => t.id !== action.task.id), action.task] };
@@ -388,6 +409,10 @@ export function reducer(state: State, action: Action): State {
       const id = state.kept.reduce((m, k) => Math.max(m, k.id + 1), 0);
       return { ...state, kept: [...state.kept, { id, p: action.p, label: action.label }] };
     }
+    case 'section/set':
+      return { ...state, section: action.section, sectionPicking: false };
+    case 'section/picking':
+      return { ...state, sectionPicking: action.on };
     case 'kept/clear':
       return state.kept.length ? { ...state, kept: [] } : state;
     case 'origin/set':

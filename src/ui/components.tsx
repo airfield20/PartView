@@ -22,6 +22,7 @@ import { ResultCard, ToolStrip, currentResult } from './MeasurePanel';
 import { applyPick, complete, resultFor, toolById, type ToolId } from '../tools/registry';
 import { currentGeometry } from '../tools/current';
 import { DisplayMenu } from './DisplayMenu';
+import { SectionControl, sectionFromPick } from './Section';
 import { SharePanel } from './SharePanel';
 import { AuthorPanel, CalloutEditor, CalloutStrip, NotepadBox, ViewsMenu, calloutLabel, calloutName } from './Callouts';
 import { pickSource, viewerRef as sharedViewerRef } from './viewerRef';
@@ -126,9 +127,12 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
           {showModel && <CalloutStrip />}
           {showModel && <ToolStrip />}
           <LoadingIndicator />
-          <button type="button" class="btn fit-btn" onClick={() => viewerRef.current?.fit()} data-testid="fit-view" title="Fit the part to the view">
-            <Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /> <span class="btn-label">Fit</span>
-          </button>
+          <div class="fit-row">
+            {showModel && <SectionControl viewer={viewer} />}
+            <button type="button" class="btn fit-btn" onClick={() => viewerRef.current?.fit()} data-testid="fit-view" title="Fit the part to the view">
+              <Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /> <span class="btn-label">Fit</span>
+            </button>
+          </div>
           <div class="projection-toggle" role="radiogroup" aria-label="Projection" data-testid="projection-toggle">
             {(['ortho', 'perspective'] as const).map((p) => (
               <button
@@ -271,6 +275,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
     onViewer(v);
     setReady(true);
     (globalThis as { __csvViewer?: Viewer }).__csvViewer = v;
+    (globalThis as { __csvStore?: typeof store }).__csvStore = store; // tests read state
     return () => {
       v.dispose();
       viewerRef.current = null;
@@ -355,6 +360,15 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
       if (!v) return;
       const st = store.getState();
       pickSource.current = null;
+      // Section: this tap chooses the face (or hole) to cut by.
+      if (st.sectionPicking) {
+        const geo = currentGeometry(st);
+        const face = v.pick(x, y, precision, ['face']);
+        const sec = face && geo ? sectionFromPick(v, geo, face) : null;
+        if (sec) store.dispatch({ type: 'section/set', section: sec });
+        else store.dispatch({ type: 'notice/shown', notice: { id: 'section-pick', level: 'info', text: 'Tap a flat face, or a hole to cut through its axis.', ttlMs: 3000 } });
+        return;
+      }
       const tool = toolById(st.measure.tool as ToolId);
       const pick = v.pick(x, y, precision, tool.kinds);
       // A tap on the model leaves a selected callout.

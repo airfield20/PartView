@@ -36,6 +36,17 @@ import {
   Vector3,
   WebGLRenderer,
   WebGLRenderTarget,
+  Plane,
+  PlaneGeometry,
+  BackSide,
+  FrontSide,
+  DoubleSide,
+  AlwaysStencilFunc,
+  NotEqualStencilFunc,
+  IncrementWrapStencilOp,
+  DecrementWrapStencilOp,
+  ReplaceStencilOp,
+  type Intersection,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -61,6 +72,8 @@ const AXIS_COLOR = 0x9aa7b4;
 
 /** Drawn sizes, CSS pixels: edge lines and vertex dots. */
 export const EDGE_PX = 2;
+/** The filled cut face of a section (hatched over this colour). */
+const CAP_COLOR = 0xe39a3b;
 export const VERTEX_PX = 6;
 /**
  * Pick zones, CSS pixels from the pointer to the item. With a mouse the zone is twice the drawn width
@@ -164,7 +177,7 @@ export class Viewer {
 
   constructor(private readonly container: HTMLElement, events: ViewerEvents = {}) {
     Viewer.live++;
-    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new WebGLRenderer({ antialias: true, stencil: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setClearColor(pal.bg);
     const canvas = this.renderer.domElement;
@@ -289,6 +302,7 @@ export class Viewer {
 
   clearContent(): void {
     this.projCache = null;
+    if (this.section) this.setSection(null); // its stencil meshes share the old model's geometry
     this.content.traverse((o) => {
       const mat = (o as { material?: unknown }).material;
       if (mat instanceof LineMaterial && !mat.userData.shared) this.lineMaterials.delete(mat);
@@ -320,6 +334,125 @@ export class Viewer {
       this.scene.add(pts);
     }
     this.requestRender();
+  }
+
+  // ---------------------------------------------------------------- section plane (user request)
+
+  private box = new Box3();
+  private section: Plane | null = null;
+  /** Back and front faces of the model, counted in the stencil buffer: odd = inside the solid. */
+  private stencilGroup = new Group();
+  private cap: Mesh | null = null;
+
+  /**
+   * Cut the model with a plane. `n` is the plane's direction, `d` its position along it; the part
+   * beyond (n·p > d) is hidden, or the part before with `flip`. The cut faces are filled.
+   * Grid, dimensions, callouts and markers aren't cut. null: no section.
+   */
+  setSection(s: { n: readonly number[]; d: number; flip: boolean } | null): void {
+    this.stencilGroup.clear();
+    if (this.cap) {
+      this.scene.remove(this.cap);
+      this.cap.geometry.dispose();
+      this.cap = null;
+    }
+    if (!s) {
+      this.section = null;
+      this.scene.remove(this.stencilGroup);
+      this.requestRender();
+      return;
+    }
+    const n = new Vector3(s.n[0], s.n[1], s.n[2]).normalize();
+    this.section = s.flip ? new Plane(n.clone(), -s.d) : new Plane(n.clone().negate(), s.d);
+    for (const m of this.facesOnly()) {
+      for (const back of [true, false]) {
+        const sm = new Mesh(m.geometry, stencilMaterial(back));
+        sm.name = back ? 'section-back' : 'section-front';
+        sm.renderOrder = -5;
+        this.stencilGroup.add(sm);
+      }
+    }
+    this.scene.add(this.stencilGroup);
+    const size = Math.max(this.radius * 6, 1e-3);
+    const cap = new Mesh(new PlaneGeometry(size, size), capMaterial());
+    cap.name = 'section-cap';
+    cap.renderOrder = -1;
+    // The plane geometry faces +Z: turn it to the plane's normal, centred on the model.
+    cap.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), n);
+    cap.position.copy(this.section.projectPoint(this.center, new Vector3()));
+    cap.visible = this.display.style !== 'wireframe';
+    this.cap = cap;
+    this.scene.add(cap);
+    this.requestRender();
+  }
+
+  /** Where a plane along `n` can sit: from the model's lowest to highest point along it. */
+  sectionRange(n: readonly number[]): { min: number; max: number } {
+    const v = new Vector3(n[0], n[1], n[2]).normalize();
+    let min = Infinity, max = -Infinity;
+    const b = this.box;
+    if (b.isEmpty()) return { min: 0, max: 0 };
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+      const d = v.x * x + v.y * y + v.z * z;
+      min = Math.min(min, d);
+      max = Math.max(max, d);
+    }
+    return { min, max };
+  }
+
+  /** Is a model point on the shown side of the section (or is there no section)? */
+  private shown(p: Vector3, tol: number): boolean {
+    return !this.section || this.section.distanceToPoint(p) >= -tol;
+  }
+
+  /**
+   * The first face hit along the current ray that isn't cut away. With a section, a ray that meets
+   * the inside of the solid first is on the filled cut face: that's an occluder at the plane (cap).
+   */
+  private firstHit(tol: number): (Intersection & { cap?: boolean }) | undefined {
+    if (!this.section) return this.raycaster.intersectObjects(this.facesOnly(), false)[0];
+    const backs = this.stencilGroup.children.filter((o) => o.name === 'section-back');
+    for (const h of this.raycaster.intersectObjects([...this.facesOnly(), ...backs], false)) {
+      if (!this.shown(h.point, tol)) continue;
+      if (h.object.name === 'section-back') {
+        const d = this.raycaster.ray.distanceToPlane(this.section);
+        return { ...h, distance: d ?? h.distance, cap: true };
+      }
+      return h;
+    }
+    return undefined;
+  }
+
+  /**
+   * Render. With a section: first the model (cut, counting inside/outside in the stencil), then,
+   * uncut, the filled cut faces where the stencil says "inside", and the grid, dimensions and markers.
+   */
+  private draw(cam: PerspectiveCamera | OrthographicCamera): void {
+    if (!this.section) {
+      this.renderer.render(this.scene, cam);
+      return;
+    }
+    const kids = this.scene.children;
+    const was = kids.map((o) => o.visible);
+    const cut = new Set<Object3D>([this.content, this.hover, this.highlight, this.stencilGroup]);
+    const only = (first: boolean) =>
+      kids.forEach((o, i) => {
+        if (!(o as { isLight?: boolean }).isLight) o.visible = was[i] && cut.has(o) === first;
+      });
+    only(true);
+    this.renderer.clippingPlanes = [this.section];
+    this.renderer.render(this.scene, cam);
+    only(false);
+    this.renderer.clippingPlanes = [];
+    const auto = this.renderer.autoClear;
+    // A colour background clears the screen on every render, even without autoClear: none this pass.
+    const bg = this.scene.background;
+    this.scene.background = null;
+    this.renderer.autoClear = false;
+    this.renderer.render(this.scene, cam);
+    this.renderer.autoClear = auto;
+    this.scene.background = bg;
+    kids.forEach((o, i) => (o.visible = was[i]));
   }
 
   private originAt: [number, number, number] | null = null;
@@ -361,6 +494,7 @@ export class Viewer {
   private afterContentChange(): void {
     const box = new Box3().setFromObject(this.content);
     if (box.isEmpty()) return;
+    this.box = box;
     const sphere = box.getBoundingSphere(new Sphere());
     this.radius = Math.max(sphere.radius, 1e-3);
     this.drawOrigin();
@@ -487,7 +621,7 @@ export class Viewer {
     if (!W || !H || !r.width || !r.height) return;
     if (!this.loupeTarget || this.loupeTarget.width !== W || this.loupeTarget.height !== H) {
       this.loupeTarget?.dispose();
-      this.loupeTarget = new WebGLRenderTarget(W, H, { samples: 4 });
+      this.loupeTarget = new WebGLRenderTarget(W, H, { samples: 4, stencilBuffer: true });
       this.loupeTarget.texture.colorSpace = SRGBColorSpace;
       this.loupePixels = new Uint8Array(W * H * 4);
     }
@@ -502,7 +636,7 @@ export class Viewer {
     this.lineMaterials.forEach((m) => m.resolution.set(W, H));
     const prev = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this.loupeTarget);
-    this.renderer.render(this.scene, cam);
+    this.draw(cam);
     this.renderer.readRenderTargetPixels(this.loupeTarget, 0, 0, W, H, this.loupePixels!);
     this.renderer.setRenderTarget(prev);
     this.prepareLines();
@@ -908,6 +1042,7 @@ export class Viewer {
   private applyDisplay(): void {
     if (this.drawingMode) return; // drawing views keep their own look
     const wire = this.display.style === 'wireframe';
+    if (this.cap) this.cap.visible = !wire;
     // With no faces behind them, dark edges would vanish into the background: draw them light.
     edgeMaterial().color.setHex(wire ? pal.wire : pal.edge);
     vertexMaterial().color.setHex(wire ? pal.wire : pal.edge);
@@ -990,7 +1125,10 @@ export class Viewer {
     this.raycaster.setFromCamera(toNdc(clientX, clientY), this.active);
     // In wireframe no faces are drawn: nothing picks or hides behind them.
     const wire = this.display.style === 'wireframe';
-    const faceHit = wire ? undefined : this.raycaster.intersectObjects(this.facesOnly(), false)[0];
+    const tolCut = Math.max(this.radius * 2e-3, 1e-4);
+    const hit0 = wire ? undefined : this.firstHit(tolCut);
+    // On a filled cut face: it isn't a model face, but it hides what's behind it.
+    const faceHit = hit0?.cap ? undefined : hit0;
     const m = this.model;
     const hitFace = m && faceHit?.faceIndex != null ? faceOfTriangle(m.faceFirstTri, faceHit.faceIndex) : -1;
 
@@ -1014,8 +1152,9 @@ export class Viewer {
       // Is a model point visible from the camera (not behind another face)?
       const visible = (pt: Vector3, sx: number, sy: number) => {
         if (wire) return true;
+        if (!this.shown(pt, tol)) return false; // cut away
         this.raycaster.setFromCamera(toNdc(sx, sy), this.active);
-        const first = this.raycaster.intersectObjects(this.facesOnly(), false)[0];
+        const first = this.firstHit(tol);
         return !first || this.raycaster.ray.origin.distanceTo(pt) <= first.distance + tol;
       };
 
@@ -1363,7 +1502,7 @@ export class Viewer {
       this.key.position.copy(cam.position).add(new Vector3(0.4, 0.3, 1).applyQuaternion(cam.quaternion).multiplyScalar(this.radius));
       this.key.target.position.copy(this.controls.target);
       this.prepareLines();
-      this.renderer.render(this.scene, cam);
+      this.draw(cam);
       this.placeLabels();
       this.placeBalloons();
       if (!this.firstFrameDone) {
@@ -1491,7 +1630,7 @@ export class Viewer {
   renderNow(): HTMLCanvasElement {
     this.prepareLines();
     this.active.updateMatrixWorld();
-    this.renderer.render(this.scene, this.active);
+    this.draw(this.active);
     return this.renderer.domElement;
   }
 
@@ -1584,6 +1723,70 @@ function dimDotMaterial(): PointsMaterial {
     sharedDimDot.userData.shared = true;
   }
   return sharedDimDot;
+}
+
+const stencilMaterials: (MeshBasicMaterial | null)[] = [null, null];
+/** Counts the model's back faces up and front faces down in the stencil, drawing nothing. */
+function stencilMaterial(back: boolean): MeshBasicMaterial {
+  const i = back ? 0 : 1;
+  let m = stencilMaterials[i];
+  if (!m) {
+    m = new MeshBasicMaterial({
+      side: back ? BackSide : FrontSide,
+      colorWrite: false,
+      depthWrite: false,
+      depthTest: false,
+      stencilWrite: true,
+      stencilFunc: AlwaysStencilFunc,
+    });
+    const op = back ? IncrementWrapStencilOp : DecrementWrapStencilOp;
+    m.stencilFail = m.stencilZFail = m.stencilZPass = op;
+    m.userData.shared = true;
+    stencilMaterials[i] = m;
+  }
+  return m;
+}
+
+let sharedCap: MeshBasicMaterial | null = null;
+/** The filled cut face: drawn only where the stencil says the plane is inside the solid. */
+function capMaterial(): MeshBasicMaterial {
+  if (!sharedCap) {
+    sharedCap = new MeshBasicMaterial({
+      color: CAP_COLOR,
+      side: DoubleSide,
+      map: hatchTexture(),
+      stencilWrite: true,
+      stencilRef: 0,
+      stencilFunc: NotEqualStencilFunc,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    });
+    sharedCap.stencilFail = sharedCap.stencilZFail = sharedCap.stencilZPass = ReplaceStencilOp;
+    sharedCap.userData.shared = true;
+  }
+  return sharedCap;
+}
+
+/** Light diagonal hatching, like a section on a print. */
+function hatchTexture(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, 64, 64);
+  g.strokeStyle = '#b7b7b7';
+  g.lineWidth = 6;
+  for (let k = -64; k <= 128; k += 32) {
+    g.beginPath();
+    g.moveTo(k, 64);
+    g.lineTo(k + 64, 0);
+    g.stroke();
+  }
+  const t = new CanvasTexture(c);
+  t.wrapS = t.wrapT = 1000; // RepeatWrapping
+  t.repeat.set(40, 40);
+  return t;
 }
 
 function isFaces(o: Object3D): o is Mesh {

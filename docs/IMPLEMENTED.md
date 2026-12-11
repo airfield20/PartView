@@ -916,3 +916,17 @@ M2 — STEP viewing:
 - **Phone result bar.** The result card sits at the top of the view as a slim bar. Extra values and the units control are under "More values".
 - **Zero point (author).** By default the zero is the corner of the part's box. The Zero tool can set it at a vertex, the centre of a circle, the centre of a face, the meeting point of two straight edges, any box corner, or the box centre. All points and X/Y/Z values read from the zero, and the zero is saved in the shared part.
 - **S Pen.** Pressing the pen's side button while the tip touches or hovers the screen deselects everything. Releasing the button no longer counts as a press, so every press works, not only the first. With the device setting "S Pen button from a distance" (off by default), the button also deselects with the pen away from the screen. For that, Air actions on the phone must send media controls. PartView keeps the media session with a silent sound loop and treats play/pause/next/previous, from the media-session handlers or from media-key keydown events, as the pen button. While on, it takes over play/pause and may pause other audio.
+
+## Section plane (from M12, built early on request)
+
+- **Section** button beside Fit, in both modes. The panel offers:
+  - **X / Y / Z**: cut across that axis, starting halfway through the part.
+  - **Face**: tap a flat face to cut parallel to it, or tap a hole (any cylinder or cone) to cut through its axis, facing you.
+  - A slider, and a typed position. The position reads from the zero for X/Y/Z, from the face, or from the axis.
+  - **Flip** and **Off**.
+- The side of the cut nearest the camera is hidden, so you look into the cut. The cut faces are filled orange and hatched.
+- The grid, dimensions, callouts, kept points and zero marker aren't cut.
+- **Measuring:** geometry the cut reveals (bore walls, countersinks, inside faces) picks and measures as usual. Cut-away geometry and anything behind a filled cut face can't be picked.
+- **Rendering:** two passes. Pass one draws the model with the renderer's clipping plane, counting back and front faces in the stencil buffer. Pass two draws, uncut and without clearing, the cap plane (only where the stencil count is non-zero) and the helpers. The renderer and the loupe's render target have a stencil buffer. The background is suspended in pass two, since a colour background forces a clear.
+- **Phones:** the panel docks above the tool strip.
+- **Not saved:** the section is session only and isn't part of the shared package. It is cleared when the part changes.
