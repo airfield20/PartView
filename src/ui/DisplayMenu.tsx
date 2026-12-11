@@ -4,7 +4,9 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
-import type { ViewSettings } from '../store/state';
+import type { DeviceSettings, ViewSettings } from '../store/state';
+import { THEMES, type ThemeId } from './theme';
+import { wakeLockSupported } from './device';
 
 type Key = 'edges' | 'colour' | 'style';
 const GROUPS: { key: Key; label: string; options: { value: string; label: string }[] }[] = [
@@ -74,8 +76,55 @@ export function DisplayMenu({ hasColours }: { hasColours: boolean }) {
               {g.key === 'colour' && !hasColours && <div class="display-note">This file has no colours.</div>}
             </div>
           ))}
+          <DeviceSettingsGroup />
         </div>
       )}
+    </div>
+  );
+}
+
+/** M11: settings for this device only (not shared with the part). */
+function DeviceSettingsGroup() {
+  const device = useStore((s) => s.device);
+  const mode = useStore((s) => s.mode);
+  const partTheme = useStore((s) => s.manifest.brand?.theme?.id ?? 'dark');
+  const set = (d: Partial<DeviceSettings>) => store.dispatch({ type: 'device/set', device: d });
+  const wakeOk = wakeLockSupported();
+  return (
+    <div class="display-group device-group" data-testid="device-settings">
+      <div class="display-label">This device</div>
+      <label class="device-row">
+        <span>Theme</span>
+        <select
+          value={device.theme?.id ?? ''}
+          onChange={(e) => {
+            const v = e.currentTarget.value as ThemeId | '';
+            set({ theme: v ? { id: v } : null });
+          }}
+          data-testid="device-theme"
+        >
+          <option value="">The part's ({THEMES.find((t) => t.id === partTheme)?.label ?? 'Dark'})</option>
+          {THEMES.filter((t) => t.id !== 'custom').map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label class="device-row">
+        <span>
+          Keep screen on
+          <em class="display-note">{!wakeOk ? 'Not supported by this browser.' : mode === 'view' ? 'While viewing a part.' : 'In Machinist View.'}</em>
+        </span>
+        <input type="checkbox" class="switch" checked={device.wake} disabled={!wakeOk} onChange={(e) => set({ wake: e.currentTarget.checked })} data-testid="device-wake" />
+      </label>
+      <label class="device-row">
+        <span>
+          Big buttons
+          <em class="display-note">For gloves.</em>
+        </span>
+        <input type="checkbox" class="switch" checked={device.gloves} onChange={(e) => set({ gloves: e.currentTarget.checked })} data-testid="device-gloves" />
+      </label>
     </div>
   );
 }

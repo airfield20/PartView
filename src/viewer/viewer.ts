@@ -35,6 +35,7 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
+  WebGLRenderTarget,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -402,6 +403,51 @@ export class Viewer {
     const centre = t.clone().addScaledVector(right, (x0 + x1) / 2).addScaledVector(up, (y0 + y1) / 2);
     const dir = cam.position.clone().sub(t).normalize();
     this.placeState({ t: centre, d: dir, h });
+  }
+
+  /** Turn orbit, pan and zoom by touch or mouse on or off (the loupe takes over a long press). */
+  setControlsEnabled(on: boolean): void {
+    this.controls.enabled = on;
+  }
+
+  private loupeTarget: WebGLRenderTarget | null = null;
+  private loupePixels: Uint8Array | null = null;
+
+  /**
+   * M11 magnifier: draw the real scene around a screen point, `zoom` times larger, into a 2D canvas
+   * (its width/height in device pixels). Same camera, same objects, just a narrower window.
+   */
+  renderLoupe(clientX: number, clientY: number, out: HTMLCanvasElement, zoom = 3): void {
+    const r = this.container.getBoundingClientRect();
+    const W = out.width;
+    const H = out.height;
+    if (!W || !H || !r.width || !r.height) return;
+    if (!this.loupeTarget || this.loupeTarget.width !== W || this.loupeTarget.height !== H) {
+      this.loupeTarget?.dispose();
+      this.loupeTarget = new WebGLRenderTarget(W, H, { samples: 4 });
+      this.loupeTarget.texture.colorSpace = SRGBColorSpace;
+      this.loupePixels = new Uint8Array(W * H * 4);
+    }
+    const cssW = out.clientWidth || W;
+    const cssH = out.clientHeight || H;
+    const sw = cssW / zoom;
+    const sh = cssH / zoom;
+    const cam = this.active.clone() as typeof this.active;
+    cam.setViewOffset(r.width, r.height, clientX - r.left - sw / 2, clientY - r.top - sh / 2, sw, sh);
+    cam.updateProjectionMatrix();
+    // Lines keep their on-screen width in the magnified picture.
+    this.lineMaterials.forEach((m) => m.resolution.set(W, H));
+    const prev = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.loupeTarget);
+    this.renderer.render(this.scene, cam);
+    this.renderer.readRenderTargetPixels(this.loupeTarget, 0, 0, W, H, this.loupePixels!);
+    this.renderer.setRenderTarget(prev);
+    this.prepareLines();
+    // WebGL rows run bottom-up: flip into the 2D canvas.
+    const img = new ImageData(W, H);
+    const px = this.loupePixels!;
+    for (let y = 0; y < H; y++) img.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+    out.getContext('2d')!.putImageData(img, 0, 0);
   }
 
   /** Call when the user pans, zooms or turns the view (returns an off function). */
@@ -1236,6 +1282,7 @@ export class Viewer {
     this.scene.traverse((o) => disposeObject(o, last));
     this.labelLayer.remove();
     this.calloutLayer?.remove();
+    this.loupeTarget?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     if (!last) return;

@@ -1,0 +1,119 @@
+/**
+ * M11 — Shop-floor UX: the long-press magnifier loupe, keeping the screen on in Machinist View,
+ * the high-contrast Shop theme and other device-only settings, and big buttons for gloves.
+ */
+import type { Page } from '@playwright/test';
+import { expect, openApp, openSample, targets, test } from './fixtures';
+
+/** Where a point of the model is on screen (the flange's top face at radius 28 mm, between bore and holes). */
+const topFace = (page: Page) =>
+  page.evaluate(() => {
+    const v = (globalThis as any).__csvViewer;
+    const cam = v.active;
+    const p = cam.position.clone().set(0, -28, 12).project(cam);
+    const r = v.container.getBoundingClientRect();
+    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
+  });
+
+const loaded = (page: Page) => expect.poll(() => page.evaluate(() => (globalThis as any).__csvViewer?.stats().kind), { timeout: 40_000 }).toBe('model');
+
+/** A finger on the 3D view, as pointer events (Playwright's touchscreen only taps). */
+const finger = (page: Page, type: string, x: number, y: number) =>
+  page.evaluate(
+    ([type, x, y]) => {
+      document.querySelector('[data-testid=viewer]')!.dispatchEvent(
+        new PointerEvent(type as string, { pointerId: 7, pointerType: 'touch', clientX: x as number, clientY: y as number, bubbles: true, isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }),
+      );
+    },
+    [type, x, y],
+  );
+
+for (const target of targets) {
+  test.describe(`${target.name} build · shop floor`, () => {
+    test('long-press shows a loupe with the real model; lifting the finger picks under the crosshair', async ({ page, problems }) => {
+      await openApp(page, target.url());
+      await openSample(page, 'flange_mm_AP242.step');
+      await loaded(page);
+      const { x, y } = await topFace(page);
+      await finger(page, 'pointerdown', x, y);
+      await expect(page.getByTestId('loupe')).toBeVisible();
+      // The loupe shows the model: not a blank circle.
+      const colours = await page.getByTestId('loupe').locator('canvas').evaluate((c: HTMLCanvasElement) => {
+        const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        const seen = new Set<number>();
+        for (let i = 0; i < d.length; i += 4 * 97) seen.add((d[i] >> 4) * 256 + (d[i + 1] >> 4) * 16 + (d[i + 2] >> 4));
+        return seen.size;
+      });
+      expect(colours).toBeGreaterThan(3);
+      // It sits clear of the finger (above it, or below when there's no room above).
+      const l = (await page.getByTestId('loupe').boundingBox())!;
+      expect(l.y + l.height < y - 20 || l.y > y + 20).toBe(true);
+      // Orbiting is paused while aiming: sliding the finger doesn't turn the model.
+      const cam = await page.evaluate(() => JSON.stringify((globalThis as any).__csvViewer.savedView()));
+      await finger(page, 'pointermove', x + 8, y + 4);
+      await finger(page, 'pointermove', x + 12, y + 6);
+      expect(await page.evaluate(() => JSON.stringify((globalThis as any).__csvViewer.savedView()))).toBe(cam);
+      await finger(page, 'pointerup', x + 12, y + 6);
+      await expect(page.getByTestId('loupe')).toHaveCount(0);
+      await expect(page.getByTestId('result-title')).toHaveText('Flat face');
+      expect(problems).toEqual([]);
+    });
+
+    test('a quick tap is still a tap (no loupe), and a drag still orbits', async ({ page }) => {
+      await openApp(page, target.url());
+      await openSample(page, 'flange_mm_AP242.step');
+      await loaded(page);
+      const { x, y } = await topFace(page);
+      await finger(page, 'pointerdown', x, y);
+      await page.waitForTimeout(150);
+      await finger(page, 'pointerup', x, y);
+      await page.waitForTimeout(500);
+      await expect(page.getByTestId('loupe')).toHaveCount(0);
+      await expect(page.getByTestId('result-title')).toHaveText('Flat face');
+    });
+
+    test('device settings: Shop theme on this device only; big buttons; keep screen on', async ({ page, isMobile }) => {
+      await openApp(page, target.url());
+      await openSample(page, 'flange_mm_AP242.step');
+      await loaded(page);
+      await page.getByTestId('display-toggle').click();
+      await expect(page.getByTestId('device-settings')).toBeVisible();
+      await page.getByTestId('device-theme').selectOption('shop');
+      await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())).toBe('#ffd400');
+      expect(await page.evaluate(() => (globalThis as any).__csvViewer.scene.background.getHexString())).toBe('000000');
+      // Not part of the shared part.
+      await page.getByTestId('display-toggle').click();
+      await page.getByTestId('share-open').click();
+      await expect(page.getByTestId('share-summary')).toBeVisible({ timeout: 20_000 });
+      const link = await page.getByTestId('share-link').inputValue();
+      await page.keyboard.press('Escape');
+      const m = await page.context().newPage();
+      await m.goto(link);
+      await loaded(m);
+      expect(await m.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())).not.toBe('#ffd400');
+      // Machinist View keeps the screen on where the browser can (on by default, switchable).
+      const supported = await m.evaluate(() => 'wakeLock' in navigator);
+      if (supported) {
+        await m.mouse.click(5, 300); // some browsers want a user gesture first
+        const held = await m.evaluate(async () => {
+          for (let i = 0; i < 20 && document.documentElement.dataset.wake !== 'on'; i++) await new Promise((r) => setTimeout(r, 100));
+          return document.documentElement.dataset.wake === 'on';
+        });
+        if (held) {
+          await m.getByTestId('display-toggle').click();
+          await m.getByTestId('device-wake').uncheck();
+          await expect.poll(() => m.evaluate(() => document.documentElement.dataset.wake ?? 'off')).toBe('off');
+        }
+      }
+      // Big buttons for gloves: 48 px touch targets.
+      await page.bringToFront();
+      await page.getByTestId('display-toggle').click();
+      await page.getByTestId('device-gloves').check();
+      for (const id of ['fit-view', 'projection-ortho', 'open-files']) {
+        const b = (await page.getByTestId(id).boundingBox())!;
+        expect(b.height, id).toBeGreaterThanOrEqual(47.5);
+      }
+      void isMobile;
+    });
+  });
+}

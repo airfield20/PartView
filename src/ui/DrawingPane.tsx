@@ -21,6 +21,7 @@ import { isOn3d, type Callout } from '../callouts/model';
 import { formatValue } from './format';
 import { pickSource } from './viewerRef';
 import { ResultCard, ToolStrip } from './MeasurePanel';
+import { attachLoupe } from './loupe';
 import { calloutLabel, calloutLines } from './Callouts';
 
 const defs = new Map<string, Promise<DrawingDef>>();
@@ -219,10 +220,13 @@ function DrawingView({ view, model, hidden, siblings }: { view: DrawingViewDef; 
       downs.delete(e.pointerId);
       const wasMulti = multi;
       if (downs.size === 0) multi = false;
-      if (!d || wasMulti || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || performance.now() - d.t > 600) return;
+      if (!d || wasMulti || loupe.consumed() || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || performance.now() - d.t > 600) return;
+      pickAt(e.clientX, e.clientY, e.pointerType === 'mouse' ? 'mouse' : 'touch');
+    };
+    const pickAt = (x: number, y: number, precision: 'mouse' | 'touch') => {
       const st = store.getState();
       const tool = toolById(st.measure.tool as ToolId);
-      const pick = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 'mouse' : 'touch', tool.kinds);
+      const pick = v.pick(x, y, precision, tool.kinds);
       pickSource.current = v;
       if (st.calloutUi.selected) store.dispatch({ type: 'callout/ui', ui: { selected: null } });
       if (tool.id === 'note') {
@@ -251,6 +255,19 @@ function DrawingView({ view, model, hidden, siblings }: { view: DrawingViewDef; 
     };
     const onLeave = () => v.setHover(null);
     const onCancel = (e: PointerEvent) => downs.delete(e.pointerId);
+    // M11: long-press loupe, as in the 3D view.
+    const loupe = attachLoupe(el, v, {
+      hover: (x, y) => {
+        const st = store.getState();
+        const tool = toolById(st.measure.tool as ToolId);
+        const geo = currentGeometry(st);
+        const p = v.pick(x, y, 'mouse', tool.kinds);
+        const base = st.measure.picks.length >= tool.picks ? (tool.keepFirst ? st.measure.picks.slice(0, 1) : []) : st.measure.picks;
+        v.setHover(p && geo && (tool.picks > 0 || tool.id === 'note') && !tool.accept(geo, p, base) ? p : null, st.measure.picks);
+      },
+      pick: (x, y) => pickAt(x, y, 'mouse'),
+      end: () => v.setHover(null),
+    });
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointerup', onUp);
     el.addEventListener('pointercancel', onCancel);
@@ -263,6 +280,7 @@ function DrawingView({ view, model, hidden, siblings }: { view: DrawingViewDef; 
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerleave', onLeave);
       cancelAnimationFrame(frame);
+      loupe.detach();
     };
   }, [viewer]);
 

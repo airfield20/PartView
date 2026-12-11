@@ -3175,3 +3175,183 @@ button {
     max-width: 230px;
   }
 }
+
+/* ---- M11: device settings ---- */
+.device-group {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  margin-top: 4px;
+}
+.device-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  min-height: 34px;
+}
+.device-row span {
+  display: flex;
+  flex-direction: column;
+}
+.device-row em {
+  font-style: normal;
+  font-size: 11px;
+}
+.device-row select {
+  font: inherit;
+  font-size: 12px;
+  max-width: 150px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+input.switch {
+  appearance: none;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  position: relative;
+  flex: none;
+  cursor: pointer;
+}
+input.switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: left 0.15s;
+}
+input.switch:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+input.switch:checked::after {
+  left: 20px;
+  background: var(--accent-ink);
+}
+input.switch:disabled {
+  opacity: 0.4;
+}
+
+/* Big buttons (gloves): the spec's 48 px touch targets, and larger card text. */
+html.gloves .btn,
+html.gloves .ws-tab,
+html.gloves .ws-split,
+html.gloves .fit-btn,
+html.gloves .display-toggle,
+html.gloves .projection-toggle button,
+html.gloves .tool-strip button,
+html.gloves .strip-toggle,
+html.gloves .b-act,
+html.gloves .print-controls .btn,
+html.gloves .print-tools .btn {
+  min-height: 48px;
+  min-width: 48px;
+  font-size: 15px;
+}
+@media (max-width: 760px) {
+  html.gloves .fit-btn {
+    top: 100px;
+  }
+  html.gloves .display-menu {
+    top: 154px;
+  }
+  html.gloves .projection-toggle {
+    top: 208px;
+  }
+  html.gloves .view-extras {
+    top: 264px;
+  }
+}
+@media (min-width: 761px) {
+  html.gloves .display-menu {
+    top: 186px;
+  }
+  html.gloves .projection-toggle {
+    top: 244px;
+  }
+  html.gloves .view-extras {
+    top: 302px;
+  }
+}
+html.gloves .card-value {
+  font-size: 17px;
+}
+html.gloves .card-note {
+  font-size: 13px;
+}
+html.gloves .callout-card {
+  min-width: 170px;
+}
+
+/* ---- M11: magnifier loupe ---- */
+.loupe {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 100;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 3px solid var(--accent);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  background: var(--bg);
+}
+.loupe canvas {
+  display: block;
+}
+.loupe-cross {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.loupe-cross::before,
+.loupe-cross::after {
+  content: '';
+  position: absolute;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+.loupe-cross::before {
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
+}
+.loupe-cross::after {
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 2px;
+  transform: translateY(-50%);
+}
+html[data-loupe='on'] .viewer-host,
+html[data-loupe='on'] .dv-host {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.viewer-host,
+.dv-host {
+  -webkit-touch-callout: none;
+}
+html.gloves .topbar .header-actions .btn {
+  min-height: 48px;
+  min-width: 48px;
+}

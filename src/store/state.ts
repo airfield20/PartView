@@ -7,6 +7,7 @@
  */
 import { renumber, type Callout } from '../callouts/model';
 import type { Brand } from '../ui/brand';
+import type { ThemeSpec } from '../ui/theme';
 import type { Progress } from '../workers/protocol';
 
 export type LengthUnit = 'mm' | 'in';
@@ -57,6 +58,16 @@ export interface Manifest {
   defaultView?: string;
   /** Reserved for M10 (replies). */
   replies?: unknown[];
+}
+
+/**
+ * Settings for this device only (M11), never shared in the package: a theme that overrides the
+ * part's, keeping the screen on in Machinist View, and bigger buttons for gloved hands.
+ */
+export interface DeviceSettings {
+  theme: ThemeSpec | null;
+  wake: boolean;
+  gloves: boolean;
 }
 
 /** The work area: which tab shows, and model and print side by side (or stacked) (M9). */
@@ -150,6 +161,7 @@ export interface State {
   openView: SavedView | null;
   calloutUi: CalloutUi;
   workspace: Workspace;
+  device: DeviceSettings;
   /** A view to turn to smoothly (a callout card, a saved view, Show/Hide all); the viewer clears it. */
   flyTo: { view: SavedView | 'iso'; seq: number } | null;
   tasks: Task[];
@@ -167,6 +179,7 @@ export const initialState = (): State => ({
   openView: null,
   calloutUi: { selected: null, visible: true, panel: false, editing: null, notepad: true },
   workspace: { tab: 'model', split: false, pages: {}, focus: null, pinning: null },
+  device: { theme: null, wake: true, gloves: false },
   flyTo: null,
   tasks: [],
   notices: [],
@@ -200,6 +213,7 @@ export type Action =
   | { type: 'views/rename'; index: number; name: string }
   | { type: 'views/remove'; index: number }
   | { type: 'brand/set'; brand: Brand | undefined }
+  | { type: 'device/set'; device: Partial<DeviceSettings> }
   | { type: 'workspace/tab'; tab: string }
   | { type: 'workspace/split'; split: boolean }
   | { type: 'workspace/page'; file: string; page: number }
@@ -336,6 +350,8 @@ export function reducer(state: State, action: Action): State {
       };
     case 'views/remove':
       return { ...state, manifest: { ...state.manifest, views: (state.manifest.views ?? []).filter((_, i) => i !== action.index) } };
+    case 'device/set':
+      return { ...state, device: { ...state.device, ...action.device } };
     case 'brand/set':
       return { ...state, manifest: { ...state.manifest, brand: action.brand } };
     case 'workspace/tab':

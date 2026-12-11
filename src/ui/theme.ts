@@ -5,7 +5,7 @@
  * Prints and drawings stay black on white paper in every theme.
  */
 
-export type ThemeId = 'dark' | 'light' | 'blueprint' | 'mono' | 'hacker' | 'custom';
+export type ThemeId = 'dark' | 'light' | 'shop' | 'blueprint' | 'mono' | 'hacker' | 'custom';
 
 export interface CustomColours {
   bg: string;
@@ -30,6 +30,7 @@ export interface Palette {
 export const THEMES: { id: ThemeId; label: string; swatch: [string, string, string] }[] = [
   { id: 'dark', label: 'Dark', swatch: ['#0f1318', '#1a2028', '#4ea1ff'] },
   { id: 'light', label: 'Light', swatch: ['#f4f6f9', '#ffffff', '#1f6feb'] },
+  { id: 'shop', label: 'Shop (high contrast)', swatch: ['#000000', '#ffffff', '#ffd400'] },
   { id: 'blueprint', label: 'Blueprint', swatch: ['#0b3a6e', '#ffffff', '#5fa8ff'] },
   { id: 'mono', label: 'Monochrome', swatch: ['#ffffff', '#000000', '#7a7a7a'] },
   { id: 'hacker', label: 'Hacker', swatch: ['#000000', '#0b140b', '#33ff66'] },
@@ -60,6 +61,12 @@ const FIXED: Record<Exclude<ThemeId, 'custom'>, Palette> = {
     scheme: 'light',
     css: css({ bg: '#eef1f5', surface: '#ffffff', surface2: '#e6eaf0', border: '#c9d1db', text: '#17202b', muted: '#556273', accent: '#1f6feb', accentInk: '#ffffff', desk: '#cfd5dd' }),
     viewer: { bg: '#e7ebf0', model: '#a7b6c7', edge: '#1d2530', wire: '#3b4a5c', grid1: '#b9c2cd', grid2: '#d4dae2' },
+  },
+  // M11: high contrast for the shop floor: black, white, safety yellow; readable at arm's length.
+  shop: {
+    scheme: 'dark',
+    css: css({ bg: '#000000', surface: '#111111', surface2: '#1c1c1c', border: '#bdbdbd', text: '#ffffff', muted: '#e0e0e0', accent: '#ffd400', accentInk: '#000000', desk: '#2a2a2a' }),
+    viewer: { bg: '#000000', model: '#c8ccd0', edge: '#000000', wire: '#ffffff', grid1: '#5a5a5a', grid2: '#2a2a2a' },
   },
   blueprint: {
     scheme: 'dark',

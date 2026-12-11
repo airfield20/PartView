@@ -6,6 +6,8 @@ import { WorkspaceTabs } from './PrintPane';
 import { PrintArea } from './PrintArea';
 import { importersRef } from './importersRef';
 import { BrandArea, useBrandEffects } from './BrandSettings';
+import { useDeviceEffects } from './device';
+import { attachLoupe } from './loupe';
 import { isPrintType } from '../prints/printImporter';
 import { isOn3d } from '../callouts/model';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -58,6 +60,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   });
   importersRef.current = importers;
   useBrandEffects();
+  useDeviceEffects();
   const tab = useStore(activeTab);
   const split = useStore((s) => s.workspace.split);
   const hasModel = useStore(hasModelFile);
@@ -305,20 +308,14 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
       downs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
       if (downs.size > 1) multi = true;
     };
-    const onUp = (e: PointerEvent) => {
-      const d = downs.get(e.pointerId);
-      downs.delete(e.pointerId);
-      const wasMulti = multi;
-      if (downs.size === 0) multi = false;
-      if (!d || wasMulti) return;
-      const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
-      if (moved > 6 || performance.now() - d.t > 600) return;
+    /** Pick what's at a screen point with the active tool (a tap, or a loupe release). */
+    const pickAt = (x: number, y: number, precision: 'mouse' | 'touch') => {
       const v = viewerRef.current;
       if (!v) return;
       const st = store.getState();
       pickSource.current = null;
       const tool = toolById(st.measure.tool as ToolId);
-      const pick = v.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 'mouse' : 'touch', tool.kinds);
+      const pick = v.pick(x, y, precision, tool.kinds);
       // A tap on the model leaves a selected callout.
       if (st.calloutUi.selected) store.dispatch({ type: 'callout/ui', ui: { selected: null } });
       // The Note tool: the tap places a free note (C-5).
@@ -329,6 +326,36 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
       const next = applyPick(tool, currentGeometry(st), st.measure.picks, pick);
       store.dispatch({ type: 'measure/picks', picks: next.picks, hint: next.hint });
     };
+    const onUp = (e: PointerEvent) => {
+      const d = downs.get(e.pointerId);
+      downs.delete(e.pointerId);
+      const wasMulti = multi;
+      if (downs.size === 0) multi = false;
+      if (!d || wasMulti || loupe?.consumed()) return;
+      const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
+      if (moved > 6 || performance.now() - d.t > 600) return;
+      pickAt(e.clientX, e.clientY, e.pointerType === 'mouse' ? 'mouse' : 'touch');
+    };
+    /** What the active tool would pick at a point, for the hover preview (null if it can't use it). */
+    const preview = (x: number, y: number) => {
+      const v = viewerRef.current;
+      if (!v) return;
+      const st = store.getState();
+      const tool = toolById(st.measure.tool as ToolId);
+      const geo = currentGeometry(st);
+      const p = v.pick(x, y, 'mouse', tool.kinds);
+      const base = st.measure.picks.length >= tool.picks ? (tool.keepFirst ? st.measure.picks.slice(0, 1) : []) : st.measure.picks;
+      const ok = p && geo && (tool.picks > 0 || tool.id === 'note') && !tool.accept(geo, p, base);
+      v.setHover(ok ? p : null, st.measure.picks);
+    };
+    // M11: long-press loupe for precise picks (the crosshair point is picked as exactly as a mouse click).
+    const loupe = viewerRef.current
+      ? attachLoupe(el, viewerRef.current, {
+          hover: preview,
+          pick: (x, y) => pickAt(x, y, 'mouse'),
+          end: () => viewerRef.current?.setHover(null),
+        })
+      : null;
     const onCancel = (e: PointerEvent) => downs.delete(e.pointerId);
     // Mouse hover previews what a click would pick (at most once per frame, never while dragging).
     let hoverFrame = 0;
@@ -370,6 +397,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
       el.removeEventListener('pointerleave', onLeave);
       cancelAnimationFrame(hoverFrame);
       window.removeEventListener('keydown', onKey);
+      loupe?.detach();
     };
   }, [ready]);
 

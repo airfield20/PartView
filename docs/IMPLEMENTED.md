@@ -4,6 +4,54 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 
 ---
 
+## M11 — Shop-floor UX
+
+### Summary
+
+| | |
+|---|---|
+| Milestone | M11 — Shop-floor UX (without the large-model work, product owner 2026-12-10: "always the real model and only the real model on screen; if it takes a bit to load, so be it") |
+| Date | 2026-12-10 |
+| Delivered as | *PartView-M11.PartView.html* |
+
+### What M11 adds
+
+| Item | Built |
+|---|---|
+| Magnifier loupe | Press and hold a finger on the 3D view or a drawing view (450 ms): a round loupe (150 px) appears above the finger (below it near the top of the screen) showing the real model 3× larger, drawn by the same renderer from the same scene, with a crosshair. Slide to aim: what the active tool would pick under the crosshair lights up; orbiting is paused. Lift to pick it, as precisely as a mouse click. A quick tap is still a tap; a second finger cancels; the browser's long-press menu is suppressed. Touch and pen only. |
+| Keep screen on | Screen Wake Lock in Machinist View, on by default; taken again when the tab comes back and on the next tap if the browser first refuses. Switch: Display → This device → Keep screen on (greyed out where the browser has no wake lock). |
+| Shop theme | **Shop (high contrast)**: black, white and safety yellow. Available to authors (packaged) and on any device. |
+| This device | Display → **This device**: a theme for this device only (overrides the part's, never shared), Keep screen on, **Big buttons** (gloves): 48 px touch targets and larger card text. Device settings last for the session (the app keeps no browser storage). |
+| Kept as the user set them | Compact 34–38 px controls by default; the side-scrolling card strip instead of a bottom sheet; dark default theme. |
+| Not done (by decision) | Mesh decimation, early bounding-box preview, load-time budgets on emulated phones. |
+
+### Implemented (spec, "Mobile and shop-floor UX")
+
+| Item | Status |
+|---|---|
+| Long-press magnifier loupe | **Done** |
+| Keep screen awake, on by default in View mode | **Done** |
+| Shop theme, high contrast; light theme available | **Done** (dark stays the default on phones, as the user chose) |
+| Touch targets 48 px | **Partial**: 48 px with Big buttons; 34–38 px by default (user request) |
+| Callout list as a bottom sheet | **Changed**: side-scrolling card strip (user design, M8) |
+| Big readout, forgiving taps, one-tap holes, units badge, portrait and landscape, tablets side by side, progress bar | Done in earlier milestones |
+| Fast first view: bounding box before the mesh | **Dropped** (product owner) |
+
+### Automated tests
+
+Unit **174 passed**; URL check OK. E2E (single-file build only): desktop **74 passed**, phone **50 passed**. New `tests/e2e/shopfloor.spec.ts`: a long press shows the loupe with the model in it (not blank), clear of the finger; sliding doesn't orbit; lifting picks the face under the crosshair ("Flat face"); a quick tap is still a tap; the Shop theme on this device recolours the app and the 3D view but isn't in the shared link; Keep screen on holds and releases where the browser allows; Big buttons give 48 px targets.
+
+### Manual checklist
+
+| # | Check | Result |
+|---|---|---|
+| 1 | Long-press a small edge or hole on a phone; aim with the loupe; lift | Not yet tested |
+| 2 | Same on a drawing view | Not yet tested |
+| 3 | Open a shared part in Machinist View; leave the phone: the screen stays on | Not yet tested |
+| 4 | Display → This device → Shop theme; Big buttons, with gloves | Not yet tested |
+
+---
+
 ## After M9 — round 3 (user requests)
 
 | Item | Built |

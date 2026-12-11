@@ -11,7 +11,8 @@ import { Viewer } from '../viewer/viewer';
 
 /** Apply the brand to the page: theme colours (CSS and 3D view) and the tab icon. */
 export function useBrandEffects(): void {
-  const theme = useStore((s) => s.manifest.brand?.theme);
+  // This device's theme (M11) wins over the part's.
+  const theme = useStore((s) => s.device.theme ?? s.manifest.brand?.theme);
   const icon = useStore((s) => s.manifest.brand?.icon);
   useEffect(() => {
     const p = paletteFor(theme);

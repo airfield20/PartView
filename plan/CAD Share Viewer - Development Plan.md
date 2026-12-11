@@ -227,6 +227,8 @@ Each of these adds a feature behind the existing seams. After M8, M9 to M13 can 
 
 **Test the app:** a full measuring session on a phone with gloves, at arm's length, with the screen staying on.
 
+> **Scope change (2026-12-10, product owner):** no large-model work (no display-mesh decimation, no early bounding-box preview). The screen always shows the real model and only the real model; a longer load is acceptable.
+
 ### M12 — Embeds and extras
 
 - /embed route with compact toolbar and an "Open full screen" button; Copy embed code.
