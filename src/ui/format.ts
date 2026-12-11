@@ -71,15 +71,19 @@ export function formatValue(v: Value, u: Units): string {
   const pre = v.prefix ? `${v.prefix} ` : '';
   switch (v.q) {
     case 'length':
-      return pre + formatLength(v.v as number, u);
+      // A coordinate (X, Y or Z of a point) is measured from the zero point too.
+      return pre + formatLength((v.v as number) - (v.axis !== undefined ? (u.origin?.[v.axis] ?? 0) : 0), u);
     case 'angle':
       return pre + formatAngle(v.v as number, u);
     case 'area': {
       const a = u.display === 'in' ? (v.v as number) / (MM_PER_IN * MM_PER_IN) : (v.v as number);
       return `${fixed(a, u.decimals)} ${u.display}²`;
     }
-    case 'point':
-      return `(${(v.v as number[]).map((x) => formatLength(x, u, false)).join(', ')}) ${u.display}`;
+    case 'point': {
+      // From the zero point (user request), when one is set.
+      const o = u.origin ?? [0, 0, 0];
+      return `(${(v.v as number[]).map((x, i) => formatLength(x - o[i], u, false)).join(', ')}) ${u.display}`;
+    }
     case 'size3':
       return `${(v.v as number[]).map((x) => formatLength(x, u, false)).join(' × ')} ${u.display}`;
     case 'count':

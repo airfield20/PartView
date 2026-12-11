@@ -18,7 +18,7 @@ import { modelContent } from '../store/content';
 import type { StepModel } from '../importers/stepModel';
 import { ViewCube } from './ViewCube';
 import { ResultCard, ToolStrip, currentResult } from './MeasurePanel';
-import { applyPick, resultFor, toolById, type ToolId } from '../tools/registry';
+import { applyPick, complete, resultFor, toolById, type ToolId } from '../tools/registry';
 import { currentGeometry } from '../tools/current';
 import { DisplayMenu } from './DisplayMenu';
 import { SharePanel } from './SharePanel';
@@ -45,6 +45,21 @@ const UNIT_NAMES: Record<string, string> = {
 /** Show the loading animation only for operations that last longer than this. */
 const LOADING_DELAY_MS = 150;
 
+/**
+ * Coordinates are shown from the zero point: the author's (packaged), else the part's box corner
+ * at X, Y and Z min (user request: the default zero). The 3D view marks it.
+ */
+function useZeroPoint(): void {
+  const origin = useStore((s) => s.manifest.origin);
+  const geo = useStore(currentGeometry);
+  const p = origin?.p ?? (geo ? geo.bbox().min : undefined);
+  const key = p ? p.join(',') : '';
+  useEffect(() => {
+    store.dispatch({ type: 'origin/session', origin: p ? [p[0], p[1], p[2]] : undefined });
+    sharedViewerRef.current?.setOrigin(p ?? null);
+  }, [key]);
+}
+
 export function App({ importers, perf }: { importers: ImporterRegistry; perf: PerfMonitor | null }) {
   const viewerRef = sharedViewerRef;
   const mode = useStore((s) => s.mode);
@@ -61,6 +76,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   importersRef.current = importers;
   useBrandEffects();
   useDeviceEffects();
+  useZeroPoint();
   const tab = useStore(activeTab);
   const split = useStore((s) => s.workspace.split);
   const hasModel = useStore(hasModelFile);
@@ -304,7 +320,8 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
     const downs = new Map<number, { x: number; y: number; t: number }>();
     let multi = false;
     const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      // Mouse: left button only. Pen: not with the side button (that deselects everything).
+      if (e.button !== 0 && (e.pointerType === 'mouse' || e.pointerType === 'pen')) return;
       downs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
       if (downs.size > 1) multi = true;
     };
@@ -344,7 +361,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
       const tool = toolById(st.measure.tool as ToolId);
       const geo = currentGeometry(st);
       const p = v.pick(x, y, 'mouse', tool.kinds);
-      const base = st.measure.picks.length >= tool.picks ? (tool.keepFirst ? st.measure.picks.slice(0, 1) : []) : st.measure.picks;
+      const base = complete(tool, geo ?? null, st.measure.picks) ? (tool.keepFirst ? st.measure.picks.slice(0, 1) : []) : st.measure.picks;
       const ok = p && geo && (tool.picks > 0 || tool.id === 'note') && !tool.accept(geo, p, base);
       v.setHover(ok ? p : null, st.measure.picks);
     };
@@ -374,7 +391,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
         const tool = toolById(st.measure.tool as ToolId);
         const geo = currentGeometry(st);
         const p = v.pick(last.clientX, last.clientY, 'mouse', tool.kinds);
-        const base = st.measure.picks.length >= tool.picks ? (tool.keepFirst ? st.measure.picks.slice(0, 1) : []) : st.measure.picks;
+        const base = complete(tool, geo ?? null, st.measure.picks) ? (tool.keepFirst ? st.measure.picks.slice(0, 1) : []) : st.measure.picks;
         const ok = p && geo && tool.picks > 0 && !tool.accept(geo, p, base);
         v.setHover(ok ? p : null, st.measure.picks);
       });

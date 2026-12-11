@@ -15,6 +15,9 @@ import {
   filletMeasure,
   holeMeasure,
   holePattern,
+  zeroMeasure,
+  zeroNeedsSecond,
+  zeroPoint,
   holePatternMeasure,
   pointToPointMeasure,
   datumMeasure,
@@ -23,7 +26,7 @@ import {
   type Ref,
 } from '../measure/measure';
 
-export type ToolId = 'smart' | 'hole' | 'faces' | 'edge' | 'points' | 'axisFace' | 'holes' | 'pattern' | 'fillet' | 'angle' | 'box' | 'datum' | 'note';
+export type ToolId = 'smart' | 'hole' | 'faces' | 'edge' | 'points' | 'axisFace' | 'holes' | 'pattern' | 'fillet' | 'angle' | 'box' | 'datum' | 'zero' | 'note';
 export type PickKind = Ref['kind'];
 
 export interface ToolDef {
@@ -44,7 +47,14 @@ export interface ToolDef {
   /** Null if the pick fits, else what to pick instead. */
   accept(geo: Geometry, ref: Ref, prior: Ref[]): string | null;
   compute(geo: Geometry, picks: Ref[]): Measurement | null;
+  /** Finished before `picks` picks (the Zero tool: one pick, unless it's a straight edge). */
+  done?: (geo: Geometry, picks: Ref[]) => boolean;
+  /** Author mode only (the Zero tool). */
+  authorOnly?: boolean;
 }
+
+/** The tool has all the picks it needs. */
+export const complete = (tool: ToolDef, geo: Geometry | null, picks: Ref[]) => picks.length >= tool.picks || (!!geo && picks.length > 0 && !!tool.done?.(geo, picks));
 
 const surf = (geo: Geometry, r: Ref) => (r.kind === 'face' ? geo.face(r.id)?.surface.type : undefined);
 const curve = (geo: Geometry, r: Ref) => (r.kind === 'edge' ? geo.edge(r.id)?.curve.type : undefined);
@@ -200,6 +210,25 @@ export const TOOLS: ToolDef[] = [
     compute: (g, [a, b]) => datumMeasure(g, a, b),
   },
   {
+    id: 'zero',
+    spec: 'Zero',
+    label: 'Set zero',
+    short: 'Zero',
+    picks: 2,
+    authorOnly: true,
+    kinds: ['vertex', 'edge', 'face'],
+    prompts: ['Tap a corner, a hole or circle, a flat face, or a straight edge', 'Tap a second straight edge: zero where they meet'],
+    accept: (g, r, base) => {
+      if (base.length === 1) {
+        if (!zeroNeedsSecond(g, r)) return 'Tap a second straight edge.';
+        return zeroPoint(g, [base[0], r]) ? null : 'Those edges are parallel: they never meet.';
+      }
+      return zeroPoint(g, [r]) || zeroNeedsSecond(g, r) ? null : 'Tap a corner, a hole or circle, a flat face, or a straight edge.';
+    },
+    done: (g, picks) => picks.length === 1 && !zeroNeedsSecond(g, picks[0]),
+    compute: (g, picks) => zeroMeasure(g, picks),
+  },
+  {
     // C-5: a free note pinned to a point on the model (no measurement). The pick creates the note.
     id: 'note',
     spec: 'C-5',
@@ -229,7 +258,7 @@ export function applyPick(tool: ToolDef, geo: Geometry | null, cur: Ref[], pick:
   const kept = tool.keepFirst && cur.length > 0 ? [cur[0]] : [];
   if (!pick) return { picks: tool.keepFirst && cur.length > 1 ? kept : [], hint: null };
   if (tool.picks === 0 || !geo) return { picks: cur, hint: tool.picks === 0 ? null : 'Nothing to measure here.' };
-  const base = cur.length >= tool.picks ? kept : cur;
+  const base = complete(tool, geo, cur) ? kept : cur;
   if (base.some((p) => p.kind === pick.kind && p.id === pick.id)) return { picks: cur, hint: 'That one is already picked. Tap a different one.' };
   const reason = tool.accept(geo, pick, base);
   if (reason) return { picks: cur, hint: reason };
@@ -237,13 +266,13 @@ export function applyPick(tool: ToolDef, geo: Geometry | null, cur: Ref[], pick:
 }
 
 /** The current prompt, or null when the tool has its result. */
-export function promptFor(tool: ToolDef, picks: Ref[]): string | null {
-  return picks.length < tool.picks ? tool.prompts[picks.length] : null;
+export function promptFor(tool: ToolDef, picks: Ref[], geo: Geometry | null = null): string | null {
+  return complete(tool, geo, picks) ? null : tool.prompts[picks.length];
 }
 
 /** The tool's result for the picks so far, if it has all it needs. */
 export function resultFor(tool: ToolDef, geo: Geometry | null, picks: Ref[]): Measurement | null {
-  if (!geo || picks.length < tool.picks) return null;
+  if (!geo || !complete(tool, geo, picks)) return null;
   try {
     return tool.compute(geo, picks);
   } catch {

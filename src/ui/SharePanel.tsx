@@ -33,6 +33,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
   const partKey = parts.map((f) => f.id).join(',');
   const defaultView = useStore((s) => s.manifest.defaultView);
   const brand = useStore((s) => s.manifest.brand);
+  const origin = useStore((s) => s.manifest.origin);
   const file = parts[0];
   const units = useStore((s) => s.sessionUnits);
   const savedViews = useStore((s) => s.manifest.views);
@@ -79,6 +80,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
           callouts: extras.callouts,
           ...(extras.notepad ? { notepad: extras.notepad } : {}),
           ...(brand ? { brand } : {}),
+          ...(origin ? { origin } : {}),
           replies: [],
         };
         const contents = await Promise.all(parts.map(async (f) => ({ id: f.id, bytes: await fileContent.get(f.id)!.arrayBuffer() })));
@@ -93,7 +95,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
       clearTimeout(t);
       ac.abort();
     };
-  }, [draft, partKey, defaultView, brand, units.display, units.decimals, savedViews, callouts, notepad]);
+  }, [draft, partKey, defaultView, brand, origin, units.display, units.decimals, savedViews, callouts, notepad]);
 
   const commitTitle = () => store.dispatch({ type: 'title/set', title: draft });
   const url = status.kind === 'ready' ? `${linkBase()}#${status.result.fragment}` : '';

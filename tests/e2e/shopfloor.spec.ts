@@ -87,7 +87,8 @@ for (const target of targets) {
       await page.mouse.click(pt.x, pt.y);
       await expect(page.getByTestId('result-value')).toHaveText('R 5.000 mm');
       await page.locator('.result-more > summary').click();
-      await expect(page.locator('[data-key=sharpCorner] dd')).toHaveText(/^\(30\.000, -20\.000, (0|10)\.000\) mm$/);
+      // From the default zero, the box corner (−30, −20, 0): the corner at (30, −20) reads (60, 0).
+      await expect(page.locator('[data-key=sharpCorner] dd')).toHaveText(/^\(60\.000, 0\.000, (0|10)\.000\) mm$/);
       await expect(page.locator('[data-key=cornerAngle] dd')).toHaveText('90.000°');
       await expect(page.locator('[data-key=setback] dd')).toHaveText('5.000 mm');
       if (isMobile) {

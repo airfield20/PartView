@@ -14,7 +14,7 @@ import { shownModelId } from '../store/state';
 import type { StepModel } from '../importers/stepModel';
 import { Viewer } from '../viewer/viewer';
 import { DRAWING_VIEWS, parseDrawing, silhouette, viewDef, type DrawingDef, type DrawingViewDef } from '../prints/drawing';
-import { applyPick, resultFor, toolById, type ToolId } from '../tools/registry';
+import { applyPick, complete, resultFor, toolById, type ToolId } from '../tools/registry';
 import { currentGeometry } from '../tools/current';
 import { addNoteAt, calloutAction, showCallout } from '../callouts/actions';
 import { isOn3d, type Callout } from '../callouts/model';
@@ -212,6 +212,7 @@ function DrawingView({ view, model, hidden, siblings }: { view: DrawingViewDef; 
     const downs = new Map<number, { x: number; y: number; t: number }>();
     let multi = false;
     const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 && (e.pointerType === 'mouse' || e.pointerType === 'pen')) return;
       downs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now() });
       if (downs.size > 1) multi = true;
     };
@@ -249,7 +250,7 @@ function DrawingView({ view, model, hidden, siblings }: { view: DrawingViewDef; 
         const tool = toolById(st.measure.tool as ToolId);
         const geo = currentGeometry(st);
         const p = v.pick(last.clientX, last.clientY, 'mouse', tool.kinds);
-        const base = st.measure.picks.length >= tool.picks ? (tool.keepFirst ? st.measure.picks.slice(0, 1) : []) : st.measure.picks;
+        const base = complete(tool, geo ?? null, st.measure.picks) ? (tool.keepFirst ? st.measure.picks.slice(0, 1) : []) : st.measure.picks;
         v.setHover(p && geo && tool.picks > 0 && !tool.accept(geo, p, base) ? p : null, st.measure.picks);
       });
     };
@@ -262,7 +263,7 @@ function DrawingView({ view, model, hidden, siblings }: { view: DrawingViewDef; 
         const tool = toolById(st.measure.tool as ToolId);
         const geo = currentGeometry(st);
         const p = v.pick(x, y, 'mouse', tool.kinds);
-        const base = st.measure.picks.length >= tool.picks ? (tool.keepFirst ? st.measure.picks.slice(0, 1) : []) : st.measure.picks;
+        const base = complete(tool, geo ?? null, st.measure.picks) ? (tool.keepFirst ? st.measure.picks.slice(0, 1) : []) : st.measure.picks;
         v.setHover(p && geo && (tool.picks > 0 || tool.id === 'note') && !tool.accept(geo, p, base) ? p : null, st.measure.picks);
       },
       pick: (x, y) => pickAt(x, y, 'mouse'),

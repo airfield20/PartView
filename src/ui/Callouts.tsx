@@ -12,6 +12,8 @@ import { NOTEPAD_MAX, type Units } from '../store/state';
 import { isPinnable, isPrintType } from '../prints/printImporter';
 import { NAME_MAX, NOTE_MAX, calloutTitle, isOn3d, toleranceText, type Callout, type Severity, type Tolerance } from '../callouts/model';
 import { setAllCallouts, showCallout, startPinning } from '../callouts/actions';
+import { currentGeometry } from '../tools/current';
+import { boxCorners } from '../measure/measure';
 import { formatValue } from './format';
 import { viewerRef } from './viewerRef';
 import type { Value } from '../measure/measure';
@@ -289,6 +291,8 @@ export function AuthorPanel() {
         </button>
       </div>
 
+      <ZeroSection />
+
       <section class="ap-section">
         <h3>Notes for the machinist</h3>
         <textarea
@@ -488,3 +492,58 @@ export function ViewsMenu() {
 }
 
 export type { Value };
+
+/**
+ * The zero point (user request): what every coordinate is measured from. The part's box corner
+ * (X, Y and Z min) unless the author picks another box corner, or a point on the model with the
+ * Zero tool: a corner, a hole or circle centre, a face centre, or where two edges meet.
+ */
+function ZeroSection() {
+  const origin = useStore((s) => s.manifest.origin);
+  const units = useStore((s) => s.sessionUnits);
+  const geo = useStore(currentGeometry);
+  const tool = useStore((s) => s.measure.tool);
+  if (!geo) return null;
+  const corners = boxCorners(geo);
+  const current = origin ?? { p: corners[0].p, label: `${corners[0].label} (default)` };
+  const match = corners.find((c) => origin && c.p.every((v, i) => Math.abs(v - origin.p[i]) < 1e-9));
+  // In model coordinates (not from the zero itself, which would read 0, 0, 0).
+  const where = formatValue({ key: 'zero', label: '', q: 'point', v: current.p }, { ...units, origin: undefined });
+  return (
+    <section class="ap-section" data-testid="zero-section">
+      <h3>Zero</h3>
+      <p class="share-note" data-testid="zero-label">
+        {current.label} · <span class="zero-where">{where}</span> in the model
+      </p>
+      <div class="editor-row">
+        <select
+          value={!origin ? corners[0].key : match?.key ?? ''}
+          onChange={(e) => {
+            const c = corners.find((x) => x.key === e.currentTarget.value);
+            if (c) store.dispatch({ type: 'origin/set', origin: c.key === corners[0].key ? undefined : { p: c.p, label: c.label } });
+          }}
+          data-testid="zero-box"
+          aria-label="Zero at a corner of the part's box"
+        >
+          {!match && origin && <option value="">{origin.label}</option>}
+          {corners.map((c) => (
+            <option key={c.key} value={c.key}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          class={`btn small${tool === 'zero' ? ' on' : ''}`}
+          onClick={() => {
+            store.dispatch({ type: 'measure/tool', tool: 'zero' });
+            store.dispatch({ type: 'measure/picks', picks: [], hint: null });
+          }}
+          data-testid="zero-pick"
+        >
+          Pick on the model…
+        </button>
+      </div>
+    </section>
+  );
+}

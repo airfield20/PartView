@@ -5,6 +5,8 @@ import { extractStep } from '../../src/importers/occtExtract';
 import type { StepModel } from '../../src/importers/stepModel';
 import { Geometry, type Vec3 } from '../../src/geometry/brep';
 import { TOOLS, applyPick, promptFor, resultFor, toolById, type ToolId } from '../../src/tools/registry';
+import { boxCorners } from '../../src/measure/measure';
+import { formatValue } from '../../src/ui/format';
 import type { Measurement, Ref, Value } from '../../src/measure/measure';
 import { demoModel } from '../../src/viewer/demoModel';
 
@@ -92,7 +94,7 @@ describe('measurements match OpenCascade reference values to 0.001 mm (M4 accept
   it('covers every measuring tool (M-1 to M-10 and smart pick)', () => {
     const used = new Set(truth.cases.map((c) => c.tool));
     // Note (C-5) measures nothing; Hole pattern is checked against the flange's designed bolt circle (Ø75, 6 × 60°) below.
-    for (const t of TOOLS.filter((t) => t.id !== 'note' && t.id !== 'pattern')) expect(used.has(t.id), t.id).toBe(true);
+    for (const t of TOOLS.filter((t) => t.id !== 'note' && t.id !== 'pattern' && t.id !== 'zero')) expect(used.has(t.id), t.id).toBe(true);
   });
 });
 
@@ -256,5 +258,45 @@ describe('sharp corners of corner radii (user request: two lines, their intersec
     const hole = m.brep.edges.find((e) => e.curve.type === 'circle' && Math.abs((e.curve as any).radius - 4) < 1e-9)!;
     const res = resultFor(toolById('smart'), geo, [{ kind: 'edge', id: hole.id, point: [0, 0, 0] }])!;
     expect([res.primary, ...res.values].some((v) => v.key === 'sharpCorner')).toBe(false);
+  });
+});
+
+describe('zero point (user request)', () => {
+  it('a corner, a hole centre, a face centre, two edges meeting; the box corners', async () => {
+    const m = await model('measure/rounded_plate_mm.step');
+    const geo = new Geometry(m.brep);
+    const zero = toolById('zero');
+    // A straight top edge along X at y = -20, z = 10, and one along Y at x = 30: they meet at the sharp corner.
+    const lineAlong = (axis: 0 | 1, at: [number, number]) =>
+      m.brep.edges.find((e) => {
+        if (e.curve.type !== 'line') return false;
+        const { start: a, end: b } = e.curve as any;
+        const o = axis === 0 ? 1 : 0;
+        return Math.abs(a[axis] - b[axis]) > 1 && Math.abs(a[o] - at[0]) < 1e-6 && Math.abs(a[2] - at[1]) < 1e-6;
+      })!;
+    const ex = lineAlong(0, [-20, 10]);
+    const ey = lineAlong(1, [30, 10]);
+    const first = { kind: 'edge' as const, id: ex.id, point: (ex.curve as any).start };
+    expect(promptFor(zero, [first], geo)).toMatch(/second straight edge/);
+    const res = resultFor(zero, geo, [first, { kind: 'edge', id: ey.id, point: (ey.curve as any).start }])!;
+    expect(res.title).toBe('Zero here: where two edges meet');
+    const p = res.primary.v as number[];
+    expect(p[0]).toBeCloseTo(30, 9);
+    expect(p[1]).toBeCloseTo(-20, 9);
+    expect(p[2]).toBeCloseTo(10, 9);
+    // The top face: its centre.
+    const top = m.brep.faces.find((f) => f.surface.type === 'plane' && f.sample!.point[2] > 9.9)!;
+    const fc = resultFor(zero, geo, [{ kind: 'face', id: top.id, point: top.sample!.point }])!;
+    expect(fc.title).toBe('Zero here: face centre');
+    expect((fc.primary.v as number[]).map((v) => Math.round(v * 1e6) / 1e6)).toEqual([0, 0, 10]);
+    // Box corners: the default is X, Y and Z min.
+    expect(boxCorners(geo)[0].p).toEqual([-30, -20, 0]);
+  });
+
+  it('points and coordinates are shown from the zero', () => {
+    const u = { display: 'mm' as const, decimals: 3, origin: [-30, -20, 0] as [number, number, number] };
+    expect(formatValue({ key: 'c', label: '', q: 'point', v: [30, 20, 10] }, u)).toBe('(60.000, 40.000, 10.000) mm');
+    expect(formatValue({ key: 'x', label: '', q: 'length', v: 30, axis: 0 }, u)).toBe('60.000 mm');
+    expect(formatValue({ key: 'd', label: '', q: 'length', v: 30 }, u)).toBe('30.000 mm'); // a distance stays a distance
   });
 });

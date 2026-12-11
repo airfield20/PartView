@@ -46,6 +46,8 @@ export interface Value {
   v: number | Vec3 | string;
   /** Shown before the number: "Ø", "R". */
   prefix?: string;
+  /** A coordinate along X (0), Y (1) or Z (2): shown from the zero point. */
+  axis?: 0 | 1 | 2;
 }
 
 export type Dim =
@@ -421,7 +423,8 @@ export function smartMeasure(geo: Geometry, ref: Ref): Measurement | null {
     const v = geo.vertex(ref.id);
     if (!v) return null;
     const p = point('position', 'Position', v.point);
-    return { title: 'Corner', primary: p, values: [p, length('x', 'X', v.point[0]), length('y', 'Y', v.point[1]), length('z', 'Z', v.point[2])], dims: [{ t: 'point', p: v.point }] };
+    const coord = (key: string, i: 0 | 1 | 2): Value => ({ ...length(key, key.toUpperCase(), v.point[i]), axis: i });
+    return { title: 'Corner', primary: p, values: [p, coord('x', 0), coord('y', 1), coord('z', 2)], dims: [{ t: 'point', p: v.point }] };
   }
   if (ref.kind === 'edge') return edgeMeasure(geo, ref);
   const f = geo.face(ref.id);
@@ -820,4 +823,69 @@ export function addSharpCorner(geo: Geometry, ref: Ref, m: Measurement | null): 
   if (edgeId === null) return m;
   const k = sharpCorner(geo, edgeId);
   return k ? withCorner(m, k) : m;
+}
+
+// ---------------------------------------------------------------- zero point (user request)
+
+/** The middle of a face's outline (its extents), e.g. the centre of a rectangle or a ring. */
+function faceCentre(geo: Geometry, face: FaceInfo): Vec3 | null {
+  const pts = boundaryPoints(geo, face);
+  if (pts.length === 0) return null;
+  const lo: Vec3 = [Infinity, Infinity, Infinity];
+  const hi: Vec3 = [-Infinity, -Infinity, -Infinity];
+  for (const p of pts) for (let i = 0; i < 3; i++) (lo[i] = Math.min(lo[i], p[i])), (hi[i] = Math.max(hi[i], p[i]));
+  return [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+}
+
+/**
+ * A zero point from picks: a corner; the centre of a circle, hole or shaft (at the end nearest the
+ * pick); the centre of a flat face; or where two straight edges meet (or come closest).
+ */
+export function zeroPoint(geo: Geometry, picks: Ref[]): { p: Vec3; label: string } | null {
+  const [a, b] = picks;
+  if (!a) return null;
+  if (b) {
+    const ea = geo.edge(a.id);
+    const eb = geo.edge(b.id);
+    if (!ea || !eb || ea.curve.type !== 'line' || eb.curve.type !== 'line') return null;
+    const p = lineMeet(ea.curve.start, sub(ea.curve.end, ea.curve.start), eb.curve.start, sub(eb.curve.end, eb.curve.start));
+    return p ? { p, label: 'Where two edges meet' } : null;
+  }
+  if (a.kind === 'vertex') {
+    const v = geo.vertex(a.id);
+    return v ? { p: v.point, label: 'Corner' } : null;
+  }
+  const f = featureOf(geo, a);
+  if (f && f.k === 'axis' && f.source !== 'torus') {
+    const at = f.ends ? (dist(a.point, f.ends[0]) <= dist(a.point, f.ends[1]) ? f.ends[0] : f.ends[1]) : f.point;
+    return { p: at, label: f.hole === false ? 'Shaft centre' : f.hole ? 'Hole centre' : 'Circle centre' };
+  }
+  if (f && f.k === 'plane') {
+    const c = faceCentre(geo, f.face);
+    return c ? { p: c, label: 'Face centre' } : null;
+  }
+  return null;
+}
+
+/** Is this pick one that needs a second edge (a straight edge: zero where two edges meet)? */
+export const zeroNeedsSecond = (geo: Geometry, r: Ref) => r.kind === 'edge' && geo.edge(r.id)?.curve.type === 'line';
+
+/** The part's box corners, named, for the zero point (default: X, Y and Z min). */
+export function boxCorners(geo: Geometry): { key: string; label: string; p: Vec3 }[] {
+  const { min, max } = geo.bbox();
+  const out: { key: string; label: string; p: Vec3 }[] = [];
+  for (const z of [0, 1]) for (const y of [0, 1]) for (const x of [0, 1]) {
+    const name = (i: number, hi: number) => `${'XYZ'[i]} ${hi ? 'max' : 'min'}`;
+    out.push({ key: `${x}${y}${z}`, label: `Box corner (${name(0, x)}, ${name(1, y)}, ${name(2, z)})`, p: [x ? max[0] : min[0], y ? max[1] : min[1], z ? max[2] : min[2]] });
+  }
+  out.push({ key: 'centre', label: 'Box centre', p: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2] });
+  return out;
+}
+
+/** The result shown for the Zero tool: the point, in model coordinates and from the current zero. */
+export function zeroMeasure(geo: Geometry, picks: Ref[]): Measurement | null {
+  const z = zeroPoint(geo, picks);
+  if (!z) return null;
+  const p = point('zero', 'New zero', z.p);
+  return { title: `Zero here: ${z.label.toLowerCase()}`, primary: p, values: [p, { ...length('x', 'X', z.p[0]), axis: 0 }, { ...length('y', 'Y', z.p[1]), axis: 1 }, { ...length('z', 'Z', z.p[2]), axis: 2 }], dims: [{ t: 'point', p: z.p }] };
 }

@@ -299,11 +299,46 @@ export class Viewer {
   }
 
   /** Re-frame the grid, triad and camera around new content. */
+  private originAt: [number, number, number] | null = null;
+  private originMarker: Object3D | null = null;
+
+  /**
+   * Mark the zero point (user request): short X, Y, Z axis lines (red, green, blue) drawn over the
+   * model, sized to the part. Null removes it.
+   */
+  setOrigin(p: readonly number[] | null): void {
+    this.originAt = p ? [p[0], p[1], p[2]] : null;
+    this.drawOrigin();
+  }
+
+  private drawOrigin(): void {
+    if (this.originMarker) {
+      this.scene.remove(this.originMarker);
+      disposeObject(this.originMarker);
+      this.originMarker = null;
+    }
+    if (!this.originAt || this.drawingMode) return this.requestRender();
+    const m = triad(Math.max(this.radius * 0.18, 1e-3), new Vector3(...this.originAt));
+    m.name = 'zero-marker';
+    m.renderOrder = 10;
+    m.traverse((o) => {
+      const mat = (o as Mesh).material as LineBasicMaterial | undefined;
+      if (mat) {
+        mat.depthTest = false;
+        mat.transparent = true;
+      }
+    });
+    this.originMarker = m;
+    this.scene.add(m);
+    this.requestRender();
+  }
+
   private afterContentChange(): void {
     const box = new Box3().setFromObject(this.content);
     if (box.isEmpty()) return;
     const sphere = box.getBoundingSphere(new Sphere());
     this.radius = Math.max(sphere.radius, 1e-3);
+    this.drawOrigin();
     this.center.copy(sphere.center);
 
     this.helpers.traverse((o) => disposeObject(o));

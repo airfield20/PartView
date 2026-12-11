@@ -85,7 +85,7 @@ export function attachLoupe(
     pointers++;
     consumed = false;
     if (pointers > 1) return hide(); // a pinch, not a long press
-    if (e.pointerType === 'mouse') return;
+    if (e.pointerType === 'mouse' || e.button !== 0) return;
     start = { id: e.pointerId, x: e.clientX, y: e.clientY };
     last = { x: e.clientX, y: e.clientY };
     timer = window.setTimeout(show, HOLD_MS);

@@ -6,7 +6,7 @@
 import { store, useStore } from '../store/store';
 import { TOOLS, promptFor, resultFor, toolById, type ToolId } from '../tools/registry';
 import { currentGeometry } from '../tools/current';
-import { datumLabel, type Measurement } from '../measure/measure';
+import { zeroPoint, datumLabel, type Measurement } from '../measure/measure';
 import { describeEdge, describeFace, describeVertex, type Geometry } from '../geometry/brep';
 import type { PickResult, State, Units } from '../store/state';
 import { formatValue } from './format';
@@ -20,9 +20,10 @@ export function currentResult(s: State): Measurement | null {
 
 export function ToolStrip() {
   const active = useStore((s) => s.measure.tool);
+  const mode = useStore((s) => s.mode);
   return (
     <div class="tool-strip" role="toolbar" aria-label="Measure" data-testid="tool-strip">
-      {TOOLS.map((t) => (
+      {TOOLS.filter((t) => !t.authorOnly || mode === 'author').map((t) => (
         <button
           type="button"
           key={t.id}
@@ -39,6 +40,17 @@ export function ToolStrip() {
   );
 }
 
+/** The Zero tool's picks become the zero point (packaged); back to Smart pick. */
+function setZeroFromPicks(): void {
+  const st = store.getState();
+  const geo = currentGeometry(st);
+  const z = geo ? zeroPoint(geo, st.measure.picks) : null;
+  if (!z) return;
+  store.dispatch({ type: 'origin/set', origin: { p: z.p, label: z.label } });
+  store.dispatch({ type: 'measure/picks', picks: [], hint: null });
+  store.dispatch({ type: 'measure/tool', tool: 'smart' });
+}
+
 export function ResultCard() {
   const m = useStore((s) => s.measure);
   const units = useStore((s) => s.sessionUnits);
@@ -46,7 +58,7 @@ export function ResultCard() {
   const tool = toolById(m.tool as ToolId);
   // Computed here from stable inputs (a selector returning a new object would re-render on every store change).
   const result = resultFor(tool, geo, m.picks);
-  const prompt = promptFor(tool, m.picks);
+  const prompt = promptFor(tool, m.picks, geo);
   // Smart pick with nothing picked: no card, just the model.
   if (tool.id === 'smart' && m.picks.length === 0 && !m.hint) return null;
   const narrow = typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches;
@@ -104,9 +116,15 @@ export function ResultCard() {
             </details>
           )}
           {result.note && <div class="result-note">{result.note}</div>}
-          <button type="button" class="btn primary add-callout" onClick={() => addCalloutFromMeasurement()} data-testid="add-callout" title="Turn this measurement into a numbered callout with a note">
-            {narrow ? '+ Callout' : '+ Add callout'}
-          </button>
+          {tool.id === 'zero' ? (
+            <button type="button" class="btn primary add-callout" onClick={() => setZeroFromPicks()} data-testid="set-zero" title="Measure coordinates from this point">
+              Set as zero
+            </button>
+          ) : (
+            <button type="button" class="btn primary add-callout" onClick={() => addCalloutFromMeasurement()} data-testid="add-callout" title="Turn this measurement into a numbered callout with a note">
+              {narrow ? '+ Callout' : '+ Add callout'}
+            </button>
+          )}
         </>
       )}
       {tool.id === 'smart' && m.picks[0] && geo && <BrepDetails geo={geo} pick={m.picks[0]} />}

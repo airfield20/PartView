@@ -77,6 +77,7 @@ async function openDecoded(manifest: Manifest, bytes: Map<string, Uint8Array>, d
   const views = manifest.start ? manifest.views ?? [] : (manifest.views ?? []).filter((v) => v.name !== 'Saved view');
   // The author's icon, title and theme come with the part (none: the PartView defaults).
   store.dispatch({ type: 'brand/set', brand: manifest.brand });
+  store.dispatch({ type: 'origin/set', origin: manifest.origin });
   store.dispatch({ type: 'manifest/extras', views, start, callouts: manifest.callouts ?? [], notepad: manifest.notepad ?? '', replies: manifest.replies ?? [] });
   store.dispatch({ type: 'view/open', view: start ?? null });
   // On a phone the notes box would cover half the part: it starts folded ("Notes" opens it).

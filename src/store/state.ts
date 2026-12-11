@@ -15,6 +15,15 @@ export type LengthUnit = 'mm' | 'in';
 export interface Units {
   display: LengthUnit;
   decimals: number;
+  /** Where coordinates are measured from (model mm): the zero point. None: the model's own origin. */
+  origin?: [number, number, number];
+}
+
+/** The author's zero point (user request), kept in the package: what coordinates are measured from. */
+export interface ZeroPoint {
+  p: [number, number, number];
+  /** What it is, e.g. "Corner", "Hole centre", "Box corner (X min, Y min, Z min)". */
+  label: string;
 }
 
 /** A file entry as it will appear in the package manifest (spec: Manifest sketch). */
@@ -52,6 +61,8 @@ export interface Manifest {
   callouts?: Callout[];
   /** The author's general notes for the machinist (M8). */
   notepad?: string;
+  /** The zero point (user request); none: the part's box corner at X, Y and Z min. */
+  origin?: ZeroPoint;
   /** The author's icon, page title and theme (user request); shown in every copy of the part. */
   brand?: Brand;
   /** What the machinist sees first: the 3D model, or a print (its manifest file id) (M9). */
@@ -214,6 +225,8 @@ export type Action =
   | { type: 'views/remove'; index: number }
   | { type: 'brand/set'; brand: Brand | undefined }
   | { type: 'device/set'; device: Partial<DeviceSettings> }
+  | { type: 'origin/set'; origin: ZeroPoint | undefined }
+  | { type: 'origin/session'; origin: [number, number, number] | undefined }
   | { type: 'workspace/tab'; tab: string }
   | { type: 'workspace/split'; split: boolean }
   | { type: 'workspace/page'; file: string; page: number }
@@ -262,7 +275,10 @@ export function reducer(state: State, action: Action): State {
       if (callouts?.some((c) => c.pin?.file === action.id)) {
         callouts = renumber(callouts.filter((c) => !(c.pin?.file === action.id && c.on3d === false)).map((c) => (c.pin?.file === action.id ? { ...c, pin: undefined } : c)));
       }
-      return { ...state, manifest: { ...state.manifest, title, files, defaultView, callouts }, loaded, workspace };
+      // The zero point belongs to the model: closing the model clears it.
+      const gone = state.manifest.files.find((f) => f.id === action.id);
+      const origin = gone && !['pdf', 'image', 'dxf', 'drawing'].includes(gone.type) ? undefined : state.manifest.origin;
+      return { ...state, manifest: { ...state.manifest, title, files, defaultView, callouts, origin }, loaded, workspace };
     }
     case 'task/started':
       return { ...state, tasks: [...state.tasks.filter((t) => t.id !== action.task.id), action.task] };
@@ -287,7 +303,7 @@ export function reducer(state: State, action: Action): State {
       const decimals = clampDecimals(action.units.decimals ?? state.sessionUnits.decimals);
       return {
         ...state,
-        sessionUnits: { display: action.units.display ?? state.sessionUnits.display, decimals },
+        sessionUnits: { ...state.sessionUnits, display: action.units.display ?? state.sessionUnits.display, decimals },
         unitsChosen: state.unitsChosen || !!action.byUser,
       };
     }
@@ -350,6 +366,10 @@ export function reducer(state: State, action: Action): State {
       };
     case 'views/remove':
       return { ...state, manifest: { ...state.manifest, views: (state.manifest.views ?? []).filter((_, i) => i !== action.index) } };
+    case 'origin/set':
+      return { ...state, manifest: { ...state.manifest, origin: action.origin } };
+    case 'origin/session':
+      return { ...state, sessionUnits: { ...state.sessionUnits, origin: action.origin } };
     case 'device/set':
       return { ...state, device: { ...state.device, ...action.device } };
     case 'brand/set':

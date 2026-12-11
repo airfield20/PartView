@@ -3,7 +3,7 @@
  * default, spec "Keep screen awake"), and big touch targets for gloved hands.
  */
 import { useEffect } from 'preact/hooks';
-import { useStore } from '../store/store';
+import { store, useStore } from '../store/store';
 
 interface WakeLockSentinelLike {
   released: boolean;
@@ -17,6 +17,16 @@ export const wakeLockSupported = () => typeof navigator !== 'undefined' && !!(na
 /** Whether the screen is being kept on right now (tests and the Display menu read it). */
 export const wakeState = { held: false };
 
+/** Deselect everything: the picks and result, a selected callout, a pin being placed. */
+export function deselectAll(): void {
+  store.dispatch({ type: 'measure/picks', picks: [], hint: null });
+  store.dispatch({ type: 'callout/ui', ui: { selected: null } });
+  store.dispatch({ type: 'workspace/pinning', id: null });
+}
+
+/** The pen's side (barrel) button is down: pressed while touching or hovering (S Pen and similar). */
+export const penButton = (e: PointerEvent) => e.pointerType === 'pen' && (e.button === 2 || (e.buttons & 2) !== 0);
+
 export function useDeviceEffects(): void {
   const mode = useStore((s) => s.mode);
   const wake = useStore((s) => s.device.wake);
@@ -25,6 +35,28 @@ export function useDeviceEffects(): void {
   useEffect(() => {
     document.documentElement.classList.toggle('gloves', gloves);
   }, [gloves]);
+
+  // User request: the S Pen's side button deselects everything (touching or hovering the screen).
+  useEffect(() => {
+    let held = false;
+    const onPen = (e: PointerEvent) => {
+      if (e.pointerType !== 'pen') return;
+      const down = penButton(e);
+      if (down && !held) deselectAll();
+      held = down;
+    };
+    const onMenu = (e: Event) => {
+      if ((e as PointerEvent).pointerType === 'pen') e.preventDefault();
+    };
+    window.addEventListener('pointerdown', onPen, true);
+    window.addEventListener('pointermove', onPen, true);
+    window.addEventListener('contextmenu', onMenu, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPen, true);
+      window.removeEventListener('pointermove', onPen, true);
+      window.removeEventListener('contextmenu', onMenu, true);
+    };
+  }, []);
 
   useEffect(() => {
     const nav = navigator as WakeNav;
