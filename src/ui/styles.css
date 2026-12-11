@@ -3019,7 +3019,7 @@ button {
   }
 }
 @media (max-width: 760px) {
-  .balloon.with-text .b-text span:first-child {
+  .balloon.with-text.box .b-text span:first-child {
     white-space: normal;
   }
 }
@@ -3041,5 +3041,137 @@ button {
 @media (hover: none) {
   .brand.editable::after {
     display: none;
+  }
+}
+@media (max-width: 760px) {
+  /* A name the author gave shows on phone cards too (the default type name stays hidden). */
+  .card-head .card-title.named {
+    display: inline;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .card-main:has(.card-title.named) .card-head {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 3D balloons: the number and the callout's name in a pill (user request). */
+.balloon.with-text.pill {
+  align-items: center;
+  max-width: 240px;
+  padding: 2px 10px 2px 2px;
+  border-radius: 999px;
+  background: #0f1720;
+  color: #fff;
+  border-color: var(--sev-info);
+  font-weight: 600;
+}
+.balloon.with-text.pill.sev-check {
+  border-color: var(--sev-check);
+}
+.balloon.with-text.pill.sev-critical {
+  border-color: var(--sev-critical);
+}
+.balloon.with-text.pill .b-text span:first-child {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.balloon.with-text.pill .b-text {
+  min-width: 0;
+  overflow: hidden;
+}
+.balloon.with-text.pill .b-n {
+  background: #fff;
+  color: #0f1720;
+  border-color: transparent;
+}
+/* A selected balloon: Edit and Delete. */
+.balloon .b-actions {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+  flex: none;
+}
+.balloon:not(.with-text) .b-actions {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.b-act {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  min-height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.b-act.danger.armed {
+  background: #da3633;
+  border-color: #da3633;
+  color: #fff;
+}
+.balloon.with-text.box .b-act {
+  background: #f1f3f5;
+  color: #111;
+  border-color: #c9ced4;
+}
+@media (pointer: coarse) {
+  .b-act {
+    min-height: 32px;
+    padding: 0 10px;
+  }
+}
+@media (max-width: 760px) {
+  .balloon.with-text.pill {
+    max-width: 180px;
+    font-size: 11px;
+  }
+}
+.pin-actions {
+  position: absolute;
+  display: inline-flex;
+  gap: 4px;
+  transform-origin: 0 100%;
+  z-index: 3;
+  white-space: nowrap;
+}
+/* Author mode: the card strip sits beside the open callout panel, not under it. */
+@media (min-width: 761px) {
+  .viewport.panel-open .callout-strip {
+    left: 340px;
+  }
+}
+/* Edit and Delete sit just below a selected balloon, so the name keeps its room. */
+.balloon .b-actions,
+.balloon:not(.with-text) .b-actions {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 4px);
+  transform: translateX(-50%);
+  margin: 0;
+}
+.balloon.with-text.pill .b-text span:first-child {
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .balloon.with-text.pill .b-text span:first-child {
+    white-space: nowrap;
+  }
+}
+@media (hover: none) {
+  .brand-edit {
+    transform: none;
+  }
+}
+@media (max-width: 760px) {
+  .balloon.with-text.pill {
+    max-width: 230px;
   }
 }

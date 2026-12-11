@@ -12,7 +12,7 @@ import type { Value } from '../measure/measure';
 import { store, useStore } from '../store/store';
 import { PrintPane } from './PrintPane';
 import { DrawingPane } from './DrawingPane';
-import { addPrintMeasurement, addPrintNote, setPin, showCallout } from '../callouts/actions';
+import { addPrintMeasurement, addPrintNote, calloutAction, setPin, showCallout } from '../callouts/actions';
 import { calloutTitle, type Callout } from '../callouts/model';
 
 type PrintTool = 'pan' | 'note' | 'measure';
@@ -277,6 +277,39 @@ function PrintPins({ callouts, scale, selected }: { callouts: Callout[]; scale: 
           </button>
         );
       })}
+      {callouts
+        .filter((c) => c.id === selected)
+        .map((c) => {
+          const off = offOf(c);
+          const at = off ? [c.pin!.xy[0] + off[0], c.pin!.xy[1] + off[1]] : c.pin!.xy;
+          return <PinActions key={`a${c.id}`} c={c} at={at as [number, number]} scale={scale} />;
+        })}
     </>
+  );
+}
+
+/** Edit and Delete beside a selected pin (Delete asks once more). */
+function PinActions({ c, at, scale }: { c: Callout; at: [number, number]; scale: number }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), 3000);
+    return () => clearTimeout(t);
+  }, [armed]);
+  return (
+    <span class="pin-actions" style={{ left: `${at[0] * 100}%`, top: `${at[1] * 100}%`, transform: `translate(22px, -100%) scale(${1 / scale})` }} onPointerDown={(e) => e.stopPropagation()}>
+      <button type="button" class="b-act" onClick={() => calloutAction(c.id, 'edit')} data-testid={`pin-edit-${c.n}`}>
+        ✎ Edit
+      </button>
+      <button
+        type="button"
+        class={`b-act danger${armed ? ' armed' : ''}`}
+        aria-label={`Delete callout ${c.n}`}
+        onClick={() => (armed ? calloutAction(c.id, 'delete') : setArmed(true))}
+        data-testid={`pin-delete-${c.n}`}
+      >
+        {armed ? 'Delete?' : '🗑'}
+      </button>
+    </span>
   );
 }

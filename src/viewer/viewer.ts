@@ -487,7 +487,7 @@ export class Viewer {
 
   private calloutLayer: HTMLDivElement | null = null;
   private leaderSvg: SVGSVGElement | null = null;
-  private balloons: { el: HTMLButtonElement; line: SVGLineElement; at: Vector3; off: { x: number; y: number } }[] = [];
+  private balloons: { el: HTMLElement; line: SVGLineElement; at: Vector3; off: { x: number; y: number } }[] = [];
 
   /**
    * Draw numbered callout balloons with leader lines to their anchors, as HTML over the canvas
@@ -495,9 +495,10 @@ export class Viewer {
    * screen, so it lands where its author saw it when the camera is at the callout's view.
    */
   setCallouts(
-    items: { id: string; n: number; anchor: [number, number, number]; severity: string; selected: boolean; by: string; label: string; offset?: [number, number]; text?: string[] }[],
+    items: { id: string; n: number; anchor: [number, number, number]; severity: string; selected: boolean; by: string; label: string; offset?: [number, number]; text?: string[]; variant?: 'pill' | 'box' }[],
     onPick: (id: string) => void,
     onMove?: (id: string, offset: [number, number]) => void,
+    onAction?: (id: string, action: 'edit' | 'delete') => void,
   ): void {
     if (!this.calloutLayer) {
       this.calloutLayer = document.createElement('div');
@@ -513,12 +514,21 @@ export class Viewer {
       b.line.remove();
     });
     this.balloons = items.map((it) => {
-      const el = document.createElement('button');
-      el.type = 'button';
+      // Not a <button>: a selected balloon holds its own Edit and Delete buttons.
+      const el = document.createElement('div') as HTMLDivElement & HTMLButtonElement;
+      el.setAttribute('role', 'button');
+      el.tabIndex = 0;
+      el.addEventListener('keydown', (e) => {
+        if (e.target === el && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          onPick(it.id);
+        }
+      });
       el.className = `balloon sev-${it.severity}${it.selected ? ' selected' : ''}${it.by === 'machinist' ? ' by-machinist' : ''}`;
       if (it.text?.length) {
-        // Drawing views: the number and the callout as plain text, in one box that drags as one.
-        el.classList.add('with-text');
+        // The number and the callout's name as text, in one piece that drags as one:
+        // a box on drawings, a pill in the 3D view.
+        el.classList.add('with-text', it.variant === 'pill' ? 'pill' : 'box');
         const n = document.createElement('span');
         n.className = 'b-n';
         n.textContent = String(it.n);
@@ -531,6 +541,46 @@ export class Viewer {
         }
         el.append(n, t);
       } else el.textContent = String(it.n);
+      if (it.selected && onAction) {
+        // Selected: Edit and Delete (Delete asks once more).
+        const bar = document.createElement('span');
+        bar.className = 'b-actions';
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'b-act';
+        edit.textContent = '✎ Edit';
+        edit.dataset.testid = `bubble-edit-${it.n}`;
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'b-act danger';
+        del.textContent = '🗑';
+        del.title = 'Delete this callout';
+        del.setAttribute('aria-label', `Delete callout ${it.n}`);
+        del.dataset.testid = `bubble-delete-${it.n}`;
+        let armed = 0;
+        for (const b of [edit, del]) b.addEventListener('pointerdown', (e) => e.stopPropagation());
+        edit.addEventListener('click', (e) => {
+          e.stopPropagation();
+          onAction(it.id, 'edit');
+        });
+        del.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (armed) {
+            clearTimeout(armed);
+            onAction(it.id, 'delete');
+            return;
+          }
+          del.textContent = 'Delete?';
+          del.classList.add('armed');
+          armed = window.setTimeout(() => {
+            armed = 0;
+            del.textContent = '🗑';
+            del.classList.remove('armed');
+          }, 3000);
+        });
+        bar.append(edit, del);
+        el.appendChild(bar);
+      }
       el.title = it.label;
       el.setAttribute('aria-label', `Callout ${it.n}: ${it.label}`);
       el.dataset.testid = `balloon-${it.n}`;
@@ -567,6 +617,7 @@ export class Viewer {
       el.addEventListener('pointercancel', end);
       el.addEventListener('click', (e) => {
         e.stopPropagation();
+        if ((e.target as HTMLElement).closest('.b-actions')) return;
         if (suppressClick) {
           suppressClick = false;
           return;

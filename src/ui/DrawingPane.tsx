@@ -16,12 +16,12 @@ import { Viewer } from '../viewer/viewer';
 import { DRAWING_VIEWS, parseDrawing, silhouette, viewDef, type DrawingDef, type DrawingViewDef } from '../prints/drawing';
 import { applyPick, resultFor, toolById, type ToolId } from '../tools/registry';
 import { currentGeometry } from '../tools/current';
-import { addNoteAt, showCallout } from '../callouts/actions';
-import { calloutTitle, isOn3d, type Callout } from '../callouts/model';
+import { addNoteAt, calloutAction, showCallout } from '../callouts/actions';
+import { isOn3d, type Callout } from '../callouts/model';
 import { formatValue } from './format';
 import { pickSource } from './viewerRef';
 import { ResultCard, ToolStrip } from './MeasurePanel';
-import { calloutLines } from './Callouts';
+import { calloutLabel, calloutLines } from './Callouts';
 
 const defs = new Map<string, Promise<DrawingDef>>();
 export function drawingDef(fileId: string): Promise<DrawingDef> {
@@ -196,9 +196,10 @@ function DrawingView({ view, model, hidden, siblings }: { view: DrawingViewDef; 
     const mine = (c: Callout) => bestView(c, siblings) === view.id;
     const list = visible ? (callouts ?? []).filter((c) => isOn3d(c) && mine(c)) : [];
     v.setCallouts(
-      list.map((c) => ({ id: c.id, n: c.n, anchor: c.anchor, severity: c.severity, selected: c.id === selected, by: c.by, label: `${calloutTitle(c)}${c.note ? ` · ${c.note}` : ''}`, offset: c.balloon ?? TEXT_BOX_OFFSET, text: calloutLines(c, units) })),
+      list.map((c) => ({ id: c.id, n: c.n, anchor: c.anchor, severity: c.severity, selected: c.id === selected, by: c.by, label: `${calloutLabel(c, units)}${c.note ? ` · ${c.note}` : ''}`, offset: c.balloon ?? TEXT_BOX_OFFSET, text: calloutLines(c, units), variant: 'box' as const })),
       (id) => showCallout(id, { from: 'pin' }),
       (id, offset) => store.dispatch({ type: 'callout/update', id, patch: { balloon: offset } }),
+      calloutAction,
     );
   }, [viewer, callouts, visible, selected, units]);
 

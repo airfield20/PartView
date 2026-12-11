@@ -111,3 +111,9 @@ export function setAllCallouts(visible: boolean): void {
   store.dispatch({ type: 'callout/ui', ui: { visible, selected: null } });
   store.dispatch({ type: 'fly/to', view: 'iso' });
 }
+
+/** Edit or delete a callout from its balloon or pin (user request: edit and delete in place). */
+export function calloutAction(id: string, action: 'edit' | 'delete'): void {
+  if (action === 'edit') store.dispatch({ type: 'callout/ui', ui: { editing: id, selected: id } });
+  else store.dispatch({ type: 'callout/remove', id });
+}

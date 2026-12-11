@@ -62,6 +62,8 @@ export interface Callout {
   by: 'author' | 'machinist';
   /** C-6: its balloon on a print (M9). */
   pin?: Pin;
+  /** The author's name for it (user request); none: its measurement type and value. */
+  name?: string;
   /** Where its 3D balloon was dragged to: screen px from the anchor (none: up and to the right). */
   balloon?: [number, number];
   /** false: made on a print, with no place on the 3D model (anchor and view are placeholders). */
@@ -171,6 +173,7 @@ export function parseCallouts(raw: unknown): Callout[] {
       view,
       by: c.by === 'machinist' ? 'machinist' : 'author',
       ...(pin ? { pin } : {}),
+      ...(typeof c.name === 'string' && c.name.trim() ? { name: c.name.trim().slice(0, NAME_MAX) } : {}),
       ...(pair(c.balloon, 4000) ? { balloon: [Math.round(c.balloon[0]), Math.round(c.balloon[1])] as [number, number] } : {}),
       ...(on3d ? {} : { on3d: false }),
     });
@@ -213,6 +216,7 @@ export function calloutJson(c: Callout): Record<string, unknown> {
   o.view = { cam: c.view.cam, target: c.view.target, ortho: c.view.ortho };
   o.by = c.by;
   if (c.pin) o.pin = { file: c.pin.file, page: c.pin.page, xy: [round6(c.pin.xy[0]), round6(c.pin.xy[1])], ...(c.pin.off ? { off: [round6(c.pin.off[0]), round6(c.pin.off[1])] } : {}) };
+  if (c.name) o.name = c.name;
   if (c.balloon) o.balloon = [Math.round(c.balloon[0]), Math.round(c.balloon[1])];
   if (c.on3d === false) o.on3d = false;
   return o;
@@ -221,6 +225,9 @@ export function calloutJson(c: Callout): Record<string, unknown> {
 const round6 = (v: number) => Math.round(v * 1e6) / 1e6;
 
 /** Callout title for lists and cards: "Hole diameter", or "Note". */
+/** Longest callout name (characters). */
+export const NAME_MAX = 60;
+
 export function calloutTitle(c: Callout): string {
   return c.kind === 'note' ? 'Note' : c.value?.title ?? 'Measurement';
 }

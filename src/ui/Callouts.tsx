@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
 import { NOTEPAD_MAX, type Units } from '../store/state';
 import { isPinnable, isPrintType } from '../prints/printImporter';
-import { NOTE_MAX, calloutTitle, isOn3d, toleranceText, type Callout, type Severity, type Tolerance } from '../callouts/model';
+import { NAME_MAX, NOTE_MAX, calloutTitle, isOn3d, toleranceText, type Callout, type Severity, type Tolerance } from '../callouts/model';
 import { setAllCallouts, showCallout, startPinning } from '../callouts/actions';
 import { formatValue } from './format';
 import { viewerRef } from './viewerRef';
@@ -24,25 +24,40 @@ const SEVERITIES: { id: Severity; label: string }[] = [
 
 /** The callout's value in the session units: "Ø 6.350 mm". */
 /**
+ * The callout's name (user request): the author's, or by default its measurement type and value,
+ * e.g. "Hole diameter Ø 8.000 mm", "6× Ø 8.000 on Ø 75.000 mm B.C.", "Note".
+ */
+export function calloutName(c: Callout, u: Units): string {
+  if (c.name) return c.name;
+  const v = c.value;
+  if (v && c.tool === 'pattern') return patternText(c, u);
+  if (v) return `${v.title} ${valueText(c, u)}`;
+  return calloutTitle(c);
+}
+
+function patternText(c: Callout, u: Units): string {
+  const v = c.value!;
+  const n = v.values.find((x) => x.key === 'count')?.v;
+  const hole = v.values.find((x) => x.key === 'holeDiameter');
+  const eq = v.values.find((x) => x.key === 'spacing')?.v === 'Equal';
+  // "6× Ø 8.000 on Ø 75.000 mm B.C., EQ SP": the unit once, at the end.
+  const holeText = hole ? formatValue(hole, u).replace(/\s*(mm|in|")$/, '') : '';
+  return `${n}× ${holeText} on ${formatValue(v.primary, u)} B.C.${eq ? ', EQ SP' : ''}`;
+}
+
+/** The name, with the tolerance after it when the callout has one. */
+export function calloutLabel(c: Callout, u: Units): string {
+  const tol = c.value ? tolText(c, u) : '';
+  return `${calloutName(c, u)}${tol ? ` ${tol}` : ''}`;
+}
+
+/**
  * A callout as plain text lines (drawing views show these in a box beside the number): the value
  * with its tolerance (a hole pattern as "6× Ø8 on Ø75 B.C."), then the note.
  */
 export function calloutLines(c: Callout, u: Units): string[] {
-  const lines: string[] = [];
-  const v = c.value;
-  if (v && c.tool === 'pattern') {
-    const n = v.values.find((x) => x.key === 'count')?.v;
-    const hole = v.values.find((x) => x.key === 'holeDiameter');
-    const eq = v.values.find((x) => x.key === 'spacing')?.v === 'Equal';
-    // "6× Ø 8.000 on Ø 75.000 mm B.C., EQ SP": the unit once, at the end.
-    const holeText = hole ? formatValue(hole, u).replace(/\s*(mm|in|")$/, '') : '';
-    lines.push(`${n}× ${holeText} on ${formatValue(v.primary, u)} B.C.${eq ? ', EQ SP' : ''}`);
-  } else if (v) {
-    const tol = tolText(c, u);
-    lines.push(`${valueText(c, u)}${tol ? ` ${tol}` : ''}`);
-  }
+  const lines = [calloutLabel(c, u)];
   if (c.note) lines.push(c.note);
-  if (lines.length === 0) lines.push(calloutTitle(c));
   return lines;
 }
 
@@ -127,6 +142,17 @@ export function CalloutEditor() {
           </button>
         </div>
         {c.by === 'machinist' && <p class="share-note">Added in Machinist View.</p>}
+        <label class="share-title">
+          <span>Name</span>
+          <input
+            type="text"
+            value={c.name ?? ''}
+            maxLength={NAME_MAX}
+            placeholder={calloutName({ ...c, name: undefined }, units)}
+            onInput={(e) => update({ name: e.currentTarget.value.trim() ? e.currentTarget.value.slice(0, NAME_MAX) : undefined })}
+            data-testid="callout-name"
+          />
+        </label>
         <label class="share-title">
           <span>
             Note <em class="count">{c.note.length}/{NOTE_MAX}</em>
@@ -297,7 +323,7 @@ export function AuthorPanel() {
                   <Balloon c={c} />
                   <span class="ap-text">
                     <span class="ap-title">
-                      {calloutTitle(c)} {c.value && <strong>{valueText(c, units)}</strong>}
+                      {c.name ?? calloutTitle(c)} {c.value && <strong>{valueText(c, units)}</strong>}
                     </span>
                     {(c.note || c.tol) && <span class="ap-note">{[tolText(c, units), c.note].filter(Boolean).join(' · ')}</span>}
                   </span>
@@ -384,10 +410,12 @@ export function CalloutStrip() {
       </button>
       {callouts.map((c) => (
         <div key={c.id} data-id={c.id} class={`callout-card sev-${c.severity}${selected === c.id ? ' on' : ''}`} data-testid={`callout-card-${c.n}`}>
-          <button type="button" class="card-main" onClick={() => showCallout(c.id)} aria-label={`Callout ${c.n}: ${calloutTitle(c)} ${valueText(c, units)}`}>
+          <button type="button" class="card-main" onClick={() => showCallout(c.id)} aria-label={`Callout ${c.n}: ${calloutLabel(c, units)}`}>
             <span class="card-head">
               <Balloon c={c} small />
-              <span class="card-title">{calloutTitle(c)}</span>
+              <span class={`card-title${c.name ? ' named' : ''}`} data-testid={`callout-name-${c.n}`}>
+                {c.name ?? calloutTitle(c)}
+              </span>
             </span>
             {c.value && (
               <span class="card-value" data-testid={`callout-value-${c.n}`}>

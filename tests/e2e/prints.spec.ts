@@ -225,9 +225,48 @@ for (const target of targets) {
       await page.mouse.move(b0.x - 50, b0.y + b0.height / 2 + 40, { steps: 4 });
       await page.mouse.up();
       await expect.poll(async () => Math.round(((await box.boundingBox())?.y ?? 0) - b0.y)).toBeGreaterThan(20);
-      // On the 3D model it's a plain numbered balloon.
+      // On the 3D model it's a pill: number and name (the pattern, by default).
       await page.getByTestId('tab-model').click();
-      await expect(page.locator('[data-testid=balloon-1]:visible')).toHaveText('1');
+      await expect(page.locator('[data-testid=balloon-1]:visible .b-text')).toHaveText('6× Ø 8.000 on Ø 75.000 mm B.C., EQ SP');
+    });
+
+    test('callouts have names; edit, rename and delete from the balloon or the pin', async ({ page }) => {
+      test.setTimeout(120_000);
+      await openApp(page, target.url());
+      await openFlangeWithPrints(page);
+      await calloutFromDrawing(page);
+      await page.getByTestId('tab-model').click();
+      const b = page.locator('[data-testid=balloon-1]:visible');
+      // Default name: measurement type and value, with the tolerance after it.
+      await expect(b).toContainText('Outside diameter Ø 100.000 mm');
+      await b.click();
+      await page.locator('[data-testid=bubble-edit-1]:visible').click();
+      await expect(page.getByTestId('callout-name')).toHaveAttribute('placeholder', 'Outside diameter Ø 100.000 mm');
+      await page.getByTestId('callout-name').fill('Flange OD');
+      await page.getByTestId('callout-done').click();
+      await expect(b.locator('.b-text')).toHaveText('Flange OD');
+      // The name travels: it's on the drawing's text box too.
+      await page.getByTestId('tab-Flange drawing.drawing.json').click();
+      await expect(page.locator('[data-testid=drawing-view-front] .balloon.with-text')).toContainText('Flange OD');
+      // A note pinned on the PDF: select its pin, Delete asks once more, then it's gone.
+      await page.getByTestId('tab-flange_drawing.pdf').click();
+      await expect(page.locator('[data-testid=pdf-page][data-rendered]')).toBeAttached({ timeout: 20_000 });
+      await page.getByTestId('print-note').click();
+      const sb = (await page.getByTestId('print-sheet').boundingBox())!;
+      await page.mouse.click(sb.x + sb.width * 0.5, sb.y + sb.height * 0.5);
+      await page.getByTestId('callout-done').click();
+      await page.getByTestId('pin-2').click();
+      await page.getByTestId('pin-delete-2').click();
+      await expect(page.getByTestId('pin-delete-2')).toHaveText('Delete?');
+      await page.getByTestId('pin-delete-2').click();
+      await expect(page.getByTestId('pin-2')).toHaveCount(0);
+      // Delete callout 1 from its 3D balloon.
+      await page.getByTestId('tab-model').click();
+      await b.click();
+      await page.locator('[data-testid=bubble-delete-1]:visible').click();
+      await page.locator('[data-testid=bubble-delete-1]:visible').click();
+      await expect(page.locator('[data-testid=balloon-1]')).toHaveCount(0);
+      await expect(page.getByTestId('callouts-panel-toggle')).toContainText('0');
     });
 
     test('prints only: a PDF without a model, with a pinned note', async ({ page, problems }) => {

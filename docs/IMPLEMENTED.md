@@ -4,6 +4,20 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 
 ---
 
+## After M9 — round 3 (user requests)
+
+| Item | Built |
+|---|---|
+| Callout names | A callout can have a **name** (editor: Name, up to 60 characters). Without one its name is its measurement type and value, e.g. "Outside diameter Ø 100.000 mm" (a hole pattern: "6× Ø 8.000 on Ø 75.000 mm B.C., EQ SP"; a note: "Note"). The name travels in the package (`name`). |
+| Balloons show the name | 3D view: a pill with the number and the name (with the tolerance). Drawing views: the number and a text box (name with tolerance, then the note). Uploaded prints: the number only. Cards and the callout list show a given name. |
+| Edit and delete in place | Tap a balloon or pin to select it: **✎ Edit** and **🗑** appear just below it; Delete asks once more ("Delete?") within 3 s. Works in the 3D view, drawing views and on prints. |
+| Cards in Author mode | The callout card strip now shows in Author mode too (it was View mode only), each card with ✎ Edit; it sits beside the callout panel when that is open. |
+| Fixes | Brand Edit button: stays shown while the mouse moves onto it. Phones: the brand ✎ button was pushed half off the screen by that fix; corrected. |
+
+Tests: unit **174 passed**; E2E single-file desktop **71 passed**, phone **47 passed** (new: names, rename, Edit and two-step Delete from a 3D balloon and from a print pin; the mouse path onto the brand Edit button).
+
+---
+
 ## After M9 — round 2 (user requests)
 
 | Item | Built |

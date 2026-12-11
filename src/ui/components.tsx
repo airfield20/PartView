@@ -20,10 +20,9 @@ import { applyPick, resultFor, toolById, type ToolId } from '../tools/registry';
 import { currentGeometry } from '../tools/current';
 import { DisplayMenu } from './DisplayMenu';
 import { SharePanel } from './SharePanel';
-import { AuthorPanel, CalloutEditor, CalloutStrip, NotepadBox, ViewsMenu } from './Callouts';
+import { AuthorPanel, CalloutEditor, CalloutStrip, NotepadBox, ViewsMenu, calloutLabel, calloutName } from './Callouts';
 import { pickSource, viewerRef as sharedViewerRef } from './viewerRef';
-import { addNoteAt, showCallout } from '../callouts/actions';
-import { calloutTitle } from '../callouts/model';
+import { addNoteAt, calloutAction, showCallout } from '../callouts/actions';
 import { loadSamples, sampleFiles, sampleKey, type SamplePart } from '../boot/samples';
 import { openFiles, removeFile } from '../boot/boot';
 import type { ImporterRegistry } from '../importers/registry';
@@ -48,7 +47,8 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   const viewerRef = sharedViewerRef;
   const mode = useStore((s) => s.mode);
   const panelOpen = useStore((s) => s.calloutUi.panel && s.mode === 'author');
-  const hasStrip = useStore((s) => s.mode === 'view' && (s.manifest.callouts?.length ?? 0) > 0);
+  // The callout cards show in both modes (user request: in Author mode they were nowhere to be found).
+  const hasStrip = useStore((s) => (s.manifest.callouts?.length ?? 0) > 0);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const projection = useStore((s) => s.view.projection);
   const hasColours = useStore((s) => {
@@ -81,7 +81,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
           <DisplayMenu hasColours={hasColours} />
           {showModel && <ResultCard />}
           {showModel && mode === 'author' && <AuthorPanel />}
-          {showModel && mode === 'view' && <CalloutStrip />}
+          {showModel && <CalloutStrip />}
           {showModel && <ToolStrip />}
           <LoadingIndicator />
           <button type="button" class="btn fit-btn" onClick={() => viewerRef.current?.fit()} data-testid="fit-view" title="Fit the part to the view">
@@ -115,7 +115,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
             <PrintArea key={tab} fileId={tab} modelShown={showModel} />
             {/* With the model hidden, the callout list, cards and notepad show over the print. */}
             {!showModel && mode === 'author' && <AuthorPanel />}
-            {!showModel && mode === 'view' && <CalloutStrip />}
+            {!showModel && <CalloutStrip />}
             {!showModel && mode === 'view' && (
               <div class="view-extras over-print">
                 <ViewsMenu />
@@ -279,11 +279,12 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
     // Balloons belong to the part: none on the demo box while a shared part is still loading.
     const list = calloutsVisible && modelId ? (callouts ?? []).filter(isOn3d) : [];
     v.setCallouts(
-      list.map((c) => ({ id: c.id, n: c.n, anchor: c.anchor, severity: c.severity, selected: c.id === selectedCallout, by: c.by, label: `${calloutTitle(c)}${c.note ? ` · ${c.note}` : ''}`, offset: c.balloon })),
+      list.map((c) => ({ id: c.id, n: c.n, anchor: c.anchor, severity: c.severity, selected: c.id === selectedCallout, by: c.by, label: `${calloutName(c, units)}${c.note ? ` · ${c.note}` : ''}`, offset: c.balloon, text: [calloutLabel(c, units)], variant: 'pill' as const })),
       (id) => showCallout(id),
       (id, offset) => store.dispatch({ type: 'callout/update', id, patch: { balloon: offset } }),
+      calloutAction,
     );
-  }, [callouts, calloutsVisible, selectedCallout, modelId, ready]);
+  }, [callouts, calloutsVisible, selectedCallout, modelId, ready, units]);
 
   // Smooth camera moves asked for by the UI (callout cards, saved views, Show/Hide all).
   useEffect(() => {
