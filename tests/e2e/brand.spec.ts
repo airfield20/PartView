@@ -19,6 +19,14 @@ for (const target of targets) {
         await expect(page.getByTestId('brand-edit')).toHaveCSS('opacity', '0');
         await page.getByTestId('brand').hover();
         await expect(page.getByTestId('brand-edit')).toHaveCSS('opacity', '1');
+        // Moving the mouse from the name onto the button keeps it shown the whole way (user report).
+        const nb = (await page.getByTestId('brand').boundingBox())!;
+        const eb = (await page.getByTestId('brand-edit').boundingBox())!;
+        const y = nb.y + nb.height / 2;
+        for (let x = nb.x + nb.width / 2; x <= eb.x + eb.width / 2; x += 4) {
+          await page.mouse.move(x, y);
+          expect(await page.getByTestId('brand-edit').evaluate((e) => getComputedStyle(e).opacity), `at x=${x}`).toBe('1');
+        }
       }
       await page.getByTestId('brand-edit').click();
       // A 300 × 160 picture becomes a 64 × 64 icon from its centre (red edges cropped away, the white dot kept).

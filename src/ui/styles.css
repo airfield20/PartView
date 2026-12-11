@@ -3023,3 +3023,23 @@ button {
     white-space: normal;
   }
 }
+/* The Edit button sits right after the name, inside the hover area (user report: it vanished on the
+   way to it). While hovered, the area stretches over the button so moving onto it keeps it shown. */
+.brand-edit {
+  transform: translate(0, -50%);
+}
+.brand.editable:hover::after,
+.brand.editable:focus-within::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  left: 0;
+  right: -96px;
+  z-index: 29;
+}
+@media (hover: none) {
+  .brand.editable::after {
+    display: none;
+  }
+}
