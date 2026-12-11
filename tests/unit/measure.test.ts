@@ -300,3 +300,24 @@ describe('zero point (user request)', () => {
     expect(formatValue({ key: 'd', label: '', q: 'length', v: 30 }, u)).toBe('30.000 mm'); // a distance stays a distance
   });
 });
+
+describe('kept points and X/Y/Z legs (user request)', () => {
+  it('point to point from a kept point (a sharp corner) to a corner: the legs along X, Y, Z', async () => {
+    const m = await model('measure/rounded_plate_mm.step');
+    const geo = new Geometry(m.brep);
+    // The kept sharp corner (30, −20, 10) and the top vertex where the R5 at (−30, 20) starts.
+    const v = m.brep.vertices.find((x) => Math.abs(x.point[0] + 30) < 1e-6 && Math.abs(x.point[1] - 15) < 1e-6 && x.point[2] > 9)!;
+    const res = resultFor(toolById('points'), geo, [
+      { kind: 'point', id: 0, point: [30, -20, 10] },
+      { kind: 'vertex', id: v.id, point: v.point },
+    ])!;
+    expect(valueOf(res, 'dx')).toBeCloseTo(60, 9);
+    expect(valueOf(res, 'dy')).toBeCloseTo(35, 9);
+    expect(valueOf(res, 'dz')).toBeCloseTo(0, 9);
+    const legs = res.dims.filter((d) => d.t === 'linear' && d.axis !== undefined) as any[];
+    expect(legs.map((l) => l.axis)).toEqual([0, 1]); // no Z leg: same height
+    expect(legs[0].label.prefix).toBe('ΔX');
+    expect(legs[1].b).toEqual(v.point); // the legs end at the second point
+    expect(res.approx).toBeFalsy(); // a kept point is exact
+  });
+});

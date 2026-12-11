@@ -142,7 +142,7 @@ export function parseCallouts(raw: unknown): Callout[] {
     const view: CalloutView = c.view && vec3(c.view.cam) && vec3(c.view.target) ? { cam: c.view.cam, target: c.view.target, ortho: !!c.view.ortho } : { cam: [100, -100, 80], target: [0, 0, 0], ortho: true };
     const refs: Ref[] = Array.isArray(c.refs)
       ? c.refs
-          .filter((r: any) => r && (r.kind === 'face' || r.kind === 'edge' || r.kind === 'vertex') && Number.isInteger(r.id) && vec3(r.point)) // eslint-disable-line @typescript-eslint/no-explicit-any
+          .filter((r: any) => r && (r.kind === 'face' || r.kind === 'edge' || r.kind === 'vertex' || r.kind === 'point') && Number.isInteger(r.id) && vec3(r.point)) // eslint-disable-line @typescript-eslint/no-explicit-any
           .map((r: Ref) => ({ kind: r.kind, id: r.id, point: r.point }))
       : [];
     let value: Callout['value'];

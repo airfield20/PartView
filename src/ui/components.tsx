@@ -8,6 +8,7 @@ import { importersRef } from './importersRef';
 import { BrandArea, useBrandEffects } from './BrandSettings';
 import { useDeviceEffects } from './device';
 import { attachLoupe } from './loupe';
+import { keptListeners, keptPoints } from './viewerRef';
 import { isPrintType } from '../prints/printImporter';
 import { isOn3d } from '../callouts/model';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -49,6 +50,27 @@ const LOADING_DELAY_MS = 150;
  * Coordinates are shown from the zero point: the author's (packaged), else the part's box corner
  * at X, Y and Z min (user request: the default zero). The 3D view marks it.
  */
+/**
+ * Sharp corners stay on the model as kept points (user request: measure other things against them,
+ * e.g. with Point to point). The views draw them and snap to them.
+ */
+function useKeptPoints(): void {
+  const m = useStore((s) => s.measure);
+  const geo = useStore(currentGeometry);
+  const kept = useStore((s) => s.kept);
+  useEffect(() => {
+    if (!geo) return;
+    const r = resultFor(toolById(m.tool as ToolId), geo, m.picks);
+    const c = r?.values.find((v) => v.key === 'sharpCorner');
+    if (c) store.dispatch({ type: 'kept/add', p: [...(c.v as [number, number, number])], label: 'Sharp corner' });
+  }, [m, geo]);
+  useEffect(() => {
+    keptPoints.current = kept;
+    sharedViewerRef.current?.setKeptPoints(kept);
+    keptListeners.forEach((l) => l());
+  }, [kept]);
+}
+
 function useZeroPoint(): void {
   const origin = useStore((s) => s.manifest.origin);
   const geo = useStore(currentGeometry);
@@ -77,6 +99,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   useBrandEffects();
   useDeviceEffects();
   useZeroPoint();
+  useKeptPoints();
   const tab = useStore(activeTab);
   const split = useStore((s) => s.workspace.split);
   const hasModel = useStore(hasModelFile);
@@ -244,6 +267,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
     v.setProjection(store.getState().view.projection);
     v.showDemo();
     viewerRef.current = v;
+    v.setKeptPoints(keptPoints.current);
     onViewer(v);
     setReady(true);
     (globalThis as { __csvViewer?: Viewer }).__csvViewer = v;

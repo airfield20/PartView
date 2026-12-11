@@ -906,3 +906,12 @@ M2 — STEP viewing:
 - OCCT WASM importer in a worker on the same protocol
 - shaded faces with edge outlines, view cube, standard views, ortho/perspective toggle
 - readable errors, and units badge from the file
+
+## After M11 — machining requests (M9 QA feedback)
+
+- **Sharp corner for radii.** Measuring a corner radius (on the arc edge or the round face) also gives the sharp corner. That is the point where the two straight lines it rounds would meet, as programmed. Alongside it come the corner angle, the setback from the corner to each tangent point, and both tangent points. On DXF prints, arcs give the corner X/Y, the angle and the setback.
+- **Kept points.** A sharp corner stays on the model as a magenta point after you measure a radius, in the 3D view and in the drawing views. It snaps like a corner, so Point↔Point, the Smart tool and the Zero tool can use it. The result card shows how many points are kept and has a Clear link. Kept points last for the session only. They are cleared when the model is replaced.
+- **Point↔Point legs.** Besides the direct line, the dimension draws a red ΔX leg, then a green ΔY leg, then a blue ΔZ leg, each labelled with its own distance. A leg of zero length is skipped.
+- **Phone result bar.** The result card sits at the top of the view as a slim bar. Extra values and the units control are under "More values".
+- **Zero point (author).** By default the zero is the corner of the part's box. The Zero tool can set it at a vertex, the centre of a circle, the centre of a face, the meeting point of two straight edges, any box corner, or the box centre. All points and X/Y/Z values read from the zero, and the zero is saved in the shared part.
+- **S Pen.** Pressing the pen's side button while the tip touches or hovers the screen deselects everything. This works in Chrome on Android. Clicks from the pen's Air-action remote aren't passed to web pages.

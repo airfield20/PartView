@@ -19,7 +19,7 @@ import { currentGeometry } from '../tools/current';
 import { addNoteAt, calloutAction, showCallout } from '../callouts/actions';
 import { isOn3d, type Callout } from '../callouts/model';
 import { formatValue } from './format';
-import { pickSource } from './viewerRef';
+import { keptListeners, keptPoints, pickSource } from './viewerRef';
 import { ResultCard, ToolStrip } from './MeasurePanel';
 import { attachLoupe } from './loupe';
 import { calloutLabel, calloutLines } from './Callouts';
@@ -157,12 +157,17 @@ function DrawingView({ view, model, hidden, siblings }: { view: DrawingViewDef; 
     ro.observe(el);
     const off = addDrawingLines(v, model, view.dir, hidden);
     el.dataset.view = view.id;
+    // Kept points (sharp corners) show and snap here too.
+    const showKept = () => v.setKeptPoints(keptPoints.current);
+    showKept();
+    keptListeners.add(showKept);
     refit.current = () => {
       moved = false;
       fit();
     };
     setViewer(v);
     return () => {
+      keptListeners.delete(showKept);
       ro.disconnect();
       offMove();
       off();

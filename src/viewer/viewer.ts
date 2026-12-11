@@ -299,6 +299,29 @@ export class Viewer {
   }
 
   /** Re-frame the grid, triad and camera around new content. */
+  private kept: { id: number; p: [number, number, number] }[] = [];
+  private keptGroup: Object3D | null = null;
+
+  /** Points kept for measuring against (a radius's sharp corner): magenta dots, pickable like corners. */
+  setKeptPoints(points: { id: number; p: [number, number, number] }[]): void {
+    this.kept = points;
+    if (this.keptGroup) {
+      this.scene.remove(this.keptGroup);
+      disposeObject(this.keptGroup);
+      this.keptGroup = null;
+    }
+    if (points.length) {
+      const g = new BufferGeometry();
+      g.setAttribute('position', new Float32BufferAttribute(points.flatMap((k) => k.p), 3));
+      const pts = new Points(g, new PointsMaterial({ color: 0xff3df5, size: 11, sizeAttenuation: false, depthTest: false, map: dotTexture(), alphaTest: 0.5, transparent: true }));
+      pts.name = 'kept-points';
+      pts.renderOrder = 25;
+      this.keptGroup = pts;
+      this.scene.add(pts);
+    }
+    this.requestRender();
+  }
+
   private originAt: [number, number, number] | null = null;
   private originMarker: Object3D | null = null;
 
@@ -966,6 +989,19 @@ export class Viewer {
     const m = this.model;
     const hitFace = m && faceHit?.faceIndex != null ? faceOfTriangle(m.faceFirstTri, faceHit.faceIndex) : -1;
 
+    // Kept points first (they're what the user came back to measure against), wherever a corner fits.
+    if (this.kept.length && (allow.includes('vertex') || allow.includes('point'))) {
+      const snapK = SNAP_PX[pointer].vertex * 1.2;
+      let bestK: { d: number; k: { id: number; p: [number, number, number] } } | null = null;
+      for (const k of this.kept) {
+        const q = new Vector3(...k.p).project(this.active);
+        if (q.z < -1 || q.z > 1) continue;
+        const d = Math.hypot(rect.left + ((q.x + 1) / 2) * rect.width - clientX, rect.top + ((1 - q.y) / 2) * rect.height - clientY);
+        if (d <= snapK && (!bestK || d < bestK.d)) bestK = { d, k };
+      }
+      if (bestK) return { kind: 'point', id: bestK.k.id, point: [bestK.k.p[0], bestK.k.p[1], bestK.k.p[2]] };
+    }
+
     if (m) {
       const snap = SNAP_PX[pointer];
       const { seg, vtx } = this.projected(rect);
@@ -1112,7 +1148,7 @@ export class Viewer {
       line.renderOrder = 20;
       group.add(line);
     }
-    if (pick && pick.kind === 'vertex') {
+    if (pick && (pick.kind === 'vertex' || pick.kind === 'point')) {
       const g = new BufferGeometry();
       g.setAttribute('position', new Float32BufferAttribute(pick.point, 3));
       const pts = new Points(g, new PointsMaterial({ color, size: vertexPx, sizeAttenuation: false, depthTest: false, map: dotTexture(), alphaTest: 0.5, transparent: true }));
@@ -1135,6 +1171,7 @@ export class Viewer {
     const v3 = (a: ArrayLike<number>) => new Vector3(a[0], a[1], a[2]);
     const lines: number[] = [];
     const axes: number[] = [];
+    const legs: number[][] = [[], [], []];
     const dots: number[] = [];
     const seg = (out: number[], a: Vector3, b: Vector3) => out.push(a.x, a.y, a.z, b.x, b.y, b.z);
     // Screen-facing helpers from the current camera: a dimension across a circle is drawn where it reads best.
@@ -1167,9 +1204,10 @@ export class Viewer {
       switch (d.t) {
         case 'linear': {
           const a = v3(d.a), b = v3(d.b);
-          seg(lines, a, b);
+          // An X, Y or Z leg is drawn in its axis colour, its label tinted to match.
+          seg(d.axis !== undefined ? legs[d.axis] : lines, a, b);
           dots.push(a.x, a.y, a.z, b.x, b.y, b.z);
-          label(fmt(d.label), a.clone().lerp(b, 0.5));
+          label(fmt(d.label), a.clone().lerp(b, 0.5), d.axis !== undefined ? `leg ${'xyz'[d.axis]}` : '');
           break;
         }
         case 'diameter': {
@@ -1239,6 +1277,12 @@ export class Viewer {
       l.renderOrder = 30;
       this.dims.add(l);
     }
+    legs.forEach((leg, i) => {
+      if (!leg.length) return;
+      const l = this.fatLines(leg, legMaterial(i), `dim-leg-${'xyz'[i]}`);
+      l.renderOrder = 30;
+      this.dims.add(l);
+    });
     if (axes.length) {
       const l = this.fatLines(axes, axisMaterial(), 'dim-axes');
       l.renderOrder = 29;
@@ -1500,6 +1544,18 @@ function vertexMaterial(): PointsMaterial {
 let sharedDim: LineMaterial | null = null;
 let sharedAxis: LineMaterial | null = null;
 let sharedDimDot: PointsMaterial | null = null;
+
+/** X, Y, Z legs of a point-to-point dimension: red, green, blue (shared, like the dimension lines). */
+const legMaterials: (LineMaterial | null)[] = [null, null, null];
+function legMaterial(i: number): LineMaterial {
+  let m = legMaterials[i];
+  if (!m) {
+    m = new LineMaterial({ color: [0xff4d4d, 0x3fd26b, 0x4d8dff][i], linewidth: 2.5, depthTest: false });
+    m.userData.shared = true;
+    legMaterials[i] = m;
+  }
+  return m;
+}
 
 function dimMaterial(): LineMaterial {
   if (!sharedDim) {

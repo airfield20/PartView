@@ -40,6 +40,21 @@ export function ToolStrip() {
   );
 }
 
+/** Kept points (sharp corners) to measure against, and a way to clear them. */
+function KeptPointsRow() {
+  const n = useStore((s) => s.kept.length);
+  if (!n) return null;
+  return (
+    <div class="kept-row" data-testid="kept-row">
+      <span class="kept-dot" aria-hidden="true" />
+      {n} kept point{n > 1 ? 's' : ''}: tap {n > 1 ? 'one' : 'it'} to measure from it
+      <button type="button" class="link-btn" onClick={() => store.dispatch({ type: 'kept/clear' })} data-testid="kept-clear">
+        Clear
+      </button>
+    </div>
+  );
+}
+
 /** The Zero tool's picks become the zero point (packaged); back to Smart pick. */
 function setZeroFromPicks(): void {
   const st = store.getState();
@@ -128,6 +143,7 @@ export function ResultCard() {
         </>
       )}
       {tool.id === 'smart' && m.picks[0] && geo && <BrepDetails geo={geo} pick={m.picks[0]} />}
+      <KeptPointsRow />
       {/* Phones: inside More values, so the card stays a slim bar over the model. */}
       {!(narrow && result && others.length > 0) && <UnitsControl units={units} />}
     </div>
@@ -135,6 +151,7 @@ export function ResultCard() {
 }
 
 function BrepDetails({ geo, pick }: { geo: Geometry; pick: PickResult }) {
+  if (pick.kind === 'point') return null; // a kept point isn't part of the model
   const item = pick.kind === 'face' ? geo.face(pick.id) : pick.kind === 'edge' ? geo.edge(pick.id) : geo.vertex(pick.id);
   if (!item) return null;
   const d =

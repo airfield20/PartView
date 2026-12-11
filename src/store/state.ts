@@ -133,9 +133,17 @@ export interface Notice {
 }
 
 export interface PickResult {
-  kind: 'face' | 'edge' | 'vertex';
+  /** 'point': a kept construction point (e.g. a radius's sharp corner); id indexes `kept`. */
+  kind: 'face' | 'edge' | 'vertex' | 'point';
   id: number;
   point: [number, number, number];
+}
+
+/** A point kept on the model to measure against (user request: a radius's sharp corner). */
+export interface KeptPoint {
+  id: number;
+  p: [number, number, number];
+  label: string;
 }
 
 /** How the model is drawn (session only). */
@@ -173,6 +181,8 @@ export interface State {
   calloutUi: CalloutUi;
   workspace: Workspace;
   device: DeviceSettings;
+  /** Points kept on the model for measuring against (session only). */
+  kept: KeptPoint[];
   /** A view to turn to smoothly (a callout card, a saved view, Show/Hide all); the viewer clears it. */
   flyTo: { view: SavedView | 'iso'; seq: number } | null;
   tasks: Task[];
@@ -191,6 +201,7 @@ export const initialState = (): State => ({
   calloutUi: { selected: null, visible: true, panel: false, editing: null, notepad: true },
   workspace: { tab: 'model', split: false, pages: {}, focus: null, pinning: null },
   device: { theme: null, wake: true, gloves: false },
+  kept: [],
   flyTo: null,
   tasks: [],
   notices: [],
@@ -226,6 +237,8 @@ export type Action =
   | { type: 'brand/set'; brand: Brand | undefined }
   | { type: 'device/set'; device: Partial<DeviceSettings> }
   | { type: 'origin/set'; origin: ZeroPoint | undefined }
+  | { type: 'kept/add'; p: [number, number, number]; label: string }
+  | { type: 'kept/clear' }
   | { type: 'origin/session'; origin: [number, number, number] | undefined }
   | { type: 'workspace/tab'; tab: string }
   | { type: 'workspace/split'; split: boolean }
@@ -277,8 +290,10 @@ export function reducer(state: State, action: Action): State {
       }
       // The zero point belongs to the model: closing the model clears it.
       const gone = state.manifest.files.find((f) => f.id === action.id);
-      const origin = gone && !['pdf', 'image', 'dxf', 'drawing'].includes(gone.type) ? undefined : state.manifest.origin;
-      return { ...state, manifest: { ...state.manifest, title, files, defaultView, callouts, origin }, loaded, workspace };
+      const modelGone = !!gone && !['pdf', 'image', 'dxf', 'drawing'].includes(gone.type);
+      const origin = modelGone ? undefined : state.manifest.origin;
+      const kept = modelGone ? [] : state.kept;
+      return { ...state, manifest: { ...state.manifest, title, files, defaultView, callouts, origin }, loaded, workspace, kept };
     }
     case 'task/started':
       return { ...state, tasks: [...state.tasks.filter((t) => t.id !== action.task.id), action.task] };
@@ -366,6 +381,13 @@ export function reducer(state: State, action: Action): State {
       };
     case 'views/remove':
       return { ...state, manifest: { ...state.manifest, views: (state.manifest.views ?? []).filter((_, i) => i !== action.index) } };
+    case 'kept/add': {
+      if (state.kept.some((k) => Math.hypot(k.p[0] - action.p[0], k.p[1] - action.p[1], k.p[2] - action.p[2]) < 1e-9)) return state;
+      const id = state.kept.reduce((m, k) => Math.max(m, k.id + 1), 0);
+      return { ...state, kept: [...state.kept, { id, p: action.p, label: action.label }] };
+    }
+    case 'kept/clear':
+      return state.kept.length ? { ...state, kept: [] } : state;
     case 'origin/set':
       return { ...state, manifest: { ...state.manifest, origin: action.origin } };
     case 'origin/session':

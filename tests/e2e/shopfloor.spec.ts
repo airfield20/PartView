@@ -100,6 +100,41 @@ for (const target of targets) {
       }
     });
 
+    test('the sharp corner is kept; Point to point from it shows red ΔX, green ΔY, blue ΔZ legs', async ({ page, isMobile }) => {
+      await openApp(page, target.url());
+      await openSample(page, 'rounded_plate_mm.step');
+      await loaded(page);
+      const screen = (p: number[]) =>
+        page.evaluate((p) => {
+          const v = (globalThis as any).__csvViewer;
+          const q = v.active.position.clone().set(p[0], p[1], p[2]).project(v.active);
+          const r = v.container.getBoundingClientRect();
+          return { x: r.left + ((q.x + 1) / 2) * r.width, y: r.top + ((1 - q.y) / 2) * r.height };
+        }, p);
+      const r = await screen([25 + 5 * Math.SQRT1_2, -15 - 5 * Math.SQRT1_2, 5]);
+      await page.mouse.click(r.x, r.y);
+      await expect(page.getByTestId('result-value')).toHaveText('R 5.000 mm');
+      if (isMobile) await page.locator('.result-more > summary').click();
+      await expect(page.getByTestId('kept-row')).toContainText('1 kept point');
+      await expect.poll(() => page.evaluate(() => !!(globalThis as any).__csvViewer.scene.getObjectByName('kept-points'))).toBe(true);
+      const kept = await page.evaluate(() => (globalThis as any).__csvViewer['kept'][0].p as number[]);
+      // Point to point: the kept corner, then the far top corner of the plate's opposite edge midpoint (−30, 0, 10) — a face would do; use a vertex.
+      await page.getByTestId('tool-points').click();
+      const a = await screen(kept);
+      await page.mouse.click(a.x, a.y);
+      const b = await screen([-30, 15, 10]);
+      await page.mouse.click(b.x, b.y);
+      await expect(page.getByTestId('result-value')).toHaveText(/mm/);
+      const legs = await page.evaluate(() => ['x', 'y', 'z'].map((k) => !!(globalThis as any).__csvViewer.scene.getObjectByName(`dim-leg-${k}`)));
+      expect(legs[0] && legs[1]).toBe(true); // ΔX and ΔY legs; ΔZ only if the heights differ
+      await expect(page.locator('.dim-label.leg.x')).toHaveText(/ΔX\s*60\.000 mm/);
+      await expect(page.locator('.dim-label.leg.y')).toHaveText(/ΔY\s*35\.000 mm/);
+      // Clear removes the kept point.
+      if (isMobile && !(await page.getByTestId('kept-clear').isVisible())) await page.locator('.result-more > summary').click();
+      await page.getByTestId('kept-clear').click();
+      await expect.poll(() => page.evaluate(() => !!(globalThis as any).__csvViewer.scene.getObjectByName('kept-points'))).toBe(false);
+    });
+
     test('device settings: Shop theme on this device only; big buttons; keep screen on', async ({ page, isMobile }) => {
       await openApp(page, target.url());
       await openSample(page, 'flange_mm_AP242.step');

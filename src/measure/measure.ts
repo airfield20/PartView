@@ -31,7 +31,8 @@ import {
 
 /** A picked face, edge or vertex (B-rep id) and the picked point on it, mm. */
 export interface Ref {
-  kind: 'face' | 'edge' | 'vertex';
+  /** 'point': a kept construction point; `point` is its position. */
+  kind: 'face' | 'edge' | 'vertex' | 'point';
   id: number;
   point: Vec3;
 }
@@ -51,7 +52,8 @@ export interface Value {
 }
 
 export type Dim =
-  | { t: 'linear'; a: Vec3; b: Vec3; label: Value }
+  /** `axis`: a leg along X (0), Y (1) or Z (2), drawn red, green or blue. */
+  | { t: 'linear'; a: Vec3; b: Vec3; label: Value; axis?: 0 | 1 | 2 }
   | { t: 'diameter'; center: Vec3; axis: Vec3; radius: number; label: Value }
   | { t: 'radius'; center: Vec3; axis: Vec3; radius: number; label: Value; toward?: Vec3 }
   | { t: 'angle'; at: Vec3; u: Vec3; v: Vec3; size: number; label: Value }
@@ -128,6 +130,7 @@ function extentAlong(geo: Geometry, face: FaceInfo, q: Vec3, d: Vec3): [Vec3, Ve
 }
 
 export function featureOf(geo: Geometry, ref: Ref): Feature | null {
+  if (ref.kind === 'point') return { k: 'point', p: ref.point, exact: true, what: 'kept point' };
   if (ref.kind === 'vertex') {
     const v = geo.vertex(ref.id);
     return v ? { k: 'point', p: v.point, exact: true, what: 'corner' } : null;
@@ -419,12 +422,12 @@ export function boundingBoxMeasure(geo: Geometry): Measurement {
 
 /** Smart pick: the most useful value for one tapped item (a hole's diameter, an edge's length, …). */
 export function smartMeasure(geo: Geometry, ref: Ref): Measurement | null {
-  if (ref.kind === 'vertex') {
-    const v = geo.vertex(ref.id);
+  if (ref.kind === 'vertex' || ref.kind === 'point') {
+    const v = ref.kind === 'point' ? { point: ref.point } : geo.vertex(ref.id);
     if (!v) return null;
     const p = point('position', 'Position', v.point);
     const coord = (key: string, i: 0 | 1 | 2): Value => ({ ...length(key, key.toUpperCase(), v.point[i]), axis: i });
-    return { title: 'Corner', primary: p, values: [p, coord('x', 0), coord('y', 1), coord('z', 2)], dims: [{ t: 'point', p: v.point }] };
+    return { title: ref.kind === 'point' ? 'Kept point' : 'Corner', primary: p, values: [p, coord('x', 0), coord('y', 1), coord('z', 2)], dims: [{ t: 'point', p: v.point }] };
   }
   if (ref.kind === 'edge') return edgeMeasure(geo, ref);
   const f = geo.face(ref.id);
@@ -479,6 +482,24 @@ export function distanceMeasure(geo: Geometry, a: Ref, b: Ref, title = 'Distance
 }
 
 /** M-4 Point to point: corners, circle and hole centres exactly; other picks at the picked point. */
+/**
+ * The X, Y and Z legs from one point to another (user request): red along X, then green along Y,
+ * then blue along Z, each with its own distance. Legs of zero length are left out.
+ */
+function deltaLegs(a: Vec3, b: Vec3): Dim[] {
+  const out: Dim[] = [];
+  let at: Vec3 = a;
+  for (const i of [0, 1, 2] as const) {
+    const d = b[i] - a[i];
+    if (Math.abs(d) < 1e-9) continue;
+    const next: Vec3 = [at[0], at[1], at[2]];
+    next[i] = b[i];
+    out.push({ t: 'linear', a: at, b: next, label: { ...length(`d${'xyz'[i]}`, `Δ${'XYZ'[i]}`, Math.abs(d)), prefix: `Δ${'XYZ'[i]}` }, axis: i });
+    at = next;
+  }
+  return out;
+}
+
 export function pointToPointMeasure(geo: Geometry, a: Ref, b: Ref): Measurement | null {
   const pa = pointOf(geo, a);
   const pb = pointOf(geo, b);
@@ -490,7 +511,7 @@ export function pointToPointMeasure(geo: Geometry, a: Ref, b: Ref): Measurement 
     title: 'Point to point',
     primary: v,
     values: [v, length('dx', 'ΔX', Math.abs(d[0])), length('dy', 'ΔY', Math.abs(d[1])), length('dz', 'ΔZ', Math.abs(d[2])), point('from', `From (${pa.what})`, pa.p), point('to', `To (${pb.what})`, pb.p)],
-    dims: [{ t: 'linear', a: pa.p, b: pb.p, label: v }, { t: 'point', p: pa.p }, { t: 'point', p: pb.p }],
+    dims: [...deltaLegs(pa.p, pb.p), { t: 'linear', a: pa.p, b: pb.p, label: v }, { t: 'point', p: pa.p }, { t: 'point', p: pb.p }],
     approx,
     note: approx ? 'A pick on a face or a curved edge uses the picked point. Pick corners, circular edges or holes for exact values.' : undefined,
   };
@@ -851,6 +872,7 @@ export function zeroPoint(geo: Geometry, picks: Ref[]): { p: Vec3; label: string
     const p = lineMeet(ea.curve.start, sub(ea.curve.end, ea.curve.start), eb.curve.start, sub(eb.curve.end, eb.curve.start));
     return p ? { p, label: 'Where two edges meet' } : null;
   }
+  if (a.kind === 'point') return { p: a.point, label: 'Kept point' };
   if (a.kind === 'vertex') {
     const v = geo.vertex(a.id);
     return v ? { p: v.point, label: 'Corner' } : null;
