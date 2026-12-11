@@ -14,10 +14,10 @@ const ALL_TARGETS = [
 ] as const;
 
 /**
- * Both builds by default. E2E_TARGET=single (or hosted) runs one build only: for quick runs while
- * working (npm run test:e2e:quick); the full matrix runs before a delivery.
+ * The single-file build only (product owner, 2026-12-10: PartView is deployed as one HTML file on
+ * a static file server, so the hosted build is not tested). E2E_TARGET=hosted still runs it on request.
  */
-export const targets = ALL_TARGETS.filter((t) => !process.env.E2E_TARGET || t.name.startsWith(process.env.E2E_TARGET));
+export const targets = ALL_TARGETS.filter((t) => t.name.startsWith(process.env.E2E_TARGET || 'single'));
 
 /** Open a built-in test part from the header's (temporary) Test parts dropdown. */
 export async function openSample(page: import('@playwright/test').Page, name: string): Promise<void> {

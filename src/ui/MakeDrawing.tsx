@@ -27,7 +27,7 @@ async function thumbnails(model: StepModel, onOne: (id: DrawingViewId, url: stri
     v.setDrawingStyle();
     for (const d of DRAWING_VIEWS) {
       if (signal.stop) return;
-      v.setViewDir(d.dir);
+      v.fitTight(d.dir, model.positions);
       const off = addDrawingLines(v, model, d.dir, false);
       onOne(d.id, v.renderNow().toDataURL('image/png'));
       off();

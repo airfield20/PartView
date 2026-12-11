@@ -61,3 +61,17 @@ describe('DXF prints (M9c)', () => {
     expect(Math.max(...poly.pts.map((p) => Math.abs(p[1])))).toBeCloseTo(1, 1);
   });
 });
+
+describe('DXF hole patterns (user request)', () => {
+  it('tapping a bolt hole on the flange DXF gives 6× Ø8 on Ø75, 60° apart', () => {
+    const d = parseDxf(flange);
+    const hole = d.shapes.find((s) => s.k === 'circle' && Math.abs(s.r - 4) < 1e-6 && Math.hypot(s.c[0], s.c[1]) < 40) as { c: [number, number] };
+    const m = measureDxf([pickDxf(d, [hole.c[0] + 4.02, hole.c[1]], 0.1)!], 1, d)!;
+    expect(m.title).toBe('6× Ø8 hole pattern, equally spaced');
+    expect(m.primary.v).toBeCloseTo(75, 6);
+    expect(m.values.find((v) => v.key === 'count')!.v).toBe(6);
+    expect((m.values.find((v) => v.key === 'pitchAngle')!.v * 180) / Math.PI).toBeCloseTo(60, 6);
+    // The bore (one circle of its size) stays a plain circle.
+    expect(measureDxf([pickDxf(d, [0, 20.05], 0.1)!], 1, d)!.title).toBe('Circle');
+  });
+});

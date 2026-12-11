@@ -2869,3 +2869,157 @@ button {
 .strip-toggle {
   scroll-snap-align: start;
 }
+/* Drawing views: room for the view's name below the part and the fit button above it. */
+.dv-host {
+  inset: 22px 6px 24px 6px;
+}
+@media (max-width: 760px) {
+  .drawing-title {
+    padding: 3px 8px;
+    font-size: 10px;
+    gap: 2px 10px;
+  }
+  .dt-name {
+    font-size: 12px;
+  }
+  .drawing-title span:last-child {
+    display: none;
+  }
+  .dv-label {
+    font-size: 10px;
+    bottom: 5px;
+    left: 8px;
+  }
+  .drawing-pane {
+    padding: 6px;
+  }
+}
+@media (hover: none) {
+  .brand-edit .be-text {
+    display: none;
+  }
+  .brand-edit {
+    min-width: 34px;
+    padding: 2px 6px;
+  }
+}
+/* Dragged balloons (user request): leaders from the point to the balloon. */
+.pin.moved {
+  height: 30px;
+}
+.pin.moved::before {
+  display: none;
+}
+.pin-leaders {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+}
+.pin-leader {
+  stroke: #e8590c;
+  stroke-width: 2px;
+}
+.pin-leader.sev-check {
+  stroke: #d29922;
+}
+.pin-leader.sev-critical {
+  stroke: #da3633;
+}
+.pin-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e8590c;
+  z-index: 1;
+  pointer-events: none;
+}
+.pin-dot.sev-critical {
+  background: #da3633;
+}
+.pin-dot.sev-check {
+  background: #d29922;
+}
+.pin,
+.balloon {
+  touch-action: none;
+}
+.balloon.dragging,
+.pin:active {
+  cursor: grabbing;
+}
+/* Drawing views: callout as number + plain-text box (user request); drags as one. */
+.balloon.with-text {
+  width: auto;
+  height: auto;
+  max-width: 220px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 3px 8px 3px 3px;
+  border-radius: 6px;
+  border-width: 1.5px;
+  background: #fff;
+  color: #111;
+  text-align: left;
+  font-weight: 500;
+  font-size: 12px;
+  line-height: 1.3;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+.balloon.with-text .b-n {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 11px;
+  color: var(--sev-info);
+}
+.balloon.with-text.sev-check .b-n {
+  color: var(--sev-check);
+}
+.balloon.with-text.sev-critical .b-n {
+  color: var(--sev-critical);
+}
+.balloon.with-text .b-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: 1px;
+}
+.balloon.with-text .b-text span:first-child {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.balloon.with-text .b-text span + span {
+  color: #333;
+  overflow-wrap: anywhere;
+}
+.balloon.with-text.selected {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sev-info) 40%, transparent), 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+@media (max-width: 760px) {
+  .balloon.with-text {
+    font-size: 10.5px;
+    max-width: 170px;
+    padding: 2px 6px 2px 2px;
+  }
+  .balloon.with-text .b-n {
+    width: 17px;
+    height: 17px;
+    font-size: 10px;
+  }
+}
+@media (max-width: 760px) {
+  .balloon.with-text .b-text span:first-child {
+    white-space: normal;
+  }
+}

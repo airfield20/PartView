@@ -4,6 +4,20 @@ Newest milestone first. Each milestone adds a section and keeps the earlier ones
 
 ---
 
+## After M9 — round 2 (user requests)
+
+| Item | Built |
+|---|---|
+| Drawing views fit their areas | Each view of a drawing made from the model frames the part's outline as seen from that side (not its bounding sphere) and fits again whenever its area changes size (split view, turning the phone), until you pan or zoom it; ⤢ fits again. Views are therefore no longer all at one scale. |
+| Draggable callout balloons | In the 3D view and in drawing views, drag a balloon to move it; its leader follows from the point it marks. On PDF, DXF and image prints, drag a pin's balloon off the point; a leader joins them. A tap still selects; a drag starts after 4 px. Positions travel in the package (`balloon` px offset; `pin.off` in page fractions). Balloons stay inside their view. |
+| Callouts on drawings as text | In drawing views a callout shows as its number plus a plain-text box (value with tolerance, or the pattern; then the note), dragged as one. Uploaded prints and the 3D view show the number only. |
+| Hole patterns | New tool **Hole pattern** (strip: *Pattern*): tap one hole; every hole of the same size, parallel axis and depth range on one circle with it is found (holes split into two faces count once; 3 or more). Result: bolt-circle diameter (primary), number of holes, hole diameter, angle between holes and neighbour pitch when equally spaced (or each angle when not), pattern centre. Callout text: "6× Ø 8.000 on Ø 75.000 mm B.C., EQ SP". On DXF prints, tapping a circle that belongs to a pattern gives the same answer. Flange: 6× Ø8 on Ø75, 60° (exact). |
+| Testing | **Hosted build no longer tested** (product owner: PartView is deployed as the single HTML file on a static file server). E2E runs the single-file build only; `E2E_TARGET=hosted` still runs the hosted build on request. |
+
+Tests: unit **174 passed** (hole patterns on the flange model and on the flange DXF; refusal for a lone hole; speed on the 400-hole plate). E2E single-file: desktop **70 passed**, phone **46 passed** (new: drag a 3D balloon, drag a print pin, hole pattern on a drawing with a draggable text-box callout).
+
+---
+
 ## After M9 — PartView name, branding, themes, compact phone layout (user requests)
 
 | Item | Built |

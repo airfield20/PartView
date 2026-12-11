@@ -21,6 +21,7 @@ import { calloutTitle, isOn3d, type Callout } from '../callouts/model';
 import { formatValue } from './format';
 import { pickSource } from './viewerRef';
 import { ResultCard, ToolStrip } from './MeasurePanel';
+import { calloutLines } from './Callouts';
 
 const defs = new Map<string, Promise<DrawingDef>>();
 export function drawingDef(fileId: string): Promise<DrawingDef> {
@@ -105,7 +106,7 @@ export function DrawingPane({ fileId, withTools }: { fileId: string; withTools: 
         )}
         <div class="drawing-title" data-testid="drawing-title">
           <span class="dt-name">{partName.replace(/\.(step|stp)$/i, '')}</span>
-          <span>Made from the 3D model · {units} · every view at the same scale</span>
+          <span>Made from the 3D model · {units} · each view fitted to its area</span>
           <span>Tap a line, corner or face to measure</span>
         </div>
       </div>
@@ -122,6 +123,7 @@ export function DrawingPane({ fileId, withTools }: { fileId: string; withTools: 
 /** One view of a drawing: its own locked viewer, picking into the shared measurement. */
 function DrawingView({ view, model, hidden, siblings }: { view: DrawingViewDef; model: StepModel; hidden: boolean; siblings: DrawingViewDef[] }) {
   const host = useRef<HTMLDivElement>(null);
+  const refit = useRef<() => void>(() => undefined);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const measure = useStore((s) => s.measure);
   const units = useStore((s) => s.sessionUnits);
@@ -135,11 +137,33 @@ function DrawingView({ view, model, hidden, siblings }: { view: DrawingViewDef; 
     v.setProjection('ortho');
     v.showModel(model);
     v.setDrawingStyle();
-    v.setViewDir(view.dir);
+    const el = host.current;
+    // Fit the part's outline to this view's area, and again whenever the area changes size
+    // (split view, turning the phone, the sheet settling), until the user pans or zooms it.
+    let moved = false;
+    const fit = () => {
+      if (el.clientWidth > 0 && el.clientHeight > 0) v.fitTight(view.dir, model.positions);
+    };
+    fit();
+    const offMove = v.onUserMove(() => (moved = true));
+    let last = '';
+    const ro = new ResizeObserver(() => {
+      const size = `${el.clientWidth}x${el.clientHeight}`;
+      if (size === last) return;
+      last = size;
+      if (!moved) requestAnimationFrame(fit);
+    });
+    ro.observe(el);
     const off = addDrawingLines(v, model, view.dir, hidden);
-    host.current.dataset.view = view.id;
+    el.dataset.view = view.id;
+    refit.current = () => {
+      moved = false;
+      fit();
+    };
     setViewer(v);
     return () => {
+      ro.disconnect();
+      offMove();
       off();
       if (pickSource.current === v) pickSource.current = null;
       v.dispose();
@@ -172,10 +196,11 @@ function DrawingView({ view, model, hidden, siblings }: { view: DrawingViewDef; 
     const mine = (c: Callout) => bestView(c, siblings) === view.id;
     const list = visible ? (callouts ?? []).filter((c) => isOn3d(c) && mine(c)) : [];
     v.setCallouts(
-      list.map((c) => ({ id: c.id, n: c.n, anchor: c.anchor, severity: c.severity, selected: c.id === selected, by: c.by, label: `${calloutTitle(c)}${c.note ? ` · ${c.note}` : ''}` })),
+      list.map((c) => ({ id: c.id, n: c.n, anchor: c.anchor, severity: c.severity, selected: c.id === selected, by: c.by, label: `${calloutTitle(c)}${c.note ? ` · ${c.note}` : ''}`, offset: c.balloon ?? TEXT_BOX_OFFSET, text: calloutLines(c, units) })),
       (id) => showCallout(id, { from: 'pin' }),
+      (id, offset) => store.dispatch({ type: 'callout/update', id, patch: { balloon: offset } }),
     );
-  }, [viewer, callouts, visible, selected]);
+  }, [viewer, callouts, visible, selected, units]);
 
   // Tap to pick (into the shared measurement); a drag pans. Mouse hover previews.
   useEffect(() => {
@@ -244,12 +269,15 @@ function DrawingView({ view, model, hidden, siblings }: { view: DrawingViewDef; 
     <div class="dv-cell" data-testid={`drawing-view-${view.id}`}>
       <div class="dv-host" ref={host} />
       <div class="dv-label">{view.label.toUpperCase()} VIEW</div>
-      <button type="button" class="btn icon small dv-fit" title="Fit this view" aria-label={`Fit the ${view.label} view`} onClick={() => viewer?.setViewDir(view.dir)}>
+      <button type="button" class="btn icon small dv-fit" title="Fit this view" aria-label={`Fit the ${view.label} view`} onClick={() => refit.current()}>
         ⤢
       </button>
     </div>
   );
 }
+
+/** Where a text box sits from its point before it's dragged: further out than a 3D balloon. */
+const TEXT_BOX_OFFSET: [number, number] = [70, -46];
 
 /** The drawing view whose direction is nearest the callout's saved view direction. */
 function bestView(c: Callout, views: DrawingViewDef[]): string {

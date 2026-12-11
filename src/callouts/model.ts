@@ -37,6 +37,8 @@ export interface Pin {
   file: string;
   page: number;
   xy: [number, number];
+  /** Where its balloon was dragged to, from xy, in page fractions (none: the balloon sits on the point). */
+  off?: [number, number];
 }
 
 export interface Callout {
@@ -60,6 +62,8 @@ export interface Callout {
   by: 'author' | 'machinist';
   /** C-6: its balloon on a print (M9). */
   pin?: Pin;
+  /** Where its 3D balloon was dragged to: screen px from the anchor (none: up and to the right). */
+  balloon?: [number, number];
   /** false: made on a print, with no place on the 3D model (anchor and view are placeholders). */
   on3d?: boolean;
 }
@@ -167,17 +171,23 @@ export function parseCallouts(raw: unknown): Callout[] {
       view,
       by: c.by === 'machinist' ? 'machinist' : 'author',
       ...(pin ? { pin } : {}),
+      ...(pair(c.balloon, 4000) ? { balloon: [Math.round(c.balloon[0]), Math.round(c.balloon[1])] as [number, number] } : {}),
       ...(on3d ? {} : { on3d: false }),
     });
   }
   return renumber(out);
 }
 
+/** Two finite numbers, each within ±limit. */
+const pair = (v: any, limit: number): v is [number, number] => Array.isArray(v) && v.length === 2 && v.every((x: unknown) => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= limit); // eslint-disable-line @typescript-eslint/no-explicit-any
+
 function parsePin(p: any): Pin | undefined { // eslint-disable-line @typescript-eslint/no-explicit-any
   if (!p || typeof p.file !== 'string' || !Number.isInteger(p.page) || p.page < 1) return undefined;
   if (!Array.isArray(p.xy) || p.xy.length !== 2 || !p.xy.every((v: unknown) => typeof v === 'number' && Number.isFinite(v))) return undefined;
   const clamp = (v: number) => Math.min(1, Math.max(0, v));
-  return { file: p.file, page: p.page, xy: [clamp(p.xy[0]), clamp(p.xy[1])] };
+  const pin: Pin = { file: p.file, page: p.page, xy: [clamp(p.xy[0]), clamp(p.xy[1])] };
+  if (pair(p.off, 2)) pin.off = [p.off[0], p.off[1]];
+  return pin;
 }
 
 /** A callout as package JSON, with a fixed key order (deterministic packages). */
@@ -202,7 +212,8 @@ export function calloutJson(c: Callout): Record<string, unknown> {
   o.severity = c.severity;
   o.view = { cam: c.view.cam, target: c.view.target, ortho: c.view.ortho };
   o.by = c.by;
-  if (c.pin) o.pin = { file: c.pin.file, page: c.pin.page, xy: [round6(c.pin.xy[0]), round6(c.pin.xy[1])] };
+  if (c.pin) o.pin = { file: c.pin.file, page: c.pin.page, xy: [round6(c.pin.xy[0]), round6(c.pin.xy[1])], ...(c.pin.off ? { off: [round6(c.pin.off[0]), round6(c.pin.off[1])] } : {}) };
+  if (c.balloon) o.balloon = [Math.round(c.balloon[0]), Math.round(c.balloon[1])];
   if (c.on3d === false) o.on3d = false;
   return o;
 }

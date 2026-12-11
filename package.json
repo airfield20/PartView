@@ -16,8 +16,8 @@
     "test": "npm run typecheck && npm run test:unit && npm run build && npm run check:urls && npm run test:e2e",
     "preview": "vite preview --outDir dist",
     "build:m0": "node spikes/m0-device-test/build.mjs",
-    "test:e2e:quick": "E2E_TARGET=single playwright test --project=chromium",
-    "test:e2e:phone": "E2E_TARGET=single playwright test --project=mobile-chromium"
+    "test:e2e:quick": "playwright test --project=chromium",
+    "test:e2e:phone": "playwright test --project=mobile-chromium"
   },
   "dependencies": {
     "@fontsource-variable/lexend": "^5.3.1",

@@ -366,6 +366,50 @@ export class Viewer {
     else this.fit(v);
   }
 
+  /**
+   * Look from a direction and frame the given points tightly: their outline as seen from there fills
+   * the canvas (with a small margin), whatever the canvas's shape. Drawing views use this; the 3D
+   * view's Fit uses the bounding sphere so turning the part never clips it.
+   */
+  fitTight(d: readonly number[], points: ArrayLike<number>, margin = 1.08): void {
+    this.setViewDir([d[0], d[1], d[2]]);
+    const cam = this.active;
+    cam.updateMatrixWorld();
+    const right = new Vector3().setFromMatrixColumn(cam.matrixWorld, 0).normalize();
+    const up = new Vector3().setFromMatrixColumn(cam.matrixWorld, 1).normalize();
+    const t = this.controls.target;
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let y0 = Infinity;
+    let y1 = -Infinity;
+    // Every vertex for small meshes; an even sample for big ones (the outline is still found well).
+    const n = points.length / 3;
+    const stride = Math.max(1, Math.floor(n / 60000));
+    for (let i = 0; i < n; i += stride) {
+      const px = points[i * 3] - t.x;
+      const py = points[i * 3 + 1] - t.y;
+      const pz = points[i * 3 + 2] - t.z;
+      const u = px * right.x + py * right.y + pz * right.z;
+      const v = px * up.x + py * up.y + pz * up.z;
+      if (u < x0) x0 = u;
+      if (u > x1) x1 = u;
+      if (v < y0) y0 = v;
+      if (v > y1) y1 = v;
+    }
+    if (!Number.isFinite(x0)) return;
+    const aspect = Math.max(1e-3, this.container.clientWidth / Math.max(1, this.container.clientHeight));
+    const h = Math.max((y1 - y0) / 2, (x1 - x0) / 2 / aspect, this.radius * 1e-3) * margin;
+    const centre = t.clone().addScaledVector(right, (x0 + x1) / 2).addScaledVector(up, (y0 + y1) / 2);
+    const dir = cam.position.clone().sub(t).normalize();
+    this.placeState({ t: centre, d: dir, h });
+  }
+
+  /** Call when the user pans, zooms or turns the view (returns an off function). */
+  onUserMove(fn: () => void): () => void {
+    this.controls.addEventListener('start', fn);
+    return () => this.controls.removeEventListener('start', fn);
+  }
+
   /** A view-change animation in progress (view cube clicks). */
   private anim: { from: ViewState; to: ViewState; start: number } | null = null;
 
@@ -443,14 +487,18 @@ export class Viewer {
 
   private calloutLayer: HTMLDivElement | null = null;
   private leaderSvg: SVGSVGElement | null = null;
-  private balloons: { el: HTMLButtonElement; line: SVGLineElement; at: Vector3 }[] = [];
+  private balloons: { el: HTMLButtonElement; line: SVGLineElement; at: Vector3; off: { x: number; y: number } }[] = [];
 
   /**
    * Draw numbered callout balloons with leader lines to their anchors, as HTML over the canvas
    * (crisp and tappable at any zoom). Each balloon sits up and to the right of its anchor on
    * screen, so it lands where its author saw it when the camera is at the callout's view.
    */
-  setCallouts(items: { id: string; n: number; anchor: [number, number, number]; severity: string; selected: boolean; by: string; label: string }[], onPick: (id: string) => void): void {
+  setCallouts(
+    items: { id: string; n: number; anchor: [number, number, number]; severity: string; selected: boolean; by: string; label: string; offset?: [number, number]; text?: string[] }[],
+    onPick: (id: string) => void,
+    onMove?: (id: string, offset: [number, number]) => void,
+  ): void {
     if (!this.calloutLayer) {
       this.calloutLayer = document.createElement('div');
       this.calloutLayer.className = 'callout-layer';
@@ -468,21 +516,69 @@ export class Viewer {
       const el = document.createElement('button');
       el.type = 'button';
       el.className = `balloon sev-${it.severity}${it.selected ? ' selected' : ''}${it.by === 'machinist' ? ' by-machinist' : ''}`;
-      el.textContent = String(it.n);
+      if (it.text?.length) {
+        // Drawing views: the number and the callout as plain text, in one box that drags as one.
+        el.classList.add('with-text');
+        const n = document.createElement('span');
+        n.className = 'b-n';
+        n.textContent = String(it.n);
+        const t = document.createElement('span');
+        t.className = 'b-text';
+        for (const line of it.text) {
+          const l = document.createElement('span');
+          l.textContent = line;
+          t.appendChild(l);
+        }
+        el.append(n, t);
+      } else el.textContent = String(it.n);
       el.title = it.label;
       el.setAttribute('aria-label', `Callout ${it.n}: ${it.label}`);
       el.dataset.testid = `balloon-${it.n}`;
+      const b = { el, line: null as unknown as SVGLineElement, at: new Vector3(...it.anchor), off: { x: it.offset?.[0] ?? Viewer.BALLOON_OFFSET.x, y: it.offset?.[1] ?? Viewer.BALLOON_OFFSET.y } };
+      // Drag to move the balloon (its leader follows); a tap without moving selects it.
+      let drag: { id: number; x: number; y: number; ox: number; oy: number; moved: boolean } | null = null;
+      let suppressClick = false;
+      el.addEventListener('pointerdown', (e) => {
+        e.stopPropagation(); // taps on a balloon are not taps on the model
+        if (!onMove) return;
+        drag = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: b.off.x, oy: b.off.y, moved: false };
+        el.setPointerCapture(e.pointerId);
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const dx = e.clientX - drag.x;
+        const dy = e.clientY - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+        drag.moved = true;
+        el.classList.add('dragging');
+        b.off = { x: drag.ox + dx, y: drag.oy + dy };
+        this.placeBalloons();
+      });
+      const end = (e: PointerEvent) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        if (drag.moved) {
+          suppressClick = true;
+          el.classList.remove('dragging');
+          onMove?.(it.id, [Math.round(b.off.x), Math.round(b.off.y)]);
+        }
+        drag = null;
+      };
+      el.addEventListener('pointerup', end);
+      el.addEventListener('pointercancel', end);
       el.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (suppressClick) {
+          suppressClick = false;
+          return;
+        }
         onPick(it.id);
       });
-      // Taps on a balloon are not taps on the model.
-      el.addEventListener('pointerdown', (e) => e.stopPropagation());
       const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
       line.setAttribute('class', `leader sev-${it.severity}${it.selected ? ' selected' : ''}`);
       this.leaderSvg!.appendChild(line);
       this.calloutLayer!.appendChild(el);
-      return { el, line, at: new Vector3(...it.anchor) };
+      b.line = line;
+      return b;
     });
     this.calloutLayer.hidden = items.length === 0;
     this.requestRender();
@@ -496,19 +592,24 @@ export class Viewer {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     const v = new Vector3();
-    const o = Viewer.BALLOON_OFFSET;
     for (const b of this.balloons) {
+      const o = b.off;
       v.copy(b.at).project(this.active);
       const off = v.z < -1 || v.z > 1;
       const ax = ((v.x + 1) / 2) * w;
       const ay = ((1 - v.y) / 2) * h;
       b.el.style.display = off ? 'none' : '';
       b.line.style.display = off ? 'none' : '';
-      b.el.style.transform = `translate(${ax + o.x}px, ${ay + o.y}px) translate(-50%, -50%)`;
+      // Keep the whole balloon (or text box) inside the view; the leader still reaches the point.
+      const hw = b.el.offsetWidth / 2;
+      const hh = b.el.offsetHeight / 2;
+      const bx = hw * 2 < w ? Math.min(w - hw - 2, Math.max(hw + 2, ax + o.x)) : ax + o.x;
+      const by = hh * 2 < h ? Math.min(h - hh - 2, Math.max(hh + 2, ay + o.y)) : ay + o.y;
+      b.el.style.transform = `translate(${bx}px, ${by}px) translate(-50%, -50%)`;
       b.line.setAttribute('x1', String(ax));
       b.line.setAttribute('y1', String(ay));
-      b.line.setAttribute('x2', String(ax + o.x));
-      b.line.setAttribute('y2', String(ay + o.y));
+      b.line.setAttribute('x2', String(bx));
+      b.line.setAttribute('y2', String(by));
     }
   }
 

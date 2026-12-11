@@ -586,3 +586,131 @@ export function datumLabel(geo: Geometry, datum: Ref): string {
 export function fmtDir(d: Vec3): string {
   return `(${d.map((x) => (Math.abs(x) < 5e-7 ? 0 : x).toFixed(3)).join(', ')})`;
 }
+
+// ---------------------------------------------------------------- hole patterns (user request)
+
+export interface HolePattern {
+  /** Hole centres in the pattern, 3D (on the picked hole's axis level), counter-clockwise about the axis. */
+  centres: Vec3[];
+  centre: Vec3;
+  axis: Vec3;
+  /** Bolt-circle radius and hole radius, mm. */
+  radius: number;
+  holeRadius: number;
+  /** Angles between neighbours (radians), in order; equal spacing when all match. */
+  gaps: number[];
+  equal: boolean;
+}
+
+/**
+ * The circular pattern a hole belongs to: every hole of the same size, with a parallel axis and
+ * overlapping depth, whose centre lies on one circle with the picked hole. At least 3 holes.
+ * Holes split into two half-cylinder faces count once.
+ */
+export function holePattern(geo: Geometry, ref: Ref): HolePattern | null {
+  const f = featureOf(geo, ref);
+  if (!f || f.k !== 'axis' || f.radius === undefined || f.source === 'torus' || f.source === 'cone') return null;
+  const r0 = f.radius;
+  const dir = f.dir;
+  const tolR = Math.max(1e-6, r0 * 1e-6);
+  // A plane basis across the axis.
+  const u = norm(Math.abs(dir[0]) < 0.9 ? cross(dir, [1, 0, 0]) : cross(dir, [0, 1, 0]));
+  const v = cross(dir, u);
+  const to2 = (p: Vec3): [number, number] => [dot(p, u), dot(p, v)];
+  const along = (p: Vec3) => dot(p, dir);
+  // The picked hole's depth range, to keep holes at another level of the part out.
+  const pickedEnds = f.ends ?? (f.source === 'circle' ? ([f.point, f.point] as [Vec3, Vec3]) : undefined);
+  const range = (e: [Vec3, Vec3] | undefined, p: Vec3): [number, number] => {
+    const a = e ? along(e[0]) : along(p);
+    const b = e ? along(e[1]) : along(p);
+    return [Math.min(a, b), Math.max(a, b)];
+  };
+  const [z0, z1] = range(pickedEnds, f.point);
+  const size = Math.max(1e-3, dist(geo.bbox().min, geo.bbox().max));
+  const tolP = size * 1e-7 + 1e-7;
+  const holes: [number, number][] = [];
+  for (const face of geo.data.faces) {
+    if (face.surface.type !== 'cylinder') continue;
+    const s = face.surface;
+    if (Math.abs(s.radius - r0) > tolR || !parallel(s.axisDir, dir, 1e-5)) continue;
+    const d = norm(s.axisDir);
+    // The same kind as the picked one: holes with holes, pins with pins.
+    const isHole = concave(face, s.axisPoint, d);
+    if (f.hole !== null && isHole !== null && isHole !== f.hole) continue;
+    const [a, b] = range(extentAlong(geo, face, s.axisPoint, d), s.axisPoint);
+    if (pickedEnds && (b < z0 - tolP * 10 || a > z1 + tolP * 10)) continue;
+    const c = to2(s.axisPoint);
+    if (!holes.some((h) => Math.hypot(h[0] - c[0], h[1] - c[1]) <= tolP * 100)) holes.push(c);
+  }
+  const p0 = to2(f.point);
+  let i0 = holes.findIndex((h) => Math.hypot(h[0] - p0[0], h[1] - p0[1]) <= tolP * 100);
+  if (i0 < 0) {
+    holes.push(p0);
+    i0 = holes.length - 1;
+  }
+  if (holes.length < 3) return null;
+  // Circles through the picked hole and two others (the nearest few, so big grids stay fast); keep the one most holes sit on.
+  const others = holes.map((h, i) => ({ h, i, d: Math.hypot(h[0] - p0[0], h[1] - p0[1]) })).filter((o) => o.i !== i0).sort((a, b) => a.d - b.d).slice(0, 40);
+  let best: { c: [number, number]; r: number; members: number[] } | null = null;
+  for (let j = 0; j < others.length; j++)
+    for (let k = j + 1; k < others.length; k++) {
+      const a = p0;
+      const b = others[j].h;
+      const c = others[k].h;
+      const dd = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+      if (Math.abs(dd) < 1e-12 * size * size) continue; // in a line
+      const a2 = a[0] * a[0] + a[1] * a[1];
+      const b2 = b[0] * b[0] + b[1] * b[1];
+      const c2 = c[0] * c[0] + c[1] * c[1];
+      const cx = (a2 * (b[1] - c[1]) + b2 * (c[1] - a[1]) + c2 * (a[1] - b[1])) / dd;
+      const cy = (a2 * (c[0] - b[0]) + b2 * (a[0] - c[0]) + c2 * (b[0] - a[0])) / dd;
+      const R = Math.hypot(a[0] - cx, a[1] - cy);
+      if (R > size * 10) continue;
+      const tol = Math.max(tolP * 100, R * 1e-6);
+      const members = holes.map((_h, i) => i).filter((i) => Math.abs(Math.hypot(holes[i][0] - cx, holes[i][1] - cy) - R) <= tol);
+      if (!best || members.length > best.members.length || (members.length === best.members.length && R < best.r)) best = { c: [cx, cy], r: R, members };
+    }
+  if (!best || best.members.length < 3) return null;
+  const [cx, cy] = best.c;
+  const level = along(f.ends ? (dist(ref.point, f.ends[0]) <= dist(ref.point, f.ends[1]) ? f.ends[0] : f.ends[1]) : f.point);
+  const to3 = (x: number, y: number): Vec3 => add(add(scale(u, x), scale(v, y)), scale(dir, level));
+  const angs = best.members.map((i) => Math.atan2(holes[i][1] - cy, holes[i][0] - cx)).sort((a, b) => a - b);
+  const gaps = angs.map((a, i) => (i + 1 < angs.length ? angs[i + 1] - a : angs[0] + 2 * Math.PI - a));
+  const equal = Math.max(...gaps) - Math.min(...gaps) <= 1e-5;
+  return {
+    centres: angs.map((a) => to3(cx + best!.r * Math.cos(a), cy + best!.r * Math.sin(a))),
+    centre: to3(cx, cy),
+    axis: dir,
+    radius: best.r,
+    holeRadius: r0,
+    gaps,
+    equal,
+  };
+}
+
+/** Hole pattern: "6× Ø8 on Ø75 bolt circle, 60° apart". */
+export function holePatternMeasure(geo: Geometry, ref: Ref): Measurement | null {
+  const p = holePattern(geo, ref);
+  if (!p) return null;
+  const n = p.centres.length;
+  const f = featureOf(geo, ref);
+  const kind = f && f.k === 'axis' && f.hole === false ? 'pin' : 'hole';
+  const bc = length('boltCircle', 'Bolt circle diameter', 2 * p.radius, 'Ø');
+  const values: Value[] = [
+    bc,
+    { key: 'count', label: kind === 'pin' ? 'Pins' : 'Holes', q: 'count', v: n },
+    length('holeDiameter', kind === 'pin' ? 'Pin diameter' : 'Hole diameter', 2 * p.holeRadius, 'Ø'),
+  ];
+  const full = Math.abs(p.gaps.reduce((s, g) => s + g, 0) - 2 * Math.PI) < 1e-6;
+  if (p.equal && full) {
+    values.push(angleV('pitchAngle', 'Angle between holes', p.gaps[0]), length('pitch', 'Centre to centre (neighbours)', 2 * p.radius * Math.sin(p.gaps[0] / 2)), text('spacing', 'Spacing', 'Equal'));
+  } else {
+    values.push(text('spacing', 'Spacing', 'Not equal'), text('angles', 'Angles between neighbours', p.gaps.map((g) => `${((g * 180) / Math.PI).toFixed(2)}°`).join(', ')));
+  }
+  values.push(point('centre', 'Pattern centre', p.centre), text('axis', 'Axis direction', fmtDir(p.axis)));
+  const dims: Dim[] = [{ t: 'diameter', center: p.centre, axis: p.axis, radius: p.radius, label: bc }, ...p.centres.map((c): Dim => ({ t: 'point', p: c }))];
+  const title = `${n}× Ø${fmtNum(2 * p.holeRadius)} ${kind} pattern${p.equal && full ? ', equally spaced' : ''}`;
+  return { title, primary: bc, values, dims };
+}
+
+const fmtNum = (v: number) => (Math.round(v * 1000) / 1000).toString();

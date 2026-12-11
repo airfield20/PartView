@@ -4,7 +4,7 @@
  * Tapping a pin selects its callout and turns the 3D view to it (spec: "a PDF pin tap jumps to the
  * 3D callout"). While a callout's pin is being placed, the next tap on the print places it.
  */
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { formatValue } from './format';
 import { dxfDrawing, drawingToPage, pageToDrawing, sheetFrame, type DxfDrawing } from '../prints/dxfSheet';
 import { measureDxf, pickDxf, type DxfPick, type P2 } from '../prints/dxf';
@@ -13,7 +13,7 @@ import { store, useStore } from '../store/store';
 import { PrintPane } from './PrintPane';
 import { DrawingPane } from './DrawingPane';
 import { addPrintMeasurement, addPrintNote, setPin, showCallout } from '../callouts/actions';
-import { calloutTitle } from '../callouts/model';
+import { calloutTitle, type Callout } from '../callouts/model';
 
 type PrintTool = 'pan' | 'note' | 'measure';
 
@@ -47,7 +47,7 @@ function PrintSheetArea({ fileId }: { fileId: string }) {
       live = false;
     };
   }, [fileId, kind]);
-  const result = drawing && picks.length ? measureDxf(picks, drawing.mmPerUnit) : null;
+  const result = drawing && picks.length ? measureDxf(picks, drawing.mmPerUnit, drawing) : null;
 
   const onTap = (xy: [number, number], page: number, scale: number) => {
     if (pinning) {
@@ -110,27 +110,7 @@ function PrintSheetArea({ fileId }: { fileId: string }) {
   };
 
   const pins = (page: number, scale: number) =>
-    visible || pinning
-      ? (callouts ?? [])
-          .filter((c) => c.pin?.file === fileId && c.pin.page === page)
-          .map((c) => (
-            <button
-              type="button"
-              key={c.id}
-              class={`pin sev-${c.severity}${selected === c.id ? ' selected' : ''}`}
-              style={{ left: `${c.pin!.xy[0] * 100}%`, top: `${c.pin!.xy[1] * 100}%`, transform: `translate(-50%, -100%) scale(${1 / scale})` }}
-              onClick={(e) => {
-                e.stopPropagation();
-                showCallout(c.id, { from: 'pin' });
-              }}
-              title={`${c.n}. ${calloutTitle(c)}${c.note ? ` — ${c.note}` : ''}`}
-              aria-label={`Callout ${c.n}: ${calloutTitle(c)}`}
-              data-testid={`pin-${c.n}`}
-            >
-              <span class="pin-n">{c.n}</span>
-            </button>
-          ))
-      : null;
+    visible || pinning ? <PrintPins callouts={(callouts ?? []).filter((c) => c.pin?.file === fileId && c.pin.page === page)} scale={scale} selected={selected} /> : null;
 
   return (
     <div class={`print-area-inner${pinning || tool === 'note' ? ' placing' : ''}`}>
@@ -219,5 +199,84 @@ function PrintSheetArea({ fileId }: { fileId: string }) {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Callout pins on a print page. A pin marks a point; drag its balloon to move it off the point
+ * (a leader line then joins them), so balloons never hide what they point at. Tap selects.
+ */
+function PrintPins({ callouts, scale, selected }: { callouts: Callout[]; scale: number; selected: string | null }) {
+  const [live, setLive] = useState<{ id: string; off: [number, number] } | null>(null);
+  const dragRef = useRef<{ cid: string; id: number; x: number; y: number; w: number; h: number; o: [number, number]; moved: boolean } | null>(null);
+  const offOf = (c: Callout): [number, number] | undefined => (live?.id === c.id ? live.off : c.pin!.off);
+  const withLeader = callouts.filter((c) => offOf(c));
+  return (
+    <>
+      {withLeader.length > 0 && (
+        <svg class="pin-leaders" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+          {withLeader.map((c) => {
+            const [x, y] = c.pin!.xy;
+            const [dx, dy] = offOf(c)!;
+            return <line key={c.id} x1={x} y1={y} x2={x + dx} y2={y + dy} class={`pin-leader sev-${c.severity}`} vector-effect="non-scaling-stroke" />;
+          })}
+        </svg>
+      )}
+      {withLeader.map((c) => (
+        <span key={`d${c.id}`} class={`pin-dot sev-${c.severity}`} style={{ left: `${c.pin!.xy[0] * 100}%`, top: `${c.pin!.xy[1] * 100}%`, transform: `translate(-50%, -50%) scale(${1 / scale})` }} />
+      ))}
+      {callouts.map((c) => {
+        const off = offOf(c);
+        const [x, y] = c.pin!.xy;
+        const at = off ? [x + off[0], y + off[1]] : [x, y];
+        return (
+          <button
+            type="button"
+            key={c.id}
+            class={`pin sev-${c.severity}${selected === c.id ? ' selected' : ''}${off ? ' moved' : ''}`}
+            style={{ left: `${at[0] * 100}%`, top: `${at[1] * 100}%`, transform: off ? `translate(-50%, -50%) scale(${1 / scale})` : `translate(-50%, -100%) scale(${1 / scale})` }}
+            onPointerDown={(e) => {
+              const sheet = (e.currentTarget as HTMLElement).closest('.sheet')!.getBoundingClientRect();
+              dragRef.current = { cid: c.id, id: e.pointerId, x: e.clientX, y: e.clientY, w: sheet.width, h: sheet.height, o: off ?? [0, 0], moved: false };
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              const drag = dragRef.current;
+              if (!drag || drag.cid !== c.id || e.pointerId !== drag.id) return;
+              const dx = e.clientX - drag.x;
+              const dy = e.clientY - drag.y;
+              if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+              drag.moved = true;
+              setLive({ id: c.id, off: [drag.o[0] + dx / drag.w, drag.o[1] + dy / drag.h] });
+            }}
+            onPointerUp={(e) => {
+              const d = dragRef.current;
+              if (!d || d.cid !== c.id || e.pointerId !== d.id) return;
+              dragRef.current = null;
+              if (!d.moved) {
+                showCallout(c.id, { from: 'pin' });
+                return;
+              }
+              const o: [number, number] = [d.o[0] + (e.clientX - d.x) / d.w, d.o[1] + (e.clientY - d.y) / d.h];
+              setLive(null);
+              store.dispatch({ type: 'callout/update', id: c.id, patch: { pin: { ...c.pin!, off: o } } });
+            }}
+            onPointerCancel={() => {
+              dragRef.current = null;
+              setLive(null);
+            }}
+            onClick={(e) => {
+              // Keyboard (Enter/Space) only: pointer taps are handled on pointer up.
+              if (e.detail === 0) showCallout(c.id, { from: 'pin' });
+            }}
+            title={`${c.n}. ${calloutTitle(c)}${c.note ? ` — ${c.note}` : ''} (drag to move)`}
+            aria-label={`Callout ${c.n}: ${calloutTitle(c)}`}
+            data-testid={`pin-${c.n}`}
+          >
+            <span class="pin-n">{c.n}</span>
+          </button>
+        );
+      })}
+    </>
   );
 }

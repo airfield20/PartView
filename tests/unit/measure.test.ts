@@ -91,7 +91,8 @@ describe('measurements match OpenCascade reference values to 0.001 mm (M4 accept
 
   it('covers every measuring tool (M-1 to M-10 and smart pick)', () => {
     const used = new Set(truth.cases.map((c) => c.tool));
-    for (const t of TOOLS.filter((t) => t.id !== 'note')) expect(used.has(t.id), t.id).toBe(true); // Note (C-5) measures nothing
+    // Note (C-5) measures nothing; Hole pattern is checked against the flange's designed bolt circle (Ø75, 6 × 60°) below.
+    for (const t of TOOLS.filter((t) => t.id !== 'note' && t.id !== 'pattern')) expect(used.has(t.id), t.id).toBe(true);
   });
 });
 
@@ -178,5 +179,43 @@ describe('picking the same item twice', () => {
     const s = applyPick(t, geo, [r], r);
     expect(s.picks).toEqual([r]);
     expect(s.hint).toMatch(/already picked/);
+  });
+});
+
+/** The flange's bolt circle: Ø75 (holes at R37.5, 60° apart; see tools/m9_make_prints.py output). */
+const BOLT_CIRCLE = 75;
+
+describe('hole patterns (user request)', () => {
+  it('flange: tapping one bolt hole finds all 6, Ø8 on the bolt circle, 60° apart', async () => {
+    const m = await model('flange_mm_AP242.step');
+    const geo = new Geometry(m.brep);
+    const holeFaces = m.brep.faces.filter((f) => f.surface.type === 'cylinder' && Math.abs((f.surface as { radius: number }).radius - 4) < 1e-9);
+    expect(holeFaces.length).toBeGreaterThanOrEqual(6);
+    const f = holeFaces[0];
+    const res = resultFor(toolById('pattern'), geo, [{ kind: 'face', id: f.id, point: f.sample!.point }])!;
+    expect(res.title).toBe('6× Ø8 hole pattern, equally spaced');
+    expect(valueOf(res, 'count')).toBe(6);
+    expect(valueOf(res, 'holeDiameter')).toBeCloseTo(8, 9);
+    expect(valueOf(res, 'boltCircle')).toBeCloseTo(BOLT_CIRCLE, 6);
+    expect(valueOf(res, 'pitchAngle')).toBeCloseTo(60, 6);
+    expect(valueOf(res, 'pitch')).toBeCloseTo(BOLT_CIRCLE / 2, 6); // 6 holes: neighbours one radius apart
+    // Every hole of the pattern gives the same answer.
+    for (const h of holeFaces) expect(valueOf(resultFor(toolById('pattern'), geo, [{ kind: 'face', id: h.id, point: h.sample!.point }])!, 'boltCircle')).toBeCloseTo(BOLT_CIRCLE, 6);
+  });
+
+  it('a hole with no pattern is refused with a reason; the bore is not a pattern', async () => {
+    const m = await model('flange_mm_AP242.step');
+    const geo = new Geometry(m.brep);
+    const bore = m.brep.faces.find((f) => f.surface.type === 'cylinder' && Math.abs((f.surface as { radius: number }).radius - 20) < 1e-9)!;
+    expect(toolById('pattern').accept(geo, { kind: 'face', id: bore.id, point: bore.sample!.point }, [])).toMatch(/at least 3 holes/);
+  });
+
+  it('400-hole plate: answers quickly', async () => {
+    const m = await model('plate_400_holes_mm.step');
+    const geo = new Geometry(m.brep);
+    const h = m.brep.faces.find((f) => f.surface.type === 'cylinder')!;
+    const t = performance.now();
+    resultFor(toolById('pattern'), geo, [{ kind: 'face', id: h.id, point: h.sample!.point }]);
+    expect(performance.now() - t).toBeLessThan(400);
   });
 });

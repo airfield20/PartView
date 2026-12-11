@@ -24,11 +24,16 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     trace: 'retain-on-failure',
   },
-  webServer: {
-    command: 'npx vite preview --outDir dist --host 127.0.0.1 --port 4173 --strictPort',
-    url: 'http://127.0.0.1:4173',
-    reuseExistingServer: !process.env.CI,
-  },
+  // A server only for the hosted build, which is no longer tested by default (PartView ships as one HTML file).
+  ...(process.env.E2E_TARGET === 'hosted'
+    ? {
+        webServer: {
+          command: 'npx vite preview --outDir dist --host 127.0.0.1 --port 4173 --strictPort',
+          url: 'http://127.0.0.1:4173',
+          reuseExistingServer: !process.env.CI,
+        },
+      }
+    : {}),
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: chromiumLaunch } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },

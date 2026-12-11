@@ -42,8 +42,8 @@ export function BrandArea() {
         {!brand?.title && <span class="brand-tag"> {APP_TAGLINE}</span>}
       </span>
       {mode === 'author' && (
-        <button type="button" class="btn small brand-edit" onClick={() => setOpen(true)} data-testid="brand-edit" title="Your icon, page title and theme">
-          ✎ Edit
+        <button type="button" class="btn small brand-edit" onClick={() => setOpen(true)} data-testid="brand-edit" title="Your icon, page title and theme" aria-label="Edit your icon, page title and theme">
+          ✎<span class="be-text"> Edit</span>
         </button>
       )}
       {open && <BrandDialog onClose={() => setOpen(false)} />}

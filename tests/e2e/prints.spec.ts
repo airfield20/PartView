@@ -84,6 +84,77 @@ for (const target of targets) {
       await page.getByTestId('callout-done').click();
       await expect(page.getByTestId('pin-1')).toBeVisible();
       await expect(page.getByTestId('callouts-panel-toggle')).toContainText('1');
+
+      // Drag the pin's balloon off the point: a leader joins them, and it stays there.
+      const before = (await page.getByTestId('pin-1').boundingBox())!;
+      await page.mouse.move(before.x + before.width / 2, before.y + 8);
+      await page.mouse.down();
+      await page.mouse.move(before.x + before.width / 2 + 40, before.y + 8 - 30, { steps: 5 });
+      await page.mouse.move(before.x + before.width / 2 + 90, before.y + 8 - 60, { steps: 5 });
+      await page.mouse.up();
+      await expect(page.locator('.pin-leader')).toHaveCount(1);
+      const after = (await page.getByTestId('pin-1').boundingBox())!;
+      expect(after.x - before.x).toBeGreaterThan(60);
+      await expect(page.getByTestId('print-result')).toHaveCount(0); // a drag isn't a measuring tap
+    });
+
+    test('drag a callout balloon on the 3D model', async ({ page }) => {
+      test.setTimeout(120_000);
+      await openApp(page, target.url());
+      await openFlangeWithPrints(page);
+      await calloutFromDrawing(page);
+      await page.getByTestId('tab-model').click();
+      const b = page.locator('[data-testid=balloon-1]:visible');
+      await expect(b).toBeVisible({ timeout: 10_000 });
+      // Wait until the 3D view has settled after coming back into view.
+      let last = '';
+      await expect
+        .poll(async () => {
+          const r = await b.boundingBox();
+          const k = r ? `${Math.round(r.x)},${Math.round(r.y)}` : '';
+          const same = k === last;
+          last = k;
+          return same && k !== '';
+        }, { intervals: [250] })
+        .toBe(true);
+      const box = (await b.boundingBox())!;
+      const cx = box.x + box.width / 2;
+      const cy = box.y + box.height / 2;
+      const cam = await page.evaluate(() => JSON.stringify((globalThis as any).__csvViewer.savedView()));
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      await page.mouse.move(cx - 40, cy + 20, { steps: 5 });
+      await page.mouse.move(cx - 80, cy + 40, { steps: 5 });
+      await page.mouse.up();
+      // The balloons are drawn again from the saved position: read the new one.
+      const visibleBalloon = page.locator('[data-testid=balloon-1]:visible');
+      await expect.poll(async () => {
+        const r = await visibleBalloon.boundingBox();
+        return r ? [Math.round(r.x - box.x), Math.round(r.y - box.y)] : null;
+      }).toEqual([-80, 40]);
+      // Read where it rests (the view can still be settling on a busy machine).
+      const stable = async () => {
+        let prev = '';
+        await expect
+          .poll(async () => {
+            const r = await visibleBalloon.boundingBox();
+            const k = r ? `${Math.round(r.x)},${Math.round(r.y)}` : '';
+            const same = k !== '' && k === prev;
+            prev = k;
+            return same;
+          }, { intervals: [300], timeout: 10_000 })
+          .toBe(true);
+        return (await visibleBalloon.boundingBox())!;
+      };
+      const moved = await stable();
+      // The drag moved the balloon, not the camera, and didn't select anything new.
+      expect(await page.evaluate(() => JSON.stringify((globalThis as any).__csvViewer.savedView()))).toBe(cam);
+      // It stays where it was put (re-drawn after switching tabs).
+      await page.getByTestId('tab-flange_drawing.pdf').click();
+      await page.getByTestId('tab-model').click();
+      const back = await stable();
+      expect(Math.abs(back.x - moved.x)).toBeLessThan(3);
+      expect(Math.abs(back.y - moved.y)).toBeLessThan(3);
     });
 
     test('plan test: a pin on the PDF jumps to its 3D callout', async ({ page, isMobile }) => {
@@ -121,6 +192,42 @@ for (const target of targets) {
         )
         .toBeGreaterThan(0.99); // the front view the callout was made in
       void isMobile;
+    });
+
+    test('hole pattern on a drawing: 6× Ø8 on Ø75; its callout is a draggable text box there, a number on prints', async ({ page }) => {
+      test.setTimeout(120_000);
+      await openApp(page, target.url());
+      await openFlangeWithPrints(page);
+      await page.getByTestId('tab-Flange drawing.drawing.json').click();
+      await expect(page.getByTestId('drawing-view-top').locator('canvas')).toBeVisible({ timeout: 20_000 });
+      await page.getByTestId('tool-pattern').click();
+      const t = (await page.getByTestId('drawing-view-top').boundingBox())!;
+      // Walk out from the centre to the right until the tap lands on a bolt hole (at 0°).
+      const inner = t.height - 46;
+      for (let r = 0.22; r < 0.48; r += 0.01) {
+        await page.mouse.click(t.x + t.width / 2 + inner * r, t.y + 22 + inner / 2);
+        if ((await page.getByTestId('result-title').count()) > 0) break;
+      }
+      await expect(page.getByTestId('result-title')).toHaveText('6× Ø8 hole pattern, equally spaced');
+      await expect(page.getByTestId('result-value')).toHaveText('Ø 75.000 mm');
+      await page.getByTestId('add-callout').click();
+      await page.getByTestId('callout-note').fill('Ream after facing');
+      await page.getByTestId('callout-done').click();
+      const box = page.locator('[data-testid=drawing-view-top] .balloon.with-text');
+      await expect(box).toHaveCount(1);
+      await expect(box).toContainText('6× Ø 8.000 on Ø 75.000 mm B.C., EQ SP');
+      await expect(box).toContainText('Ream after facing');
+      // Drag the box (number and text move together).
+      const b0 = (await box.boundingBox())!;
+      await page.mouse.move(b0.x + 10, b0.y + b0.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b0.x - 20, b0.y + b0.height / 2 + 20, { steps: 4 });
+      await page.mouse.move(b0.x - 50, b0.y + b0.height / 2 + 40, { steps: 4 });
+      await page.mouse.up();
+      await expect.poll(async () => Math.round(((await box.boundingBox())?.y ?? 0) - b0.y)).toBeGreaterThan(20);
+      // On the 3D model it's a plain numbered balloon.
+      await page.getByTestId('tab-model').click();
+      await expect(page.locator('[data-testid=balloon-1]:visible')).toHaveText('1');
     });
 
     test('prints only: a PDF without a model, with a pinned note', async ({ page, problems }) => {
@@ -174,7 +281,7 @@ for (const target of targets) {
       const t = (await page.getByTestId('drawing-view-top').boundingBox())!;
       const s = Math.min(t.width, t.height);
       // Between the bore and the rim, where no bolt hole is (the holes sit at 0°, 60°, 120° …).
-      await page.mouse.click(t.x + t.width / 2, t.y + t.height / 2 - s * 0.155);
+      await page.mouse.click(t.x + t.width / 2, t.y + t.height / 2 - s * 0.3);
       await expect(page.getByTestId('result-title')).toHaveText('Flat face');
       void isMobile;
     });

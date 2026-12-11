@@ -23,6 +23,29 @@ const SEVERITIES: { id: Severity; label: string }[] = [
 ];
 
 /** The callout's value in the session units: "Ø 6.350 mm". */
+/**
+ * A callout as plain text lines (drawing views show these in a box beside the number): the value
+ * with its tolerance (a hole pattern as "6× Ø8 on Ø75 B.C."), then the note.
+ */
+export function calloutLines(c: Callout, u: Units): string[] {
+  const lines: string[] = [];
+  const v = c.value;
+  if (v && c.tool === 'pattern') {
+    const n = v.values.find((x) => x.key === 'count')?.v;
+    const hole = v.values.find((x) => x.key === 'holeDiameter');
+    const eq = v.values.find((x) => x.key === 'spacing')?.v === 'Equal';
+    // "6× Ø 8.000 on Ø 75.000 mm B.C., EQ SP": the unit once, at the end.
+    const holeText = hole ? formatValue(hole, u).replace(/\s*(mm|in|")$/, '') : '';
+    lines.push(`${n}× ${holeText} on ${formatValue(v.primary, u)} B.C.${eq ? ', EQ SP' : ''}`);
+  } else if (v) {
+    const tol = tolText(c, u);
+    lines.push(`${valueText(c, u)}${tol ? ` ${tol}` : ''}`);
+  }
+  if (c.note) lines.push(c.note);
+  if (lines.length === 0) lines.push(calloutTitle(c));
+  return lines;
+}
+
 function valueText(c: Callout, u: Units): string {
   return c.value ? `${c.value.approx ? '≈ ' : ''}${formatValue(c.value.primary, u)}` : '';
 }

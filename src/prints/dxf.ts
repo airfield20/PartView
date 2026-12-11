@@ -368,7 +368,7 @@ export function pickDxf(d: DxfDrawing, p: P2, tol: number): DxfPick | null {
 export interface PrintValue {
   key: string;
   label: string;
-  q: 'length' | 'angle';
+  q: 'length' | 'angle' | 'count';
   v: number;
   prefix?: string;
 }
@@ -385,10 +385,58 @@ const len = (key: string, label: string, v: number, prefix?: string): PrintValue
 const ang = (key: string, label: string, v: number): PrintValue => ({ key, label, q: 'angle', v });
 const pointOf = (p: DxfPick): P2 => (p.kind === 'point' ? p.p : p.kind === 'circle' ? p.c : p.at);
 
-/** Measure one or two picks. Lengths come back in mm (k = mm per drawing unit). */
-export function measureDxf(picks: DxfPick[], k: number): PrintMeasurement | null {
+/**
+ * The circular pattern a circle belongs to on a DXF: circles of the same radius whose centres lie on
+ * one circle with it (at least 3). Returns the bolt-circle centre and radius, the members and spacing.
+ */
+export function dxfPattern(d: DxfDrawing, c: P2, r: number): { centre: P2; radius: number; n: number; gaps: number[] } | null {
+  const size = Math.max(d.box[2] - d.box[0], d.box[3] - d.box[1], 1e-9);
+  const tol = size * 1e-6;
+  const pts: P2[] = [];
+  for (const s of d.shapes) if (s.k === 'circle' && Math.abs(s.r - r) <= Math.max(tol, r * 1e-6) && !pts.some((q) => dist(q, s.c) <= tol)) pts.push(s.c);
+  if (pts.length < 3) return null;
+  const others = pts.filter((q) => dist(q, c) > tol).sort((a, b) => dist(a, c) - dist(b, c)).slice(0, 40);
+  let best: { centre: P2; radius: number; members: P2[] } | null = null;
+  for (let i = 0; i < others.length; i++)
+    for (let j = i + 1; j < others.length; j++) {
+      const [a, b, e] = [c, others[i], others[j]];
+      const dd = 2 * (a[0] * (b[1] - e[1]) + b[0] * (e[1] - a[1]) + e[0] * (a[1] - b[1]));
+      if (Math.abs(dd) < 1e-12 * size * size) continue;
+      const a2 = a[0] ** 2 + a[1] ** 2;
+      const b2 = b[0] ** 2 + b[1] ** 2;
+      const e2 = e[0] ** 2 + e[1] ** 2;
+      const centre: P2 = [(a2 * (b[1] - e[1]) + b2 * (e[1] - a[1]) + e2 * (a[1] - b[1])) / dd, (a2 * (e[0] - b[0]) + b2 * (a[0] - e[0]) + e2 * (b[0] - a[0])) / dd];
+      const R = dist(a, centre);
+      if (R > size * 10) continue;
+      const members = pts.filter((q) => Math.abs(dist(q, centre) - R) <= Math.max(tol, R * 1e-6));
+      if (!best || members.length > best.members.length || (members.length === best.members.length && R < best.radius)) best = { centre, radius: R, members };
+    }
+  if (!best || best.members.length < 3) return null;
+  const angs = best.members.map((q) => Math.atan2(q[1] - best!.centre[1], q[0] - best!.centre[0])).sort((x, y) => x - y);
+  const gaps = angs.map((x, i) => (i + 1 < angs.length ? angs[i + 1] - x : angs[0] + 2 * Math.PI - x));
+  return { centre: best.centre, radius: best.radius, n: best.members.length, gaps };
+}
+
+/** Measure one or two picks. Lengths come back in mm (k = mm per drawing unit); `d` finds hole patterns. */
+export function measureDxf(picks: DxfPick[], k: number, d?: DxfDrawing): PrintMeasurement | null {
   if (picks.length === 1) {
     const p = picks[0];
+    // A circle in a circular pattern: the pattern is the answer (user request: call out hole patterns).
+    const pat = p.kind === 'circle' && p.full && d ? dxfPattern(d, p.c, p.r) : null;
+    if (p.kind === 'circle' && pat) {
+      const equal = Math.max(...pat.gaps) - Math.min(...pat.gaps) <= 1e-5;
+      const values: PrintValue[] = [
+        len('holeDiameter', 'Hole diameter', 2 * p.r * k, 'Ø'),
+        { key: 'count', label: 'Holes', q: 'count', v: pat.n },
+      ];
+      if (equal) values.push(ang('pitchAngle', 'Angle between holes', pat.gaps[0]), len('pitch', 'Centre to centre (neighbours)', 2 * pat.radius * Math.sin(pat.gaps[0] / 2) * k));
+      return {
+        title: `${pat.n}× Ø${+(2 * p.r * k).toFixed(3)} hole pattern${equal ? ', equally spaced' : ''}`,
+        primary: len('boltCircle', 'Bolt circle diameter', 2 * pat.radius * k, 'Ø'),
+        values,
+        marks: [{ a: pat.centre, b: p.c }],
+      };
+    }
     if (p.kind === 'line') {
       const L = dist(p.a, p.b);
       return { title: 'Line', primary: len('length', 'Length', L * k), values: [len('dx', 'ΔX', Math.abs(p.b[0] - p.a[0]) * k), len('dy', 'ΔY', Math.abs(p.b[1] - p.a[1]) * k), ang('angle', 'Angle to X', Math.atan2(Math.abs(p.b[1] - p.a[1]), Math.abs(p.b[0] - p.a[0])))], marks: [{ a: p.a, b: p.b }] };

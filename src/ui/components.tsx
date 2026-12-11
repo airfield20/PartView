@@ -279,8 +279,9 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
     // Balloons belong to the part: none on the demo box while a shared part is still loading.
     const list = calloutsVisible && modelId ? (callouts ?? []).filter(isOn3d) : [];
     v.setCallouts(
-      list.map((c) => ({ id: c.id, n: c.n, anchor: c.anchor, severity: c.severity, selected: c.id === selectedCallout, by: c.by, label: `${calloutTitle(c)}${c.note ? ` · ${c.note}` : ''}` })),
+      list.map((c) => ({ id: c.id, n: c.n, anchor: c.anchor, severity: c.severity, selected: c.id === selectedCallout, by: c.by, label: `${calloutTitle(c)}${c.note ? ` · ${c.note}` : ''}`, offset: c.balloon })),
       (id) => showCallout(id),
+      (id, offset) => store.dispatch({ type: 'callout/update', id, patch: { balloon: offset } }),
     );
   }, [callouts, calloutsVisible, selectedCallout, modelId, ready]);
 

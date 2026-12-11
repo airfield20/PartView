@@ -14,6 +14,8 @@ import {
   featureOf,
   filletMeasure,
   holeMeasure,
+  holePattern,
+  holePatternMeasure,
   pointToPointMeasure,
   datumMeasure,
   smartMeasure,
@@ -21,7 +23,7 @@ import {
   type Ref,
 } from '../measure/measure';
 
-export type ToolId = 'smart' | 'hole' | 'faces' | 'edge' | 'points' | 'axisFace' | 'holes' | 'fillet' | 'angle' | 'box' | 'datum' | 'note';
+export type ToolId = 'smart' | 'hole' | 'faces' | 'edge' | 'points' | 'axisFace' | 'holes' | 'pattern' | 'fillet' | 'angle' | 'box' | 'datum' | 'note';
 export type PickKind = Ref['kind'];
 
 export interface ToolDef {
@@ -134,6 +136,20 @@ export const TOOLS: ToolDef[] = [
     prompts: ['Tap the first hole', 'Tap the second hole'],
     accept: (g, r) => (isAxis(g, r) ? null : 'That isn’t round. Tap the wall of a hole, or its circular edge.'),
     compute: (g, [a, b]) => distanceMeasure(g, a, b, 'Hole to hole'),
+  },
+  {
+    id: 'pattern',
+    spec: 'M-6',
+    label: 'Hole pattern',
+    short: 'Pattern',
+    picks: 1,
+    kinds: ['edge', 'face'],
+    prompts: ['Tap one hole of a circular pattern'],
+    accept: (g, r) => {
+      if (!isAxis(g, r)) return 'That isn’t round. Tap the wall of a hole, or its circular edge.';
+      return holePattern(g, r) ? null : 'No circular pattern here: it needs at least 3 holes of this size on one circle.';
+    },
+    compute: (g, [a]) => holePatternMeasure(g, a),
   },
   {
     id: 'fillet',
