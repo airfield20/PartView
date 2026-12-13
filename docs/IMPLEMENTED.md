@@ -984,3 +984,10 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
   - `tests/e2e/embed.spec.ts`: the plan test. The author copies the embed code; it's pasted into a blog page on the same site; the viewer loads the part in the page with the compact toolbar and no author tools; the new-tab link is the full app; Open full screen and Exit full screen work. Phone: the embed view keeps the compact toolbar.
   - `tests/unit/embed.test.ts`: the `?embed` address, the full-app address and the iframe code.
   - `share.spec.ts`: the Embed tile's copied text is now the iframe (that test runs only with `E2E_TARGET=hosted`).
+
+## Opens side by side (user request, 2026-12-13)
+
+- **Opens on** (Author mode) adds "3D model + <print>, side by side" for each print when there is a model. The link, HTML file or embed then opens in split view with that print beside the model (stacked on phones). Choosing it switches the author's own view to split straight away.
+- **Manifest:** `defaultSplit: true` next to `defaultView` (a print id). It's written only with a print as the opening view; older apps ignore it and open on the print alone. Closing the print or the model clears it.
+- **Home page demo:** opens side by side (`tools/make-home-embed.mjs`).
+- **Tests:** `codec.test.ts` (kept only with a print, absent from older packages); `embed.spec.ts` (the author picks it, the embed opens in split view with the PDF beside the model).

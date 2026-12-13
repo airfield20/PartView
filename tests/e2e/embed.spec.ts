@@ -3,7 +3,7 @@
  * page and opens full screen. (Passwords arrive with M6.) Single-file build on its static server.
  */
 import type { Page } from '@playwright/test';
-import { expect, openApp, openStep, SINGLE_FILE_URL, test } from './fixtures';
+import { expect, openApp, openSample, openStep, SINGLE_FILE_URL, test } from './fixtures';
 
 const BLOG = new URL('blog-test.html', SINGLE_FILE_URL).href;
 
@@ -73,4 +73,34 @@ test('on a phone, the embed view keeps the compact toolbar and the part', async 
   await expect(page.getByTestId('author-mode')).toHaveCount(0);
   const bar = (await page.getByTestId('embed-bar').boundingBox())!;
   expect(bar.height).toBeLessThanOrEqual(56);
+});
+
+test('the author chooses "3D model + print, side by side": the embed opens in split view with both', async ({ page, browser, isMobile }) => {
+  test.skip(isMobile, 'authoring is on desktop');
+  test.setTimeout(120_000);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openApp(page, SINGLE_FILE_URL);
+  await openSample(page, 'flange-with-prints');
+  await expect(page.getByTestId('file-prints')).toHaveText('+ 4 prints', { timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => (globalThis as any).__csvViewer?.stats().kind), { timeout: 40_000 }).toBe('model');
+  await page.getByTestId('default-view').selectOption({ label: '3D model + flange_drawing.pdf, side by side' });
+  // The author sees it the way the machinist will.
+  await expect(page.getByTestId('tab-split')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('share-open').click();
+  await expect(page.getByTestId('share-summary')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('share-web').click();
+  await expect(page.getByTestId('share-copied')).toContainText('Embed code copied');
+  const code = await page.evaluate(() => navigator.clipboard.readText());
+
+  const reader = await (await browser.newContext()).newPage();
+  await reader.route(BLOG, (r) => r.fulfill({ contentType: 'text/html', body: `<!doctype html><title>Blog</title>${code}` }));
+  await reader.goto(BLOG);
+  const frame = reader.frameLocator('iframe');
+  await expect(frame.locator('html[data-ready="true"]')).toBeAttached({ timeout: 20_000 });
+  const app = reader.frames().find((f) => f.url().includes('?embed'))!;
+  await expect.poll(() => app.evaluate(() => (globalThis as any).__csvViewer?.stats().kind), { timeout: 40_000 }).toBe('model');
+  await expect(frame.getByTestId('tab-split')).toHaveAttribute('aria-pressed', 'true');
+  await expect(frame.getByTestId('tab-flange_drawing.pdf')).toHaveAttribute('aria-selected', 'true');
+  await expect(frame.locator('main.split')).toBeVisible();
+  await expect(frame.locator('[data-testid=pdf-page][data-rendered]').first()).toBeAttached({ timeout: 20_000 });
 });

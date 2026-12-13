@@ -63,6 +63,7 @@ export function manifestJson(m: Manifest): string {
   if (brand) o.brand = brand;
   if (m.origin) o.origin = { p: m.origin.p.map((v) => Math.round(v * 1e9) / 1e9), label: m.origin.label };
   if (m.defaultView) o.defaultView = m.defaultView;
+  if (m.defaultView && m.defaultView !== 'model' && m.defaultSplit) o.defaultSplit = true;
   o.replies = m.replies ?? [];
   return JSON.stringify(o);
 }
@@ -153,6 +154,7 @@ export function parseManifest(json: string): Manifest {
   if (z && Array.isArray(z.p) && z.p.length === 3 && z.p.every((v: unknown) => typeof v === 'number' && Number.isFinite(v)))
     out.origin = { p: [z.p[0], z.p[1], z.p[2]], label: typeof z.label === 'string' ? z.label.slice(0, 80) : 'Zero' };
   if (typeof m.defaultView === 'string' && m.defaultView && (m.defaultView === 'model' || files.some((f) => f.id === m.defaultView))) out.defaultView = m.defaultView;
+  if (out.defaultView && out.defaultView !== 'model' && m.defaultSplit === true) out.defaultSplit = true;
   return out;
 }
 

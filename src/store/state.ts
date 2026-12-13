@@ -72,6 +72,8 @@ export interface Manifest {
   brand?: Brand;
   /** What the machinist sees first: the 3D model, or a print (its manifest file id) (M9). */
   defaultView?: string;
+  /** With a print as defaultView: it opens beside the 3D model, side by side (user request, 2026-12-13). */
+  defaultSplit?: boolean;
   /** Reserved for M10 (replies). */
   replies?: unknown[];
 }
@@ -277,11 +279,17 @@ export type Action =
   | { type: 'workspace/page'; file: string; page: number }
   | { type: 'workspace/focus'; file: string; page: number; xy: [number, number] }
   | { type: 'workspace/pinning'; id: string | null }
-  | { type: 'manifest/defaultView'; view: string | undefined }
+  | { type: 'manifest/defaultView'; view: string | undefined; split?: boolean }
   | { type: 'fly/to'; view: SavedView | 'iso' }
   | { type: 'fly/done' }
   | { type: 'view/projection'; projection: 'perspective' | 'ortho' }
   | { type: 'view/display'; display: Partial<Omit<ViewSettings, 'projection'>> };
+
+/** Does closing this file take the 3D model away? */
+function modelGoneFor(state: State, id: string): boolean {
+  const f = state.manifest.files.find((x) => x.id === id);
+  return !!f && !['pdf', 'image', 'dxf', 'drawing'].includes(f.type);
+}
 
 export function reducer(state: State, action: Action): State {
   switch (action.type) {
@@ -319,6 +327,7 @@ export function reducer(state: State, action: Action): State {
       const title = files.length === 0 ? 'Untitled' : state.manifest.title;
       const workspace = state.workspace.tab === action.id ? { ...state.workspace, tab: 'model' } : state.workspace;
       const defaultView = state.manifest.defaultView === action.id ? undefined : state.manifest.defaultView;
+      const defaultSplit = defaultView && defaultView !== 'model' && !modelGoneFor(state, action.id) ? state.manifest.defaultSplit : undefined;
       // Pins on a closed print go with it; a callout that lived only on that print goes too.
       let callouts = state.manifest.callouts;
       if (callouts?.some((c) => c.pin?.file === action.id)) {
@@ -330,7 +339,7 @@ export function reducer(state: State, action: Action): State {
       const origin = modelGone ? undefined : state.manifest.origin;
       const kept = modelGone ? [] : state.kept;
       const section = modelGone ? null : state.section;
-      return { ...state, manifest: { ...state.manifest, title, files, defaultView, callouts, origin }, loaded, workspace, kept, section, sectionPicking: modelGone ? false : state.sectionPicking };
+      return { ...state, manifest: { ...state.manifest, title, files, defaultView, defaultSplit, callouts, origin }, loaded, workspace, kept, section, sectionPicking: modelGone ? false : state.sectionPicking };
     }
     case 'task/started':
       return { ...state, tasks: [...state.tasks.filter((t) => t.id !== action.task.id), action.task] };
@@ -473,7 +482,7 @@ export function reducer(state: State, action: Action): State {
     case 'workspace/pinning':
       return { ...state, workspace: { ...state.workspace, pinning: action.id } };
     case 'manifest/defaultView':
-      return { ...state, manifest: { ...state.manifest, defaultView: action.view } };
+      return { ...state, manifest: { ...state.manifest, defaultView: action.view, defaultSplit: action.split && action.view && action.view !== 'model' ? true : undefined } };
     case 'fly/to':
       return { ...state, flyTo: { view: action.view, seq: (state.flyTo?.seq ?? 0) + 1 } };
     case 'fly/done':

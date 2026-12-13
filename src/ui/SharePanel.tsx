@@ -33,6 +33,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
   const parts = allFiles.filter((f) => fileContent.get(f.id) && loaded[f.id]?.status !== 'error');
   const partKey = parts.map((f) => f.id).join(',');
   const defaultView = useStore((s) => s.manifest.defaultView);
+  const defaultSplit = useStore((s) => s.manifest.defaultSplit);
   const brand = useStore((s) => s.manifest.brand);
   const origin = useStore((s) => s.manifest.origin);
   const file = parts[0];
@@ -79,7 +80,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
           title: draft.trim() || 'Untitled',
           units: { ...units },
           files: parts.map((f) => ({ id: f.id, name: f.name, type: f.type, bytes: f.bytes, ...(isLink(f) ? { url: f.url, ...(f.fp ? { fp: f.fp } : {}) } : {}) })),
-          ...(defaultView && parts.some((f) => f.id === defaultView || defaultView === 'model') ? { defaultView } : {}),
+          ...(defaultView && parts.some((f) => f.id === defaultView || defaultView === 'model') ? { defaultView, ...(defaultSplit ? { defaultSplit } : {}) } : {}),
           views: extras.views,
           ...(view ? { start: { name: 'Opening view', ...view } } : {}),
           callouts: extras.callouts,
@@ -101,7 +102,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
       clearTimeout(t);
       ac.abort();
     };
-  }, [draft, partKey, defaultView, brand, origin, units.display, units.decimals, savedViews, callouts, notepad, pack]);
+  }, [draft, partKey, defaultView, defaultSplit, brand, origin, units.display, units.decimals, savedViews, callouts, notepad, pack]);
 
   const commitTitle = () => store.dispatch({ type: 'title/set', title: draft });
   const url = status.kind === 'ready' ? `${linkBase()}#${status.result.fragment}` : '';

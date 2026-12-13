@@ -385,6 +385,7 @@ export function WorkspaceTabs() {
   const hasModel = useStore(hasModelFile);
   const mode = useStore((s) => s.mode);
   const def = useStore((s) => s.manifest.defaultView);
+  const defSplit = useStore((s) => s.manifest.defaultSplit);
   const active = useStore(activeTab);
   const canMake = mode === 'author' && hasModel && files.some((f) => f.type === 'step');
   if (prints.length === 0 && !canMake) return null;
@@ -431,8 +432,17 @@ export function WorkspaceTabs() {
         <label class="ws-default" title="What the machinist sees first">
           Opens on
           <select
-            value={def ?? (hasModel ? 'model' : prints[0].id)}
-            onChange={(e) => store.dispatch({ type: 'manifest/defaultView', view: e.currentTarget.value })}
+            value={def ? (defSplit && hasModel ? `split:${def}` : def) : hasModel ? 'model' : prints[0].id}
+            onChange={(e) => {
+              const v = e.currentTarget.value;
+              const split = v.startsWith('split:');
+              store.dispatch({ type: 'manifest/defaultView', view: split ? v.slice(6) : v, split });
+              // Show it now as the machinist will see it.
+              if (split) {
+                store.dispatch({ type: 'workspace/tab', tab: v.slice(6) });
+                store.dispatch({ type: 'workspace/split', split: true });
+              }
+            }}
             data-testid="default-view"
           >
             {hasModel && <option value="model">3D model</option>}
@@ -441,6 +451,12 @@ export function WorkspaceTabs() {
                 {p.name}
               </option>
             ))}
+            {hasModel &&
+              prints.map((p) => (
+                <option key={`split:${p.id}`} value={`split:${p.id}`}>
+                  3D model + {p.name}, side by side
+                </option>
+              ))}
           </select>
         </label>
       )}

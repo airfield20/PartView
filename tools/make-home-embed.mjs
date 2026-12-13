@@ -4,7 +4,7 @@
  * PartView on the site), then two callouts are measured on the model and pinned on the print:
  *   1. the bore (Smart pick), which the print doesn't dimension;
  *   2. the bolt hole pattern.
- * The link opens on the print. Its fragment goes into the home page's iframe, in the embed view (?embed, M12). Run after `npm run build:single`:
+ * The link opens with the model and the print side by side. Its fragment goes into the home page's iframe, in the embed view (?embed, M12). Run after `npm run build:single`:
  *   PW_CHROME_PATH=/usr/bin/google-chrome node tools/make-home-embed.mjs
  */
 import { chromium } from '@playwright/test';
@@ -86,8 +86,8 @@ try {
     await tapPrint(fx, fy);
     await page.getByTestId(`pin-${n}`).waitFor();
   }
-  // Opens on the print: the visitor sees the pins first, and a tap on one turns the model to it.
-  await page.getByTestId('default-view').selectOption({ label: 'flange_drawing.pdf' });
+  // Opens side by side: the model and the print with its pins; a tap on a pin turns the model to it.
+  await page.getByTestId('default-view').selectOption({ label: '3D model + flange_drawing.pdf, side by side' });
   await wait(800);
   await page.screenshot({ path: process.env.SHOT ?? 'embed-check.png' });
 

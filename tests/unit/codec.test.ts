@@ -127,6 +127,19 @@ describe('manifest validation', () => {
     expect(m).toEqual(manifest({ title: 'Untitled', units: { display: 'mm', decimals: 3 } }));
     expect(manifestJson(m)).toBe('{"v":1,"title":"Untitled","units":{"display":"mm","decimals":3},"files":[],"views":[],"callouts":[],"replies":[]}');
   });
+  it('keeps "opens side by side" only with a print as the opening view', () => {
+    const files = [
+      { id: 'm', name: 'p.step', type: 'step', bytes: 1 },
+      { id: 'd', name: 'p.pdf', type: 'pdf', bytes: 1 },
+    ];
+    const split = parseManifest(manifestJson(manifest({ files, defaultView: 'd', defaultSplit: true })));
+    expect([split.defaultView, split.defaultSplit]).toEqual(['d', true]);
+    // On the model, or with no opening view, it means nothing and isn't written.
+    expect(manifestJson(manifest({ files, defaultView: 'model', defaultSplit: true }))).not.toContain('defaultSplit');
+    expect(parseManifest(manifestJson(manifest({ files, defaultSplit: true }))).defaultSplit).toBeUndefined();
+    // Older packages (no field) open as before.
+    expect(parseManifest(manifestJson(manifest({ files, defaultView: 'd' }))).defaultSplit).toBeUndefined();
+  });
   it('rejects broken entries and file links that aren\'t web addresses', () => {
     expect(() => parseManifest('not json')).toThrow(/can’t be read/);
     expect(() => parseManifest('{"v":2,"files":[]}')).toThrow(/version 2/);

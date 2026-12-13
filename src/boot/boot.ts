@@ -117,8 +117,10 @@ async function openDecoded(manifest: Manifest, bytes: Map<string, Uint8Array>, d
   const remap = () => {
     const dv = manifest.defaultView;
     if (dv && dv !== 'model' && idMap.has(dv)) {
-      store.dispatch({ type: 'manifest/defaultView', view: idMap.get(dv) });
+      store.dispatch({ type: 'manifest/defaultView', view: idMap.get(dv), split: manifest.defaultSplit });
       store.dispatch({ type: 'workspace/tab', tab: idMap.get(dv)! });
+      // Side by side with the 3D model, when the author chose it and there is a model.
+      if (manifest.defaultSplit && manifest.files.some((f) => f.type === 'step')) store.dispatch({ type: 'workspace/split', split: true });
     } else if (dv === 'model') store.dispatch({ type: 'manifest/defaultView', view: 'model' });
     else if (!manifest.files.some((f) => f.type === 'step')) {
       const first = order.find((f) => idMap.has(f.id));
