@@ -8,6 +8,7 @@ import { createStepImporter } from './importers/stepImporter';
 import { createPrintImporters } from './prints/printImporter';
 import lexendUrl from '@fontsource-variable/lexend/files/lexend-latin-wght-normal.woff2?url';
 import { boot } from './boot/boot';
+import { isEmbedUrl } from './share/embed';
 import { perfMonitorEnabled, startPerfMonitor } from './perf/longTasks';
 
 const params = new URLSearchParams(location.search);
@@ -30,6 +31,8 @@ importers.register(createStepImporter());
 for (const imp of createPrintImporters()) importers.register(imp);
 importers.register(createFileImporter({ slowMsPerChunk: params.has('slow') ? 150 : undefined }));
 
+// M12: the embed view only shows a part (View mode, no author tools), even before a package opens.
+if (isEmbedUrl(location.search)) store.dispatch({ type: 'mode/set', mode: 'view' });
 render(<App importers={importers} perf={null} />, root);
 
 requestAnimationFrame(() => {

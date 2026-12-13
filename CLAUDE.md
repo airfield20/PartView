@@ -68,7 +68,7 @@ PartView (free forever) was formerly called "CAD Share Viewer"; the npm package 
 | M12: section plane only | done and tested by the owner |
 | **M6 password encryption** | **next** |
 | M10 machinist replies | after M6 |
-| M12 rest: `/embed` route, QR channel, data-URI embeds | after M10 |
+| M12 rest: embed view (`?embed`) and Copy embed code | done 2026-12-13, built before M6/M10 on request. QR stays out (owner); data-URI embeds dropped in M0. |
 
 Built on request outside the plan:
 - branding: icon, title, themes (dark, light, shop, blueprint, mono, hacker, custom)

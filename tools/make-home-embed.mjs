@@ -4,7 +4,7 @@
  * PartView on the site), then two callouts are measured on the model and pinned on the print:
  *   1. the bore (Smart pick), which the print doesn't dimension;
  *   2. the bolt hole pattern.
- * The link opens on the print. Its fragment goes into the home page's iframe. Run after `npm run build:single`:
+ * The link opens on the print. Its fragment goes into the home page's iframe, in the embed view (?embed, M12). Run after `npm run build:single`:
  *   PW_CHROME_PATH=/usr/bin/google-chrome node tools/make-home-embed.mjs
  */
 import { chromium } from '@playwright/test';
@@ -99,8 +99,8 @@ try {
 
   const file = 'site-src/index.html';
   const html = readFileSync(file, 'utf8');
-  const next = html.replace(/(data-src="PartView\.PartView\.html)#[^"]*"/, `$1${hash}"`);
-  if (next === html && !html.includes(hash)) throw new Error('no data-src="PartView.PartView.html#…" in the home page');
+  const next = html.replace(/(data-src="PartView\.PartView\.html\?embed)#[^"]*"/, `$1${hash}"`);
+  if (next === html && !html.includes(hash)) throw new Error('no data-src="PartView.PartView.html?embed#…" in the home page');
   writeFileSync(file, next);
   console.log(`wrote the link into ${file}`);
 } finally {

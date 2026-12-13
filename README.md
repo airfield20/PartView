@@ -81,6 +81,8 @@ your-site/parts/flange/
     flange-rev-b.pdf
 ```
 
+To show the viewer right inside a blog post, use **Share → Embed in a web page** and paste the code it copies. Visitors can measure the part in the page or open it full screen.
+
 Update the STEP or a print on your server and every visitor sees the new version, with no new PartView file needed. If a file changes, callouts on it are held back until you check them.
 
 ## Supported files

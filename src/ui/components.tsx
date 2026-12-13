@@ -34,6 +34,10 @@ import type { ImporterRegistry } from '../importers/registry';
 import { Viewer, webgl2Available } from '../viewer/viewer';
 import type { PerfMonitor } from '../perf/longTasks';
 import { DETECTED_LABEL, formatBytes, formatInt, formatValue, percent } from './format';
+import { fullAppUrl, isEmbedUrl } from '../share/embed';
+
+/** M12: this page is the embed view (?embed): View mode, a compact toolbar, Open full screen. */
+const EMBED = isEmbedUrl(location.search);
 
 const UNIT_NAMES: Record<string, string> = {
   mm: 'millimetres',
@@ -115,8 +119,8 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   };
 
   return (
-    <div class="app">
-      <TopBar onPick={() => fileInput.current?.click()} onShare={() => setShareOpen(true)} />
+    <div class={`app${EMBED ? ' embed' : ''}`}>
+      {EMBED ? <EmbedBar /> : <TopBar onPick={() => fileInput.current?.click()} onShare={() => setShareOpen(true)} />}
       <WorkspaceTabs />
       <ChangedBanner />
       <main class={`main${showPrint ? (showModel ? ' split' : ' print-only') : ''}`}>
@@ -187,10 +191,65 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
       />
       {shareOpen && <SharePanel viewer={viewer} onClose={() => setShareOpen(false)} />}
       <CalloutEditor />
-      <DropZone onFiles={add} />
+      {!EMBED && <DropZone onFiles={add} />}
       <Notices />
       {perf && <PerfBadge perf={perf} />}
     </div>
+  );
+}
+
+/**
+ * M12: the embed view's compact toolbar: the part's title, the units, and Open full screen (the
+ * page fills the screen where the iframe allows it; elsewhere the full app opens in a new tab).
+ * No author tools: an embed only shows the part.
+ */
+function EmbedBar() {
+  const title = useStore(displayTitle);
+  // The bar is slim: the part's own title (the browser tab keeps "3D Model Machinist View - …").
+  const partTitle = useStore((s) => s.manifest.title);
+  const brandTitle = useStore((s) => s.manifest.brand?.title);
+  const units = useStore((s) => s.sessionUnits.display);
+  const [full, setFull] = useState(() => !!document.fullscreenElement);
+  useEffect(() => {
+    document.title = brandTitle || title;
+  }, [title, brandTitle]);
+  useEffect(() => {
+    const on = () => setFull(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', on);
+    return () => document.removeEventListener('fullscreenchange', on);
+  }, []);
+  const newTab = () => window.open(fullAppUrl(location.href), '_blank', 'noopener');
+  const toggleFull = async () => {
+    if (document.fullscreenElement) return void document.exitFullscreen().catch(() => undefined);
+    if (!document.fullscreenEnabled) return newTab();
+    try {
+      await document.documentElement.requestFullscreen();
+    } catch {
+      newTab();
+    }
+  };
+  return (
+    <header class="topbar embed-bar" data-testid="embed-bar">
+      <div class="doc-title" data-testid="doc-title" title={partTitle || title}>
+        {brandTitle || partTitle || title}
+      </div>
+      <button
+        type="button"
+        class="units-badge"
+        data-testid="units-badge"
+        title={`Display units: ${units}. Click to switch to ${units === 'mm' ? 'inches' : 'millimetres'}.`}
+        onClick={() => store.dispatch({ type: 'units/session', units: { display: units === 'mm' ? 'in' : 'mm' }, byUser: true })}
+      >
+        {units}
+      </button>
+      <a class="btn icon embed-newtab" href={fullAppUrl(location.href)} target="_blank" rel="noopener" data-testid="embed-new-tab" title="Open in PartView, in a new tab" aria-label="Open in PartView, in a new tab">
+        <Icon d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />
+      </a>
+      <button type="button" class="btn primary" onClick={() => void toggleFull()} data-testid="embed-fullscreen" aria-pressed={full}>
+        <Icon d={full ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'} />{' '}
+        <span class="btn-label">{full ? 'Exit full screen' : 'Open full screen'}</span>
+      </button>
+    </header>
   );
 }
 

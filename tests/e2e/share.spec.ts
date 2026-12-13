@@ -106,9 +106,13 @@ for (const target of targets) {
       await page.getByTestId('share-ai').click();
       await expect(page.getByTestId('share-copied')).toContainText('Markdown');
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`[cube_hole_AP214IS](${url})`);
+      // M12: embed code is an iframe of the embed view (?embed), with the same package.
       await page.getByTestId('share-web').click();
-      await expect(page.getByTestId('share-copied')).toContainText('HTML link code');
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`<a href="${url}">cube_hole_AP214IS</a>`);
+      await expect(page.getByTestId('share-copied')).toContainText('Embed code copied');
+      const src = url.replace('#', '?embed#');
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+        `<iframe src="${src.replace(/&/g, '&amp;')}" title="cube_hole_AP214IS" width="100%" height="480" style="border:0" allow="fullscreen" loading="lazy"></iframe>`,
+      );
     });
 
     for (const name of ['v1-brotli-cube', 'v1-deflate-cube']) {

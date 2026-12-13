@@ -3804,3 +3804,32 @@ html.gloves .section-row .btn {
     display: none;
   }
 }
+
+/* M12: the embed view (?embed): one slim toolbar with the title, units, a new-tab link and Open full screen. */
+.app.embed .embed-bar {
+  min-height: 42px;
+  gap: 8px;
+  padding: 0 8px;
+}
+.app.embed .embed-bar .doc-title {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+}
+.app.embed .embed-bar .btn {
+  min-height: 32px;
+  padding: 4px 12px;
+}
+.app.embed .embed-bar .btn.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  padding: 0;
+  color: var(--text);
+}
+@media (max-width: 520px) {
+  .app.embed .embed-bar .btn-label {
+    display: none;
+  }
+}

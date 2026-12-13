@@ -968,3 +968,19 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - **Home page:** `site-src/index.html`, static, with no external requests. The screenshots are of the real app (`tools/site-shots.mjs`).
 - **GitHub Actions:** `.github/workflows/pages.yml` runs on push to main: npm ci, type check, build:single, then publishes `site/` to Pages.
 - **E2E:** tests now open the app over http from `site/`, served by `scripts/serve-static.mjs` on port 4174 (Playwright webServer), as deployed.
+
+## M12 — Embeds (the rest of M12)
+
+- **Scope (product owner, 2026-12-13):** the embed view and Copy embed code. The QR code channel stays out (removed from the Share panel at the owner's request on 2026-12-10, confirmed again). Data URI embeds were dropped in M0 (a viewer-sized `data:` page doesn't load). The section plane was built earlier.
+- **Embed view:** `PartView.PartView.html?embed#1.<payload>` (`src/share/embed.ts`). PartView ships as one HTML file, so it's a query on that page instead of the spec's `/embed` route.
+  - View mode from the start, even before a package opens; no author tools (no Open files, Share, Callouts panel, Test parts, brand editing, Open in Author mode); no drop zone.
+  - A slim toolbar (`EmbedBar`): the part's title (the browser tab keeps "3D Model Machinist View - …"), the units badge, a new-tab link to the full app at the same part (the address without `?embed`), and **Open full screen**.
+  - Open full screen uses the Fullscreen API on the page (the embed code allows it); it becomes **Exit full screen**. Where full screen isn't allowed (an iframe without `allow="fullscreen"`, iPhone Safari), it opens the full app in a new tab.
+  - Everything else works as in View mode: measuring, tabs, split view, callout cards, pins, notes, saved views.
+- **Copy embed code:** the Share panel's **Embed in a web page** tile now copies `<iframe src="…?embed#1.<payload>" title="<link title>" width="100%" height="480" style="border:0" allow="fullscreen" loading="lazy"></iframe>` (it used to copy an HTML link). It needs the Browser only tier, as before. Linked files (M13) with relative links load from beside the PartView page the iframe points to.
+- **Home page:** the "Try it on a real part" demo is the embed view of the flange and its PDF (linked from `test-parts/`), loaded when the visitor clicks. `tools/make-home-embed.mjs` makes its link with the real app (two measured callouts pinned on the print, opens on the print).
+- **Not done:** the password prompt in the embed waits for M6.
+- **Tests:**
+  - `tests/e2e/embed.spec.ts`: the plan test. The author copies the embed code; it's pasted into a blog page on the same site; the viewer loads the part in the page with the compact toolbar and no author tools; the new-tab link is the full app; Open full screen and Exit full screen work. Phone: the embed view keeps the compact toolbar.
+  - `tests/unit/embed.test.ts`: the `?embed` address, the full-app address and the iframe code.
+  - `share.spec.ts`: the Embed tile's copied text is now the iframe (that test runs only with `E2E_TARGET=hosted`).

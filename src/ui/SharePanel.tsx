@@ -2,7 +2,7 @@
  * Share panel (spec: Share panel, M5; layout per user QA 2026-12-10): packs the open part into a
  * package in the codec worker, then offers a grid of ways to send it, each saying whether the link
  * fits: Teams or Slack (recommended), HTML file (any size, M7; recommended when the link is too
- * long), Email, Embed in a web page; and a separate "Share with an AI assistant" (Markdown).
+ * long), Email, Embed in a web page (an iframe of the embed view, M12); and a separate "Share with an AI assistant" (Markdown).
  * Passwords (M6) are postponed until after M11.
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -12,7 +12,8 @@ import { type Manifest } from '../store/state';
 import { encodeInWorker, type EncodeResult } from '../codec/client';
 import { CODEC_NAME, CODEC } from '../codec/header';
 import { AI_CHANNEL, fitChannel, fitChannels, preselect, shortfallBytes, type Channel, type ChannelFit } from '../share/tiers';
-import { copyLink, copyText, linkHtml, markdownLink } from '../share/clipboard';
+import { copyLink, copyText, markdownLink } from '../share/clipboard';
+import { embedCode, embedSrc } from '../share/embed';
 import { buildHtmlExport, download } from '../share/htmlExport';
 import type { Viewer } from '../viewer/viewer';
 import { formatBytes, formatInt } from './format';
@@ -121,7 +122,9 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
           : `Link copied for ${ch.label}: paste it into a message.${r === 'plain' ? ' (This browser copied the address only.)' : ''}`,
       );
     } else if (ch.copies === 'snippet') {
-      flash((await copyText(linkHtml(url, shownTitle))) ? 'HTML link code copied: paste it into your page.' : 'Copy failed.');
+      // M12: the viewer itself in the page, in its embed view (compact toolbar, Open full screen).
+      const code = embedCode(embedSrc(url, status.kind === 'ready' ? status.result.fragment : ''), shownTitle);
+      flash((await copyText(code)) ? 'Embed code copied: paste it into your page or blog post where the viewer should appear.' : 'Copy failed.');
     } else if (ch.copies === 'file') {
       if (status.kind !== 'ready' || exporting) return;
       setExporting(true);
