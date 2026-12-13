@@ -329,6 +329,57 @@
         color: #3a3f47;
       }
 
+      /* White: one file instead of a STEP plus prints */
+      .together .section-lede {
+        color: #3a3f47;
+      }
+      .steps.nonum li::before {
+        content: none;
+      }
+      /* Live flange: the real app in a frame, loaded on request */
+      .demo {
+        padding: 0 0 120px;
+      }
+      .demo-frame {
+        position: relative;
+        margin: 48px 0 0;
+        height: min(78vh, 760px);
+        border: 10px solid var(--black);
+        border-radius: 18px;
+        background: var(--black);
+        overflow: hidden;
+      }
+      .demo-frame iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        background: var(--white);
+      }
+      .demo-cover {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background-color: #0b0d10;
+        background-image: linear-gradient(#1a1f27 1px, transparent 1px), linear-gradient(90deg, #1a1f27 1px, transparent 1px);
+        background-size: 32px 32px;
+      }
+      .demo-cover .go {
+        border: 0;
+        cursor: pointer;
+      }
+      .demo-cover small {
+        color: #dfe6ff;
+        font-size: 15px;
+      }
+      .demo .open-full {
+        display: inline-block;
+        margin-top: 18px;
+      }
       /* Blue: host it yourself */
       .host {
         background: var(--blue);
@@ -479,6 +530,8 @@
           <span>PartView</span>
         </a>
         <nav aria-label="Sections">
+          <a href="#together">One file</a>
+          <a href="#demo">Try it</a>
           <a href="#what">What it does</a>
           <a href="#how">How sharing works</a>
           <a href="#host">Host it yourself</a>
@@ -523,6 +576,62 @@
           </figure>
         </div>
       </section>
+
+      <section class="steps-sec together" id="together">
+        <div class="wrap">
+          <h2 class="section-title">One file replaces the STEP and the prints</h2>
+          <p class="section-lede">
+            Sending a part used to mean a STEP file, a PDF print, maybe a DXF, and an email explaining which dimension matters. Your machinist opened each one in a
+            different program and matched them up by eye. PartView puts the model and every print in the same file and links them together.
+          </p>
+          <ul class="steps nonum">
+            <li>
+              <h3>Everything travels together</h3>
+              <p>The STEP, its PDF, DXF and scanned prints, and your callouts go out as one link or one HTML file. The print always arrives with the model it belongs to.</p>
+            </li>
+            <li>
+              <h3>Callouts link the print to the part</h3>
+              <p>
+                Pin a callout on the 3D model and on the print. Tap the pin on the print and the model turns to show that feature the way you saw it. Tap a callout
+                made on a print and it opens on its page, zoomed in.
+              </p>
+            </li>
+            <li>
+              <h3>Measure on either one</h3>
+              <p>Drawings made from the model measure with the model's exact values. DXF prints measure straight off their lines. Split view keeps both on screen.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="demo together" id="demo">
+        <div class="wrap">
+          <h2 class="section-title">Try it on a real part</h2>
+          <p class="section-lede">
+            This is the real app, showing a flange and its PDF print shared the way a designer would send them. The bore and the bolt holes have callouts on the
+            model and on the print. Tap a pin on the print to jump to that feature, or measure anything you like.
+          </p>
+          <div class="demo-frame">
+            <iframe id="demo-frame" title="PartView showing a flange and its print" data-src="PartView.PartView.html#1.AQEbOwoALAtsY9Toj2SEShGvviWdnS63yw8hOOJBRNpGKD2e5JYCfyhdY98VgthmqtynqUZg2a8j5j2tLjFtslCnm1ACcBycE6-6zbh51Wbp6xKZOix9pQDl__9am7jad_u2oKlRCv_duX8wsyb2cG1aAtQlRLHGIVIKmZo4hLQm4jXh30WaIjfwwe04hhoxtjrADqMMlhJFirhQ05aC2v7A2ztvJD7vxnCjDiw0E8yeXKD-CaWJ6OGZlDt2wLDiSoFHWwOJhmZQadC7kkbmW2CYKg8hIgvXwbydLZ1BOwV7L3ink_xY592hPzbjJvmecX5pk5p2AwU75FStPsQKOFJo4QHLj3qHEfV33-HHNG4Gn1iuR_9FLDklwxn3QBFjHySGFqFz4ZEnO7NyXY8Ff4Z4D9Fcj36-uge27H1I8tJN8M8rayIavYiZbkRtdHcc6xJBSAkiLaZiSmwgAmQUIWJTSG7ZRGhYUnclkWzcJo19O_oMHV0Zgz5NZpYlvRRoRHN64mRJx-y0duMUp6eTUp3SSZWyNrbR9DRcaibSIcbKA-vnevqQkkvwUO7KQCwqKL133WFk37Td_3KWflt7qpYWjszZXxVN4VdReyRc678VQHcRL1BTXvtS9lwoXFi7-0Z1zKzY3LbaYBXlfZgWzQkyAjHc0cuWpR6qF7TW80q-qORtTSQRgRi36jBbPmPLn4FMfW16APECdyrAQFNdeialcDRUnWUKP3DPox2kwNoKr2RIINQHZCQ7TF2g03dB1LT1qRdXwDKLHAKrkJTKtqM2thvS2Z8oSlefIl0xz9_v07w4lVhBG_d9erUrmAJ1InMsvpVXYk5m1Yzs8xZL6s3PYyxfEy9fwvde20FeeFFETE8cTeZ-qCdhKXu5EVptvqRRKRg1BVaXl94fXB-3vAsK5N930jqE6b91g8BDWaU-hnWvLQk5CwyLLa-Aq21tLu5NvdJwxdjxKtS41WG9y1iBpkvx_z0PbGpnMkWGSFlBg6oy2VyyYXZJFF-hsHyp1hGKl4CcN5f3FhZFP1UFFLBH9nZBKe4sSU0Flr7scfHAIsFWNn_X-7LyiMoB0SysYh7ZmsCv1WbIA7p_CMwiGAU23M1nHlFmf61dHKKcq4RZl4IA" allow="fullscreen; clipboard-write"></iframe>
+            <div class="demo-cover" id="demo-cover">
+              <button class="go" type="button" id="demo-load">Load the flange</button>
+              <small>Loads the app here (about 13 MB)</small>
+            </div>
+          </div>
+          <a class="plain open-full" id="demo-full" href="PartView.PartView.html">Open it full screen</a>
+        </div>
+      </section>
+      <script>
+        (() => {
+          const frame = document.getElementById('demo-frame');
+          const cover = document.getElementById('demo-cover');
+          document.getElementById('demo-full').href = frame.dataset.src;
+          document.getElementById('demo-load').addEventListener('click', () => {
+            frame.src = frame.dataset.src;
+            cover.remove();
+          });
+        })();
+      </script>
 
       <section class="dark" id="what">
         <div class="wrap">

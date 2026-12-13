@@ -14,6 +14,8 @@
 <p align="center">
   <a href="https://airfield20.github.io/PartView/PartView.PartView.html"><b>Open the app</b></a>
   &nbsp;·&nbsp;
+  <a href="https://airfield20.github.io/PartView/#demo">Try it on a real part</a>
+  &nbsp;·&nbsp;
   <a href="https://airfield20.github.io/PartView/">Home page</a>
 </p>
 
@@ -22,6 +24,14 @@
 </p>
 
 ![PartView showing a flange with three callouts, next to its PDF print in split view](site-src/assets/author-flange.jpg)
+
+## One file replaces the STEP and the prints
+
+Sending a part used to mean a STEP file, a PDF print, maybe a DXF, and an email explaining which dimension matters. Your machinist opened each one in a different program and matched them up by eye. PartView puts the model and every print in the same file and links them together.
+
+- **Everything travels together.** The STEP, its PDF, DXF and scanned prints, and your callouts go out as one link or one HTML file. The print always arrives with the model it belongs to.
+- **Callouts link the print to the part.** Pin a callout on the 3D model and on the print. Tap the pin on the print and the model turns to show that feature the way you saw it. Tap a callout made on a print and it opens on its page, zoomed in.
+- **Measure on either one.** Drawings made from the model measure with the model's exact values. DXF prints measure straight off their lines. Split view keeps both on screen.
 
 ## Measure it the way you'll machine it
 
