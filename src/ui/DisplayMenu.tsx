@@ -51,7 +51,7 @@ export function DisplayMenu({ hasColours }: { hasColours: boolean }) {
           <circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2" />
           <circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2" />
         </svg>
-        Display
+        <span class="btn-label">Display</span>
       </button>
       {open && (
         <div class="display-panel" role="group" aria-label="Display options" data-testid="display-panel">

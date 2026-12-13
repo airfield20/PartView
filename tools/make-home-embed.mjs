@@ -4,7 +4,8 @@
  * PartView on the site), then two callouts are measured on the model and pinned on the print:
  *   1. the bore (Smart pick), which the print doesn't dimension;
  *   2. the bolt hole pattern.
- * The link opens with the model and the print side by side. Its fragment goes into the home page's iframe, in the embed view (?embed, M12). Run after `npm run build:single`:
+ * The link opens with the model and the print side by side. The home page also shows the embed
+ * code exactly as Share → Embed in a web page copies it (pointed at the live site). Its fragment goes into the home page's iframe, in the embed view (?embed, M12). Run after `npm run build:single`:
  *   PW_CHROME_PATH=/usr/bin/google-chrome node tools/make-home-embed.mjs
  */
 import { chromium } from '@playwright/test';
@@ -13,12 +14,15 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 
 const PORT = 4176;
+/** Where the home page lives: the embed code it shows points here. */
+const SITE = 'https://airfield20.github.io/PartView/';
 const server = spawn('node', ['scripts/serve-static.mjs', 'site', String(PORT)], { stdio: 'ignore' });
 await wait(500);
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROME_PATH, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
 try {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = await ctx.newPage();
   await page.goto(`http://127.0.0.1:${PORT}/PartView.PartView.html`);
   await page.locator('html[data-ready="true"]').waitFor();
 
@@ -86,6 +90,14 @@ try {
     await tapPrint(fx, fy);
     await page.getByTestId(`pin-${n}`).waitFor();
   }
+  // Balloons apart (owner, 2026-12-13): callout 1 above its feature, callout 2 below, in 3D and on the print.
+  await page.evaluate(() => {
+    const s = globalThis.__csvStore;
+    const by = (n) => s.getState().manifest.callouts.find((c) => c.n === n);
+    const place = (n, balloon, off) => s.dispatch({ type: 'callout/update', id: by(n).id, patch: { balloon, pin: { ...by(n).pin, off } } });
+    place(1, [-10, -80], [0, -0.17]);
+    place(2, [10, 60], [0, 0.17]);
+  });
   // Opens side by side: the model and the print with its pins; a tap on a pin turns the model to it.
   await page.getByTestId('default-view').selectOption({ label: '3D model + flange_drawing.pdf, side by side' });
   await wait(800);
@@ -96,10 +108,17 @@ try {
   const link = await page.getByTestId('share-link').inputValue();
   const hash = new URL(link).hash;
   console.log(`link: ${link.length} characters`);
+  // The embed code exactly as the Share panel copies it, pointed at the live site instead of this local server.
+  await page.getByTestId('share-web').click();
+  await page.getByTestId('share-copied').filter({ hasText: 'Embed code copied' }).waitFor();
+  const code = (await page.evaluate(() => navigator.clipboard.readText())).replace(`http://127.0.0.1:${PORT}/`, SITE);
 
   const file = 'site-src/index.html';
   const html = readFileSync(file, 'utf8');
-  const next = html.replace(/(data-src="PartView\.PartView\.html\?embed)#[^"]*"/, `$1${hash}"`);
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const next = html
+    .replace(/(data-src="PartView\.PartView\.html\?embed)#[^"]*"/, `$1${hash}"`)
+    .replace(/(<code id="embed-code">)[\s\S]*?(<\/code>)/, (_, a, b) => `${a}${esc(code)}${b}`);
   if (next === html && !html.includes(hash)) throw new Error('no data-src="PartView.PartView.html?embed#…" in the home page');
   writeFileSync(file, next);
   console.log(`wrote the link into ${file}`);

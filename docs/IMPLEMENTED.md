@@ -991,3 +991,9 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - **Manifest:** `defaultSplit: true` next to `defaultView` (a print id). It's written only with a print as the opening view; older apps ignore it and open on the print alone. Closing the print or the model clears it.
 - **Home page demo:** opens side by side (`tools/make-home-embed.mjs`).
 - **Tests:** `codec.test.ts` (kept only with a print, absent from older packages); `embed.spec.ts` (the author picks it, the embed opens in split view with the PDF beside the model).
+
+## Embed polish and the home page's blog example (2026-12-13)
+
+- **Compact overlay in embeds:** inside `?embed` the view cube is smaller, Section, Fit and Display are icon-only, the projection toggle is slim, and callout cards are one slim row (the phone style). At the embed code's 480 px height with model and print side by side, they no longer cover the part. (The Display button's text is now a `btn-label` span.)
+- **Home page "Put a part in your blog post":** three steps, the embed code exactly as Share → Embed in a web page copies it (pointed at the live site), and a mock blog post with that embed in it at its real 480 px height, loaded on click. `tools/make-home-embed.mjs` copies the code from the real Share panel.
+- **Demo balloons:** callout 1 sits above its feature and callout 2 below, in 3D and on the print (owner request).

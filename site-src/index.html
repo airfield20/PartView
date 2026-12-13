@@ -336,16 +336,88 @@
       .steps.nonum li::before {
         content: none;
       }
-      /* Live flange: the real app in a frame, loaded on request */
+      /* Embed it: the steps, the copied code, and a mock blog post with the real embed in it */
       .demo {
         padding: 0 0 120px;
       }
+      .embed-steps {
+        margin-top: 48px;
+      }
+      .embed-code-fig {
+        margin: 56px 0 0;
+      }
+      .embed-code-fig figcaption {
+        margin-bottom: 10px;
+        font-size: 15px;
+        color: var(--steel);
+      }
+      .embed-code {
+        margin: 0;
+        max-height: 9.5em;
+        overflow: auto;
+        padding: 18px 22px;
+        background: var(--black);
+        border-radius: 12px;
+        color: #e8ebf0;
+        font: 14px/1.6 var(--mono);
+        white-space: pre-wrap;
+        word-break: break-all;
+      }
+      .blog-mock {
+        margin: 56px 0 0;
+        border: 1px solid #d5dbe6;
+        border-radius: 14px;
+        overflow: hidden;
+        background: var(--white);
+        box-shadow: 0 18px 50px rgba(18, 56, 209, 0.08);
+      }
+      .blog-bar {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 12px 16px;
+        background: #f2f4f8;
+        border-bottom: 1px solid #d5dbe6;
+      }
+      .blog-bar i {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        background: #c9d0dc;
+      }
+      .blog-bar span {
+        margin-left: 12px;
+        padding: 3px 14px;
+        border-radius: 6px;
+        background: var(--white);
+        color: var(--steel);
+        font-size: 13px;
+      }
+      .blog-post {
+        max-width: 860px;
+        margin: 0 auto;
+        padding: 44px 32px 40px;
+        font-family: Georgia, 'Times New Roman', serif;
+        color: #23262b;
+      }
+      .blog-post h3 {
+        margin: 0;
+        font: 700 34px/1.15 Georgia, 'Times New Roman', serif;
+      }
+      .blog-post .byline {
+        margin: 8px 0 22px;
+        color: var(--steel);
+        font: 14px/1.4 var(--body);
+      }
+      .blog-post p {
+        font-size: 18px;
+        line-height: 1.65;
+      }
       .demo-frame {
         position: relative;
-        margin: 48px 0 0;
-        height: min(78vh, 760px);
-        border: 10px solid var(--black);
-        border-radius: 18px;
+        margin: 26px 0;
+        height: 480px;
+        border-radius: 6px;
         background: var(--black);
         overflow: hidden;
       }
@@ -374,11 +446,19 @@
       }
       .demo-cover small {
         color: #dfe6ff;
-        font-size: 15px;
+        font: 15px/1.4 var(--body);
       }
       .demo .open-full {
         display: inline-block;
         margin-top: 18px;
+      }
+      @media (max-width: 520px) {
+        .blog-post {
+          padding: 28px 18px;
+        }
+        .blog-post h3 {
+          font-size: 26px;
+        }
       }
       /* Blue: host it yourself */
       .host {
@@ -531,7 +611,7 @@
         </a>
         <nav aria-label="Sections">
           <a href="#together">One file</a>
-          <a href="#demo">Try it</a>
+          <a href="#demo">Embed it</a>
           <a href="#what">What it does</a>
           <a href="#how">How sharing works</a>
           <a href="#host">Host it yourself</a>
@@ -606,17 +686,47 @@
 
       <section class="demo together" id="demo">
         <div class="wrap">
-          <h2 class="section-title">Try it on a real part</h2>
+          <h2 class="section-title">Put a part in your blog post</h2>
           <p class="section-lede">
-            This is the real app, showing a flange and its PDF print shared the way a designer would send them. The bore and the bolt holes have callouts on the
-            model and on the print. Tap a pin on the print to jump to that feature, or measure anything you like.
+            The embed is the real viewer, inside your page. Readers measure the part, tap the pins on the print and open it full screen without leaving your post.
           </p>
-          <div class="demo-frame">
-            <iframe id="demo-frame" title="PartView showing a flange and its print" data-src="PartView.PartView.html?embed#1.AQEbUAoArArsZscLZURFFeLgTTo7MVeHME9YRGRtiNLrmfkjlD5GVKgYWxcIdK2UbUYdoiR9T_EHhWyXwatPzEsFmyzU6SaUABwH58SrbjNuXrVZ-rpEpg5Ln___hxrcnngMJlmE_rv__syusWis1zmoNgXKKeBY2JKUS1yBngLFRLwm_LtIU-QGPvjrOIYSMbZ6wYRRCf0Mguflu1DTlnxtf-DtnbcRnw9guLEMgoBg9twM9U8ozUYPqyj3roBhxZW8R1sriYYOUGn9NDmN0rfAMEXqQ0QW5sF8mCWdMRODvRe800l-9H516I9h3CReM86vLGJlGii4IV21-hAr4EihhQcsP-odRtTfeYUfJU-STyy3oP8iljyVwxn3QBFjHyTyHaBz4ZEnO7NyXY8Ff8Z5D9Hcgn6-uAe27HmI0tyJ8E8LPRCNayJmsQzqQNUqWUUQUoJIi6mYEluJABlFiNg8kmpDhIYlddcRybZt0tjnoc_Q0ZUx6NPEHSzppUAjmtPQjvKjMDut3TgFWU8nqUqYuGQpq2PblH0DUwcRDzFW4-mfu-lDTIxyzL0_AbmopQTff4cR_oXwT87ScztP1dHCoTmni6wp_Cpqj7hr928F1F3HC9SU16mUPYuFa2u7c1TvSIdq42qrzvIbMS2OCTIGMdzTy5alHqqX3rX1Su6ilNmcSCKCMbbqNVo-Z8uf_sx_bXgg8Rp3agFBU115RLk4HKpZK_EDNz3aSzKwrbU5Q4KhXiAk5WHq_Ie-RdEZJLZhDTBz0CG4ClGpqxtq07shnf2JoHT9KeIVNYVep3hxMrGFNub9HVS7gilQJzLH4lt5JeZk5kXa6y2W1Jubi9Rj9uG7-NqrO8gLr4qICYpHk7lvfiI_v9lU-rrNXTXqhKwpsLq8DH3h-rjjXVAg_76TziHMADg3CDyUVepj2PXYkpBzwLDe8ha4OtTmYlpsc-lcDK_3KtS42WG3w1j-rUvx_zkPbGpnMkWGSFlBg4E8EhIX1l0T5aJszPJUrUMfV4CcNxf41hbFP1UFFLBL9mFBKe4tSU0Flr7s4-KBRYKtbP7O12XlEZUDollYxTzKNYFf281QBuj-ITALY-TfUHecmUSZ_6Vdp4wd6a2LglxGpaDnZ_IB" allow="fullscreen; clipboard-write"></iframe>
-            <div class="demo-cover" id="demo-cover">
-              <button class="go" type="button" id="demo-load">Load the flange</button>
-              <small>Loads the app here (about 13 MB)</small>
-            </div>
+          <ol class="steps nonum embed-steps">
+            <li>
+              <h3>Open your part</h3>
+              <p>Drop the STEP and its prints into PartView, add your callouts, and pick what readers see first in <strong>Opens on</strong>.</p>
+            </li>
+            <li>
+              <h3>Copy the embed code</h3>
+              <p>Open <strong>Share</strong> and choose <strong>Embed in a web page</strong>. The code is copied for you.</p>
+            </li>
+            <li>
+              <h3>Paste it into your post</h3>
+              <p>Paste it into the post's HTML where the viewer should go. Any blog or page that allows an iframe works.</p>
+            </li>
+          </ol>
+          <figure class="embed-code-fig">
+            <figcaption>The code PartView copied for the flange below</figcaption>
+            <pre class="embed-code"><code id="embed-code">&lt;iframe src="https://airfield20.github.io/PartView/PartView.PartView.html?embed#1.AQEblQoArAp4MjSeUOtDE-Lgh87nhFtCRHgIajqrZ-R5Er50jCqNkhg3v3dOZfO-GqIs6OHzbXeXrCngDcir1SWmTRbqdBNKAI6Dc-JVtxk3r9osfV0iU4elz___Q00sJ0CJx2CSRei9--9PutaisV7noNoUaDW16lharEi5xBXoKVBMpHMoJhRJlXvw3v9Za3AHGbG6AVNGeXSQ54FzKFS3pbimP3D3zlsQOe-DgcciIM8RmC3e3fGPIpHTcA-WKXdPgAQbXIq92uSp1dAGuDRfXkIj_xEYxq3JgIosGRbzfsZ0qkxlEO8Fb3WSH72cHPpjsNQkn7LOL4wqNgYO_pYpWn2oFaTIoIUHIj_qLUbU33aCH6YN4aOWm6D_opYC5ZMyzoGiwT6IoCiH1oVHnsy0cl2PCX9GeQ-qWYKKebgH5pYPykbiElpF2w_VuLJi5lP-zPWcC6kgtASVFlFsic0IARJHiNgsRKMNEQbW1l2DSLaU0cYkyNea6OjKGPRpMrNM6aVAI5rTEydTOmantRunOD0dLVWLxLdKHRvbwjbCJXlSOjRYVap_bscfUiLOcX5vDYiFOITuvScM2Z8L_BNb5m3rqXpaWDLn-K01JSdH65Gwt58UQHdVWuBmvI6p4jkoXKndvFHdHV3wtNVm3cp-mJZ2CbICcbul3dxUD9Vz0dNmpchxyk5NJBGFGKe66bj32PJnWLNf-z0A8Qo-1cBAURd2pailoRo1qx_Y51G5FbdYW20lQQqhQchIYRhdfKHvQFRsc2ULpVjmkUNhFZJS83xRm9wN6exPFCUlWmNM7obNPTfH7LeFXIhXVYVZLYEx89xO09zskmzAxt1fQrQrmAJ1InNMvpVXYk5m4brseosl9eYmRRynr77Ud40SYWK45UR0dAKWYH7zUmbi2YYybYtcjxpFmlJtC9XAB9fHDe-CUvv3WXpG6EnwPIhOFGj647YtY2nJefRYHXkDqdpXpeLOygrFTnHNKtw4aWJ7nLDiyJcY8XMe2NTOZIoMkbIBGX1SKgKPVdtNOavtJvlCrKMULwA5bw4UrjyVnl0N5MBs2_sFlHGOSnoa2PVpr4sHFgm2svk7nJaFR1QOiGZhFfMoVAXIbXaCsmj4DyFeBKPwJmtDiarJwBT2aWpPNIl7Z8yN75Kk2CYuJbqnqDg" title="flange_mm_AP242 — 2 callouts" width="100%" height="480" style="border:0" allow="fullscreen" loading="lazy"&gt;&lt;/iframe&gt;</code></pre>
+          </figure>
+
+          <div class="blog-mock" aria-label="Example blog post with the embed in it">
+            <div class="blog-bar" aria-hidden="true"><i></i><i></i><i></i><span>yourblog.com/flange-rev-b</span></div>
+            <article class="blog-post">
+              <h3>Flange rev B is ready for quotes</h3>
+              <p class="byline">Posted by the design team</p>
+              <p>
+                Rev B has a Ø40 bore and six countersunk bolt holes on a Ø75 circle. The model and the print are both below, with the bore and the bolt pattern
+                called out on each. Measure anything you need before you quote.
+              </p>
+              <div class="demo-frame">
+                <iframe id="demo-frame" title="PartView showing a flange and its print" data-src="PartView.PartView.html?embed#1.AQEblQoArAp4MjSeUOtDE-Lgh87nhFtCRHgIajqrZ-R5Er50jCqNkhg3v3dOZfO-GqIs6OHzbXeXrCngDcir1SWmTRbqdBNKAI6Dc-JVtxk3r9osfV0iU4elz___Q00sJ0CJx2CSRei9--9PutaisV7noNoUaDW16lharEi5xBXoKVBMpHMoJhRJlXvw3v9Za3AHGbG6AVNGeXSQ54FzKFS3pbimP3D3zlsQOe-DgcciIM8RmC3e3fGPIpHTcA-WKXdPgAQbXIq92uSp1dAGuDRfXkIj_xEYxq3JgIosGRbzfsZ0qkxlEO8Fb3WSH72cHPpjsNQkn7LOL4wqNgYO_pYpWn2oFaTIoIUHIj_qLUbU33aCH6YN4aOWm6D_opYC5ZMyzoGiwT6IoCiH1oVHnsy0cl2PCX9GeQ-qWYKKebgH5pYPykbiElpF2w_VuLJi5lP-zPWcC6kgtASVFlFsic0IARJHiNgsRKMNEQbW1l2DSLaU0cYkyNea6OjKGPRpMrNM6aVAI5rTEydTOmantRunOD0dLVWLxLdKHRvbwjbCJXlSOjRYVap_bscfUiLOcX5vDYiFOITuvScM2Z8L_BNb5m3rqXpaWDLn-K01JSdH65Gwt58UQHdVWuBmvI6p4jkoXKndvFHdHV3wtNVm3cp-mJZ2CbICcbul3dxUD9Vz0dNmpchxyk5NJBGFGKe66bj32PJnWLNf-z0A8Qo-1cBAURd2pailoRo1qx_Y51G5FbdYW20lQQqhQchIYRhdfKHvQFRsc2ULpVjmkUNhFZJS83xRm9wN6exPFCUlWmNM7obNPTfH7LeFXIhXVYVZLYEx89xO09zskmzAxt1fQrQrmAJ1InNMvpVXYk5m4brseosl9eYmRRynr77Ud40SYWK45UR0dAKWYH7zUmbi2YYybYtcjxpFmlJtC9XAB9fHDe-CUvv3WXpG6EnwPIhOFGj647YtY2nJefRYHXkDqdpXpeLOygrFTnHNKtw4aWJ7nLDiyJcY8XMe2NTOZIoMkbIBGX1SKgKPVdtNOavtJvlCrKMULwA5bw4UrjyVnl0N5MBs2_sFlHGOSnoa2PVpr4sHFgm2svk7nJaFR1QOiGZhFfMoVAXIbXaCsmj4DyFeBKPwJmtDiarJwBT2aWpPNIl7Z8yN75Kk2CYuJbqnqDg" width="100%" height="480" style="border:0" allow="fullscreen"></iframe>
+                <div class="demo-cover" id="demo-cover">
+                  <button class="go" type="button" id="demo-load">Load the flange</button>
+                  <small>Loads the viewer here (about 13 MB)</small>
+                </div>
+              </div>
+              <p>Questions about the part? Leave a comment below and we'll answer the same day.</p>
+            </article>
           </div>
           <a class="plain open-full" id="demo-full" href="PartView.PartView.html">Open it in the full app</a>
         </div>

@@ -3833,3 +3833,87 @@ html.gloves .section-row .btn {
     display: none;
   }
 }
+
+/* M12: inside an embed (often 480 px high, model and print side by side) the overlay controls are
+   compact: a smaller view cube, icon-only Section, Fit and Display, a slim projection toggle, and
+   narrower callout cards, so they don't cover the part. */
+.app.embed .viewcube {
+  top: 6px;
+  right: 6px;
+  transform: scale(0.62);
+  transform-origin: top right;
+}
+.app.embed .fit-row {
+  top: 80px;
+  right: 8px;
+}
+.app.embed .display-menu {
+  top: 118px;
+  right: 8px;
+}
+.app.embed .projection-toggle {
+  top: 156px;
+  right: 8px;
+}
+.app.embed .viewport .fit-btn,
+.app.embed .viewport .section-btn,
+.app.embed .viewport .display-toggle {
+  min-height: 32px;
+  padding: 0 8px;
+}
+.app.embed .viewport .fit-btn .btn-label,
+.app.embed .viewport .section-btn .btn-label,
+.app.embed .viewport .display-toggle .btn-label {
+  display: none;
+}
+.app.embed .projection-toggle button {
+  min-width: 42px;
+  min-height: 30px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+/* Callout cards in an embed: one slim row, as on phones. */
+.app.embed .callout-strip {
+  gap: 6px;
+  padding: 4px 6px;
+}
+.app.embed .callout-card {
+  width: 168px;
+  border-top-width: 2px;
+}
+.app.embed .card-main {
+  min-height: 0;
+  gap: 0;
+  padding: 4px 28px 4px 8px;
+}
+.app.embed .card-title {
+  font-size: 11px;
+}
+.app.embed .card-value {
+  font-size: 15px;
+  line-height: 1.2;
+}
+.app.embed .card-tol,
+.app.embed .card-by {
+  font-size: 10px;
+}
+.app.embed .card-note {
+  font-size: 12px;
+  -webkit-line-clamp: 1;
+}
+.app.embed .card-edit {
+  width: 26px;
+  height: 26px;
+  top: 2px;
+  right: 2px;
+}
+.app.embed .strip-buttons {
+  gap: 4px;
+  padding: 0 4px 0 8px;
+}
+.app.embed .strip-buttons .btn {
+  min-height: 30px;
+  min-width: 0;
+  padding: 0 8px;
+  font-size: 12px;
+}
