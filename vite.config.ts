@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 // @ts-expect-error plain ESM helper shared with scripts/finalize-single.mjs
-import { samplePartsGzip } from './scripts/sample-parts.mjs';
+import { samplesJson, SAMPLE_DIR } from './scripts/sample-parts.mjs';
 
 /**
  * Two outputs from one source (plan: "Every build produces both outputs"):
@@ -170,10 +170,11 @@ function cspPlaceholders(mode: string, command: string): Plugin {
 }
 
 /**
- * virtual:sample-parts: test parts for manual QA, packed by scripts/sample-parts.mjs.
- *   hosted build -> assets/sample-parts-*.bin;  dev -> /@sample-parts.bin;  single-file -> null (embedded block)
+ * virtual:sample-parts: the Test parts menu list (scripts/sample-parts.mjs). The single-file build
+ * gets it from an embedded JSON block instead (left out of HTML exports). The files are loaded by
+ * URL from test-parts/; the dev server serves that folder from test-files/.
  */
-function sampleParts(mode: string, command: string): Plugin {
+function sampleParts(mode: string): Plugin {
   const ID = '\0virtual:sample-parts';
   return {
     name: 'csv:sample-parts',
@@ -181,12 +182,16 @@ function sampleParts(mode: string, command: string): Plugin {
     load(id) {
       if (id !== ID) return null;
       if (mode === 'single') return 'export default null;';
-      if (command === 'serve') return 'export default "/@sample-parts.bin";';
-      const ref = this.emitFile({ type: 'asset', name: 'sample-parts.bin', source: samplePartsGzip() });
-      return `export default import.meta.ROLLUP_FILE_URL_${ref};`;
+      return `export default ${samplesJson()};`;
     },
     configureServer(server) {
-      server.middlewares.use('/@sample-parts.bin', (_req, res) => res.end(samplePartsGzip()));
+      server.middlewares.use(`/${SAMPLE_DIR}/`, (req, res, next) => {
+        try {
+          res.end(readFileSync(new URL(`./test-files/${decodeURIComponent((req.url ?? '').replace(/^\//, '').replace(/[?#].*$/, ''))}`, import.meta.url)));
+        } catch {
+          next();
+        }
+      });
     },
   };
 }
@@ -197,7 +202,7 @@ export default defineConfig(({ mode, command }) => {
     base: './',
     // dxf-parser's logger keeps its level in localStorage; the app uses no browser storage.
     resolve: { alias: { loglevel: fileURLToPath(new URL('./src/shims/loglevel.ts', import.meta.url)) } },
-    plugins: [preact(), inlineWorkersForSingleFile(single), cspPlaceholders(mode, command), replicadWithoutEval(), occtWasm(mode, command), brotliWasm(mode, command), sampleParts(mode, command)],
+    plugins: [preact(), inlineWorkersForSingleFile(single), cspPlaceholders(mode, command), replicadWithoutEval(), occtWasm(mode, command), brotliWasm(mode, command), sampleParts(mode)],
     define: {
       __BUILD_TARGET__: JSON.stringify(single ? 'single-file' : command === 'serve' ? 'dev' : 'hosted'),
       __BUILD_TIME__: JSON.stringify(new Date().toISOString()),

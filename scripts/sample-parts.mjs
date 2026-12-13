@@ -1,10 +1,10 @@
 /**
- * Test parts carried inside the app for manual QA (no unzipping or uploading needed).
- * Packed as one gzip-compressed JSON array of { name, label, group, text }. The hosted build serves
- * it as an asset; the single-file build embeds it as base64 in <script id="sample-parts">.
+ * Test parts for manual QA, in the header's Test parts menu. Only the list is in the app; the files
+ * are loaded by URL from test-parts/ next to the PartView page (so they don't add to its size).
+ * The site folder (scripts/make-site.mjs) carries them; the dev server serves them from test-files/.
  */
-import { readFileSync } from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { copyFileSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const SAMPLE_PARTS = [
@@ -33,15 +33,22 @@ export const SAMPLE_PARTS = [
   { name: 'bad_empty.step', group: 'Bad files (error messages)', label: 'Empty file' },
 ];
 
-let cached = null;
-export function samplePartsGzip() {
-  if (cached) return cached;
+/** Where the test files sit, next to the PartView page: test-parts/<name>. */
+export const SAMPLE_DIR = 'test-parts';
+
+/** The menu list, embedded in the app (tiny); the files themselves are loaded by URL. */
+export function samplesJson() {
+  return JSON.stringify(SAMPLE_PARTS);
+}
+
+/** Copy every test file to <dest>/test-parts/, keeping sub-folders (prints/, measure/). */
+export function copySampleFiles(dest) {
   const dir = new URL('../test-files/', import.meta.url);
-  const read = (n) => readFileSync(fileURLToPath(new URL(n, dir)), 'latin1');
-  // Files are stored once by name; an entry may open several (a part with its prints).
-  const files = {};
-  for (const p of SAMPLE_PARTS) for (const n of [p.name, ...(p.with ?? [])]) files[n] ??= read(n);
-  const parts = { files, parts: SAMPLE_PARTS };
-  cached = gzipSync(Buffer.from(JSON.stringify(parts), 'latin1'), { level: 9 });
-  return cached;
+  const names = new Set(SAMPLE_PARTS.flatMap((p) => [p.name, ...(p.with ?? [])]));
+  for (const n of names) {
+    const to = join(dest, SAMPLE_DIR, n);
+    mkdirSync(dirname(to), { recursive: true });
+    copyFileSync(fileURLToPath(new URL(n, dir)), to);
+  }
+  return [...names];
 }

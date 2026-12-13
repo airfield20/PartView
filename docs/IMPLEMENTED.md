@@ -960,3 +960,11 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - **Tests:**
   - `tests/e2e/linked.spec.ts` serves a temp folder over a local http server: author adds by URL, exports the website copy, then the files are changed or deleted on the "server". It also covers downloads.
   - `tests/unit/linked.test.ts` and `codec.test.ts`.
+
+## Test parts by URL, the website folder, GitHub Pages
+
+- **Test parts:** the app carries only the menu list (a small JSON block, left out of HTML exports). Each file loads by URL from `test-parts/` next to the app, as a linked file, through `openLinks` (the same path as Add by URL). The app file shrank by about 600 KB. Opened straight from disk (file://), test parts can't load, and the message says so.
+- **Site folder:** `site/` is made by `scripts/make-site.mjs` as part of `npm run build:single`. It contains the home page from `site-src/`, `PartView.PartView.html`, `test-parts/` and `.nojekyll`.
+- **Home page:** `site-src/index.html`, static, with no external requests. The screenshots are of the real app (`tools/site-shots.mjs`).
+- **GitHub Actions:** `.github/workflows/pages.yml` runs on push to main: npm ci, type check, build:single, then publishes `site/` to Pages.
+- **E2E:** tests now open the app over http from `site/`, served by `scripts/serve-static.mjs` on port 4174 (Playwright webServer), as deployed.

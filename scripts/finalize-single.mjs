@@ -14,7 +14,7 @@ import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync 
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { samplePartsGzip } from './sample-parts.mjs';
+import { samplesJson } from './sample-parts.mjs';
 
 const dir = process.argv[2] ?? 'dist-single';
 const OUT_NAME = 'cad-share-viewer.html';
@@ -64,7 +64,6 @@ const wasm = readFileSync(fileURLToPath(new URL('../node_modules/replicad-openca
 const wasmB64 = gzipSync(wasm, { level: 9 }).toString('base64');
 const bodyEnd = html.lastIndexOf('</body>');
 if (bodyEnd < 0) fail('no </body> to insert the WASM block before');
-const samplesB64 = samplePartsGzip().toString('base64');
 // Brotli WASM for the package codec (M5), the same way.
 const brotli = readFileSync(fileURLToPath(new URL('../node_modules/brotli-wasm/pkg.web/brotli_wasm_bg.wasm', import.meta.url)));
 const brotliB64 = gzipSync(brotli, { level: 9 }).toString('base64');
@@ -74,7 +73,8 @@ const engines =
 // The export template (M7): the same app without the test parts. HTML exports are this file with a
 // package block added; the hosted site serves it so the app there can export too.
 const template = html.slice(0, bodyEnd) + engines + html.slice(bodyEnd);
-html = html.slice(0, bodyEnd) + engines + `<script type="application/octet-stream" id="sample-parts">${samplesB64}</script>\n` + html.slice(bodyEnd);
+// The Test parts menu list only; the files load by URL from test-parts/ beside the page.
+html = html.slice(0, bodyEnd) + engines + `<script type="application/json" id="sample-parts">${samplesJson().replace(/</g, '\\u003c')}</script>\n` + html.slice(bodyEnd);
 
 const outPath = join(dir, OUT_NAME);
 writeFileSync(outPath, html);

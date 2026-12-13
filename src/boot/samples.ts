@@ -1,8 +1,9 @@
 /**
- * Test parts carried inside the app for manual QA (see scripts/sample-parts.mjs).
- * Unpacked on first use; each opens through the normal file path, exactly like a dropped file.
+ * Test parts for manual QA (the header's Test parts menu). Only the list is in the app; each file
+ * loads by URL from test-parts/ next to the PartView page, as a linked file (M13), so the parts
+ * don't add to the app's size. HTML exports carry no list, so they have no menu.
  */
-import samplesUrl from 'virtual:sample-parts';
+import list from 'virtual:sample-parts';
 
 export interface SamplePart {
   name: string;
@@ -14,62 +15,31 @@ export interface SamplePart {
   with?: string[];
 }
 
-interface Packed {
-  files: Record<string, string>;
-  parts: SamplePart[];
-}
+/** The folder the test files sit in, next to the page. */
+export const SAMPLE_DIR = 'test-parts';
 
-let files: Record<string, string> = {};
-
-let loading: Promise<SamplePart[]> | null = null;
-
-async function gunzipToText(bytes: Uint8Array): Promise<string> {
-  const buf = await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  return bytesToLatin1(new Uint8Array(buf));
-}
-
-/** Bytes → a string with one char per byte. (TextDecoder('latin1') is really windows-1252, which
- * changes bytes 0x80–0x9F and so corrupts binary files such as JPEGs.) */
-function bytesToLatin1(b: Uint8Array): string {
-  let s = '';
-  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
-  return s;
-}
+let parts: SamplePart[] | null = null;
 
 export function loadSamples(): Promise<SamplePart[]> {
-  loading ??= (async () => {
-    let bytes: Uint8Array;
-    if (samplesUrl) {
-      const res = await fetch(new URL(samplesUrl, document.baseURI));
-      bytes = new Uint8Array(await res.arrayBuffer());
-      if (!(bytes[0] === 0x1f && bytes[1] === 0x8b)) return unpack(JSON.parse(bytesToLatin1(bytes)) as Packed);
-    } else {
-      const b64 = document.getElementById('sample-parts')?.textContent?.trim();
-      if (!b64) return [];
-      bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  if (!parts) {
+    if (list) parts = list as SamplePart[];
+    else {
+      const json = document.getElementById('sample-parts')?.textContent?.trim();
+      try {
+        parts = json ? (JSON.parse(json) as SamplePart[]) : [];
+      } catch {
+        parts = [];
+      }
     }
-    return unpack(JSON.parse(await gunzipToText(bytes)) as Packed);
-  })();
-  loading.catch(() => (loading = null));
-  return loading;
-}
-
-function unpack(p: Packed): SamplePart[] {
-  files = p.files;
-  return p.parts;
+  }
+  return Promise.resolve(parts);
 }
 
 const baseName = (n: string) => n.slice(n.lastIndexOf('/') + 1);
 
-function fileOf(name: string): File {
-  const text = files[name] ?? '';
-  const bytes = Uint8Array.from(text, (c) => c.charCodeAt(0));
-  return new File([bytes], baseName(name), { type: 'application/octet-stream' });
-}
-
-/** A sample as Files (the part, then its prints), so it takes the same path as dropped files. */
-export function sampleFiles(p: SamplePart): File[] {
-  return [p.name, ...(p.with ?? [])].map(fileOf);
+/** The links a sample opens (the part, then its prints): test-parts/<name>, each part encoded. */
+export function sampleLinks(p: SamplePart): string[] {
+  return [p.name, ...(p.with ?? [])].map((n) => `${SAMPLE_DIR}/${n.split('/').map(encodeURIComponent).join('/')}`);
 }
 
 /** The test id of a sample's menu button. */

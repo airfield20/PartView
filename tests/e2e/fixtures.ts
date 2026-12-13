@@ -4,7 +4,8 @@ import { dirname, resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-export const SINGLE_FILE_URL = 'file://' + resolve(root, 'dist-single/cad-share-viewer.html');
+/** The single-file app as deployed: on a static server, with test-parts/ beside it (site/). */
+export const SINGLE_FILE_URL = 'http://127.0.0.1:4174/PartView.PartView.html';
 export const STEP_FILE = resolve(root, 'test-files/cube_hole_AP214IS.step');
 
 /** Both build outputs, tested with the same steps. */
@@ -37,7 +38,7 @@ export const test = base.extend<Fixtures>({
     const blocked: string[] = [];
     await context.route('**/*', (route) => {
       const url = new URL(route.request().url());
-      const own = url.protocol === 'file:' || url.protocol === 'data:' || url.protocol === 'blob:' || url.host === '127.0.0.1:4173';
+      const own = url.protocol === 'file:' || url.protocol === 'data:' || url.protocol === 'blob:' || url.host === '127.0.0.1:4173' || url.host === '127.0.0.1:4174';
       if (own) return route.continue();
       blocked.push(url.href);
       return route.abort('blockedbyclient');

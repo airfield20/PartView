@@ -191,3 +191,27 @@ test.describe('single-file build · files by URL (M13)', () => {
     writeFileSync(test.info().outputPath('3d.png'), png3d.bytes);
   });
 });
+
+test('test parts load by URL from test-parts/ beside the app, and the app carries no STEP data', async ({ page }) => {
+  const html = readFileSync(join(root, 'site/PartView.PartView.html'), 'latin1');
+  // Only the menu list is inside the app: a small JSON block, no file data.
+  const block = /<script type="application\/json" id="sample-parts">([\s\S]*?)<\/script>/.exec(html);
+  expect(block).not.toBeNull();
+  expect(block![1].length).toBeLessThan(10_000);
+  expect(JSON.parse(block![1]).length).toBeGreaterThan(10);
+  await page.goto('http://127.0.0.1:4174/PartView.PartView.html');
+  await ready(page);
+  await page.getByTestId('test-parts-toggle').click();
+  await page.getByTestId('sample-flange-with-prints').click();
+  await modelShown(page);
+  await expect.poll(async () => (await state(page)).manifest.files.length, { timeout: 30_000 }).toBe(5);
+  const files = (await state(page)).manifest.files;
+  expect(files.map((f: any) => f.url)).toEqual([
+    'test-parts/flange_mm_AP242.step',
+    'test-parts/prints/flange_drawing.pdf',
+    'test-parts/prints/flange_drawing.dxf',
+    'test-parts/prints/flange_print.jpg',
+    'test-parts/prints/Flange%20drawing.drawing.json',
+  ]);
+  expect(files[4].name).toBe('Flange drawing.drawing.json');
+});

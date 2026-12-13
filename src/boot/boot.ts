@@ -204,17 +204,30 @@ const linkOf = new WeakMap<File, { url: string; fp: string }>();
  * part, a print joins it), but stays linked: shares point at the link instead of packing the file.
  */
 export async function addByUrl(link: string, deps: BootDeps): Promise<boolean> {
-  if (!linkOk(link)) {
-    deps.store.dispatch({ type: 'notice/shown', notice: { id: 'link-bad', level: 'error', text: `"${link}" isn't a web address PartView can load.`, ttlMs: 8000 } });
+  return openLinks([link], deps);
+}
+
+/**
+ * Open files from their exact links, together (a part and its prints), as linked files. Each one
+ * that can't be loaded says so; the others still open. True when all of them loaded.
+ */
+export async function openLinks(links: string[], deps: BootDeps): Promise<boolean> {
+  const bad = links.find((l) => !linkOk(l));
+  if (bad !== undefined) {
+    deps.store.dispatch({ type: 'notice/shown', notice: { id: 'link-bad', level: 'error', text: `"${bad}" isn't a web address PartView can load.`, ttlMs: 8000 } });
     return false;
   }
-  const name = nameOfLink(link);
-  const data = await fetchLink(link, name, deps);
-  if (!data) return false;
-  const file = new File([data as BlobPart], name, { type: 'application/octet-stream' });
-  linkOf.set(file, { url: link, fp: fingerprint(data) });
-  await openFiles([file], deps);
-  return true;
+  const files: File[] = [];
+  for (const link of links) {
+    const name = nameOfLink(link);
+    const data = await fetchLink(link, name, deps);
+    if (!data) continue;
+    const file = new File([data as BlobPart], name, { type: 'application/octet-stream' });
+    linkOf.set(file, { url: link, fp: fingerprint(data) });
+    files.push(file);
+  }
+  if (files.length) await openFiles(files, deps);
+  return files.length === links.length;
 }
 
 /** The loading task of each file, so removing a file can cancel its import. */

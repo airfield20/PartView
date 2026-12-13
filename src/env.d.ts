@@ -12,8 +12,9 @@ declare module 'virtual:occt-wasm' {
 
 /** URL of the packed test parts (hosted build, dev server), or null in the single-file build. */
 declare module 'virtual:sample-parts' {
-  const url: string | null;
-  export default url;
+  /** The Test parts list (dev server), or null: read from the page's JSON block (single-file build). */
+  const list: unknown[] | null;
+  export default list;
 }
 
 /** URL of the gzipped Brotli WASM (hosted build, dev server), or null in the single-file build. */

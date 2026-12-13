@@ -4,19 +4,40 @@
 
 Everything produced so far for the CAD Share Viewer: a static web app that lets a CAD designer send a machinist a STEP model, prints and dimension callouts as one link or one HTML file, measured on a phone at the machine.
 
-Snapshot date: 2026-12-10.
+Snapshot date: 2026-12-13.
 
-## App (current milestone: M9 prints; order now M7 → M8 → M9 → M11 → M6 → M10 → M12 → M13)
+## Publish on GitHub Pages
+
+The repo builds and publishes itself with GitHub Actions (`.github/workflows/pages.yml`):
+
+1. Push this repo to GitHub (branch `main`).
+2. In the repo on GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+3. Every push to `main` runs **Publish to GitHub Pages** (Actions tab): `npm ci`, type check, `npm run build:single`, then publishes `site/`.
+   You can also run it by hand from the Actions tab (Run workflow).
+
+What gets published (`site/`, made by `scripts/make-site.mjs`):
+
+| Path | What it is |
+| --- | --- |
+| `index.html`, `assets/` | Home page (source: `site-src/`) |
+| `PartView.PartView.html` | The app: one HTML file |
+| `test-parts/` | Files for the app's Test parts menu, loaded by URL (copied from `test-files/`) |
+| `.nojekyll` | Tells GitHub Pages to serve files as they are |
+
+The home page screenshots come from the real app: `npm run build && node tools/site-shots.mjs` (rewrites `site-src/assets/*.jpg`).
+
+## App (milestones done: M1–M5, M7–M9, M11, M13, section plane from M12; next: M6, M10, rest of M12)
 
 Requires Node 22.
 
 ```bash
 npm install
 npm run dev            # dev server (CSP off for HMR; long-task badge on)
-npm run build          # dist/ (hosted site) + dist-single/cad-share-viewer.html (works from file://)
+npm run build          # dist/ (hosted site) + dist-single/cad-share-viewer.html + site/ (GitHub Pages folder)
+npm run build:single   # just the one-file app and site/ (what GitHub Actions runs)
 npm run check:urls     # fails on any external URL in the builds
 npm run test:unit      # Vitest
-npm run test:e2e       # Playwright: Chromium, Firefox, WebKit, phone; both builds; other hosts blocked (~13 min on 2 cores)
+npm run test:e2e       # Playwright, against site/ served at http://127.0.0.1:4174 (scripts/serve-static.mjs), other hosts blocked
 npm run test:e2e:quick # one build (single file), desktop Chromium only; add spec paths to run just those
 npm run test:e2e:phone # one build (single file), phone only
 E2E_TARGET=hosted npx playwright test --project=chromium   # the other build

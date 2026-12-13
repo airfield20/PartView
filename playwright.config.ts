@@ -24,16 +24,12 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     trace: 'retain-on-failure',
   },
-  // A server only for the hosted build, which is no longer tested by default (PartView ships as one HTML file).
-  ...(process.env.E2E_TARGET === 'hosted'
-    ? {
-        webServer: {
-          command: 'npx vite preview --outDir dist --host 127.0.0.1 --port 4173 --strictPort',
-          url: 'http://127.0.0.1:4173',
-          reuseExistingServer: !process.env.CI,
-        },
-      }
-    : {}),
+  // The single-file app is tested as deployed: on a static server, next to its test-parts/ folder
+  // (site/, made by the build). The hosted build is tested only with E2E_TARGET=hosted.
+  webServer:
+    process.env.E2E_TARGET === 'hosted'
+      ? { command: 'npx vite preview --outDir dist --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173', reuseExistingServer: !process.env.CI }
+      : { command: 'node scripts/serve-static.mjs site 4174', url: 'http://127.0.0.1:4174/PartView.PartView.html', reuseExistingServer: !process.env.CI },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: chromiumLaunch } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },

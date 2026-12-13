@@ -1,0 +1,54 @@
+# Builds PartView and publishes the website (home page, the one-file app, test parts) to GitHub Pages.
+# One-time setup in the GitHub repo: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+name: Publish to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One publish at a time; a newer push replaces a queued one.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Build the app and the site folder
+        # vite single-file build → dist-single/, then scripts/make-site.mjs → site/
+        run: npm run build:single
+      - name: Check the site
+        run: |
+          test -f site/index.html
+          test -f site/PartView.PartView.html
+          test -d site/test-parts
+          ls -la site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

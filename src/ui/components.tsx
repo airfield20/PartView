@@ -28,8 +28,8 @@ import { SharePanel } from './SharePanel';
 import { AuthorPanel, CalloutEditor, CalloutStrip, NotepadBox, ViewsMenu, calloutLabel, calloutName } from './Callouts';
 import { pickSource, viewerRef as sharedViewerRef } from './viewerRef';
 import { addNoteAt, calloutAction, showCallout } from '../callouts/actions';
-import { loadSamples, sampleFiles, sampleKey, type SamplePart } from '../boot/samples';
-import { openFiles, removeFile } from '../boot/boot';
+import { loadSamples, sampleLinks, sampleKey, type SamplePart } from '../boot/samples';
+import { openFiles, openLinks, removeFile } from '../boot/boot';
 import type { ImporterRegistry } from '../importers/registry';
 import { Viewer, webgl2Available } from '../viewer/viewer';
 import type { PerfMonitor } from '../perf/longTasks';
@@ -116,7 +116,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
 
   return (
     <div class="app">
-      <TopBar onOpen={(f) => add(f)} onPick={() => fileInput.current?.click()} onShare={() => setShareOpen(true)} />
+      <TopBar onPick={() => fileInput.current?.click()} onShare={() => setShareOpen(true)} />
       <WorkspaceTabs />
       <ChangedBanner />
       <main class={`main${showPrint ? (showModel ? ' split' : ' print-only') : ''}`}>
@@ -194,7 +194,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   );
 }
 
-function TopBar({ onOpen, onPick, onShare }: { onOpen: (files: File[]) => void; onPick: () => void; onShare: () => void }) {
+function TopBar({ onPick, onShare }: { onPick: () => void; onShare: () => void }) {
   const canShare = useStore((s) => shownModelId(s) !== null || s.manifest.files.some((f) => s.loaded[f.id]?.status === 'ready'));
   const title = useStore(displayTitle);
   const mode = useStore((s) => s.mode);
@@ -225,7 +225,7 @@ function TopBar({ onOpen, onPick, onShare }: { onOpen: (files: File[]) => void; 
             <span class="btn-label">Share</span>
           </button>
           <CalloutsButton />
-          <TestPartsMenu onOpen={onOpen} />
+          <TestPartsMenu />
         </div>
       ) : (
         <div class="header-actions">
@@ -623,7 +623,7 @@ function FileCard() {
 }
 
 /** Temporary (manual QA only, removed in the final version): the built-in test parts, in a header dropdown. */
-function TestPartsMenu({ onOpen }: { onOpen: (files: File[]) => void }) {
+function TestPartsMenu() {
   const [open, setOpen] = useState(false);
   const [available, setAvailable] = useState(true);
   const root = useRef<HTMLDivElement>(null);
@@ -650,13 +650,13 @@ function TestPartsMenu({ onOpen }: { onOpen: (files: File[]) => void }) {
       </button>
       <div class="test-menu-panel" hidden={!open} data-testid="test-parts-menu">
         <TestParts
-          onOpen={(f) => {
+          onOpen={(links) => {
             setOpen(false);
-            onOpen(f);
+            void openLinks(links, { store, importers: importersRef.current! });
           }}
         />
         <p class="build-info" data-testid="build-info">
-          Milestone M9 · {__BUILD_TARGET__} build · v{__APP_VERSION__} · test parts are temporary
+          Milestone M13 · {__BUILD_TARGET__} build · v{__APP_VERSION__} · test parts load from the test-parts folder next to this page
         </p>
       </div>
     </div>
@@ -664,7 +664,7 @@ function TestPartsMenu({ onOpen }: { onOpen: (files: File[]) => void }) {
 }
 
 /** Test parts carried inside the app, for manual QA: one tap opens one, like a dropped file. */
-function TestParts({ onOpen }: { onOpen: (files: File[]) => void }) {
+function TestParts({ onOpen }: { onOpen: (links: string[]) => void }) {
   const [parts, setParts] = useState<SamplePart[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -681,7 +681,7 @@ function TestParts({ onOpen }: { onOpen: (files: File[]) => void }) {
           {parts
             .filter((p) => p.group === g)
             .map((p) => (
-              <button type="button" class="test-part" key={sampleKey(p)} onClick={() => onOpen(sampleFiles(p))} data-testid={`sample-${sampleKey(p)}`}>
+              <button type="button" class="test-part" key={sampleKey(p)} onClick={() => onOpen(sampleLinks(p))} data-testid={`sample-${sampleKey(p)}`}>
                 <span class="test-part-label">{p.label}</span>
                 <span class="test-part-name">{[p.name, ...(p.with ?? [])].map((n) => n.slice(n.lastIndexOf('/') + 1)).join(' + ')}</span>
               </button>
