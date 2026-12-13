@@ -4,7 +4,7 @@
 
 <h1 align="center">PartView</h1>
 
-<p align="center"><b>Send the part itself. Skip the screenshot.</b></p>
+<p align="center"><b>Model, prints, callouts. One file, any browser.</b></p>
 
 <p align="center">
   PartView opens STEP models and prints in any browser. Your machinist measures what they need,<br>
