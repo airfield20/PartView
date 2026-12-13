@@ -25,7 +25,7 @@
 
 ## Measure it the way you'll machine it
 
-Real geometry from the STEP file, not a mesh guess. Tap a hole, an edge or two faces and read the number.
+Real geometry straight from the STEP file. Tap a hole, an edge or two faces and read the number.
 
 <img src="site-src/assets/phone-legs.jpg" width="300" align="right" alt="PartView on a phone measuring from a sharp corner, with X, Y and Z distances in red, green and blue">
 
