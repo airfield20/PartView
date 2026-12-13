@@ -33,6 +33,7 @@ Real geometry from the STEP file, not a mesh guess. Tap a hole, an edge or two f
 - **Point to point** with separate ΔX, ΔY and ΔZ legs.
 - **Holes, patterns, fillets, angles** and face-to-face distances.
 - **Readings from the zero you set**, in mm or inches.
+- **Built for the shop floor:** works with a finger, a mouse or an S Pen.
 
 <br clear="right">
 

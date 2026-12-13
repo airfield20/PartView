@@ -1,0 +1,187 @@
+# PartView: handover for Claude Code
+
+This file is the project handover. It's read at the start of every session. It covers what PartView is, how the product owner works, what's built, what's next, and how to build and test without wasting time.
+
+Last updated: 2026-12-13 (handover from Claude in the claude.ai app, commit after `ec3bb40`).
+
+---
+
+## 1. What PartView is
+
+PartView (free forever) was formerly called "CAD Share Viewer"; the npm package name `cad-share-viewer` and some code names still use the old name. It's a static, serverless web app. A CAD designer sends a machinist a STEP model, prints (PDF, DXF, images) and dimension callouts as **one link or one HTML file**. The machinist measures the part in the browser, including on a phone at the machine.
+
+- **Deployed as one HTML file** (`PartView.PartView.html`, about 12.9 MB) on a static file server. The product owner's first deployment is GitHub Pages, built by GitHub Actions from this repo (see §6).
+- **No backend.** Shares put the whole package (Brotli-compressed, base64url) in the URL fragment, or in an exported HTML file.
+- **Spec:** `spec/CAD Share Viewer - Spec.md`.
+- **Development plan:** `plan/CAD Share Viewer - Development Plan.md`, with milestones M0–M13.
+- **Implementation log:** `docs/IMPLEMENTED.md` has a detailed per-milestone record of what was built and why. Read it before changing a feature.
+
+---
+
+## 2. Working with the product owner (standing rules: follow these)
+
+**Delivering work**
+- After every milestone or fix, deliver a **single HTML file** for manual testing, with the test parts working. The owner won't unzip or upload files to test.
+- Along with it, give a short **test list** (numbered steps) and **QA questions**, asked as tap-to-answer choices if your interface has them, otherwise as a short list.
+- Keep summaries short.
+- **Every HTML file you deliver, and every HTML export the app makes, must end in `.PartView.html`.**
+- Since test parts now load by URL (§5), the owner tests on the GitHub Pages site, or on a local static server running `site/`.
+
+**Testing time (the owner is strict about this)**
+- **Do not run the full e2e suite before delivering.** Run only the tests for the features you changed, unless the owner asks for more. The full desktop suite is about 6.5 minutes and the phone suite about 4 minutes on 2 cores, which the owner considers far too long.
+- **Never run two Playwright runs at the same time** on this kind of machine. They fight over the CPU, slow both down, and cause flaky failures.
+- Run unit tests by file (`npx vitest run tests/unit/<file>`), not the whole suite, when only one area changed.
+- **No tests for the "hosted" build.** PartView ships as the single file only, so `E2E_TARGET=hosted` stays off.
+
+**Git**
+- Commit locally; **don't push** unless asked.
+- Commit as `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`.
+- End every commit message with the attribution trailer your environment provides. If it provides none, use `Co-Authored-By: Claude <noreply@anthropic.com>`.
+- The previous trailers were `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` and `Claude-Session: https://claude.ai/code/session_01UL5SMiiwzEmNtE2oLVG86Y`.
+
+**Product decisions to respect**
+- **Large models:** always show the **real model and only the real model**. No decimation and no bounding-box preview; a longer load is fine.
+- **Titles:** the page title reads `3D Model Author View - <name>` or `3D Model Machinist View - <name>`. File sizes are shown in short form.
+- **One part at a time:** a STEP plus its prints. Opening a new STEP starts a new part.
+- **Linked files (M13):** use the link **exactly as typed**, with no default path; the Add button is disabled while the field is empty.
+  - If a file can't be loaded, **just say so**: no "pick from your device" fallback.
+  - If a linked file changes, hide the callouts on it and say why. **Use new file** (Author mode) marks those callouts Outdated until each is edited or marked correct.
+  - The **Pack linked files inside** checkbox must always explain exactly what it does to the share.
+- **S Pen:**
+  - The side button deselects everything, whether the pen touches the screen or hovers over it.
+  - Pressing it from a distance uses an opt-in device setting. It relies on Air actions sending media controls, with PartView holding the media session through a silent audio loop.
+  - This hasn't been checked on a real Galaxy phone.
+- **Callouts:** the balloon shows the callout's name, which defaults to its type plus its value. Balloons can be dragged in 3D and 2D, and edited and deleted from the cards.
+  - On drawings made from the model, callouts show as plain text boxes.
+  - On uploaded prints, a callout shows only its number.
+
+---
+
+## 3. Status
+
+| Milestone | Status |
+| --- | --- |
+| M0 spikes, M1 skeleton, M2 STEP, M3 picking, M4 measuring, M5 package/links | done |
+| M7 HTML export, M8 callouts/notes, M9 prints | done (M9 passed QA) |
+| M11 shop-floor UX (without large-model work) | done |
+| M13 files by URL | done, delivered 2026-12-11. The owner tested the section plane and approved; M13 is being tested on GitHub Pages. |
+| M12: section plane only | done and tested by the owner |
+| **M6 password encryption** | **next** |
+| M10 machinist replies | after M6 |
+| M12 rest: `/embed` route, QR channel, data-URI embeds | after M10 |
+
+Built on request outside the plan:
+- branding: icon, title, themes (dark, light, shop, blueprint, mono, hacker, custom)
+- callout names, editing and deleting; draggable balloons; hole patterns
+- sharp corner for radii (where the two lines meet), kept as a point
+- Point↔Point with red ΔX, green ΔY and blue ΔZ legs, signed
+- zero point (Author mode)
+- phone result bar
+- device settings: keep the screen on, big buttons, S Pen
+- download any file, plus pictures of the 3D view and drawings as PNG or PDF
+- the home page and GitHub Pages setup
+
+**Open QA (not answered yet):** the M11 "Keep screen on" and "Shop theme / Big buttons" settings; S Pen on a real phone; whether M13 works on GitHub Pages.
+
+### M6: what the plan asks for
+- AES-256-GCM with PBKDF2-HMAC-SHA256 (600,000 iterations); the salt and IV go in the package header (`src/codec/header.ts`, `container.ts`).
+- A password field in the Share panel, **on by default**, that can be switched off, with a strength meter.
+- A password prompt before decoding, with a clear wrong-password message.
+- Encryption test vectors added to `test-files/golden/` (never regenerate existing vectors).
+- Every M5 link must still open.
+- **Watch out:** `crypto.subtle` exists only in secure contexts (https, localhost). An http static server has no WebCrypto. Decide with the owner whether to accept that (GitHub Pages is https) or ship a JS fallback.
+- Linked files (M13) aren't encrypted, by the owner's decision ("no encryption right now"). Ask whether M6 should cover them.
+
+### M10: what the plan asks for
+- A Reply tool in View mode: notes on the model or a print, pinned measurements, replies to a specific callout, and a name or initials field.
+- **Send reply** produces a complete package (original plus replies) through the same Share panel, encrypted with the original password by default.
+- Replies show in a distinct colour, the designer can answer, and replies stack.
+- `manifest.replies` already exists in the store and codec.
+
+---
+
+## 4. Commands
+
+Requires Node 22. Playwright uses an installed Chrome via `PW_CHROME_PATH` (for example `/usr/bin/google-chrome`); Firefox and WebKit projects exist but aren't installed or used.
+
+```bash
+npm install
+npm run dev                 # dev server; serves test-parts/ from test-files/
+npm run typecheck
+npm run build:single        # dist-single/cad-share-viewer.html + site/ (what GitHub Actions runs)
+npm run build               # also builds the hosted dist/ (not deployed)
+npx vitest run tests/unit/measure.test.ts             # one unit file
+PW_CHROME_PATH=/usr/bin/google-chrome npx playwright test --project=chromium tests/e2e/section.spec.ts
+PW_CHROME_PATH=/usr/bin/google-chrome npx playwright test --project=mobile-chromium tests/e2e/section.spec.ts
+PW_CHROME_PATH=/usr/bin/google-chrome node tools/site-shots.mjs   # re-take home page screenshots (after a build)
+node scripts/serve-static.mjs site 4174                # serve site/ locally
+```
+
+**Build before running e2e:** the tests load `site/PartView.PartView.html`, so run `npm run build:single` after changing source.
+
+E2E runs against `site/`, served at `http://127.0.0.1:4174` (Playwright starts `scripts/serve-static.mjs`). Any other host is blocked by the `blocked` fixture.
+
+Test hooks on `window`: `__csvViewer` (the main Viewer) and `__csvStore` (the store).
+
+---
+
+## 5. Architecture map
+
+**Stack:** Vite 7, TypeScript strict, Preact, three.js 0.180 (LineSegments2/LineMaterial fat lines), Vitest, Playwright. OpenCascade (`replicad-opencascadejs`) runs in a worker. Brotli is WASM.
+
+**The single-file build**
+- `vite build --mode single`, then `scripts/finalize-single.mjs`.
+- That step inlines the workers and embeds the WASM as gzip+base64 `<script>` blocks.
+- It also embeds the Test parts **list only** as `<script type="application/json" id="sample-parts">`; HTML exports remove this block, so exports have no menu.
+- It writes `dist/viewer-template.html`, the template HTML exports start from.
+- `scripts/make-site.mjs` then builds `site/`: `index.html` and `assets/` from `site-src/`, `PartView.PartView.html`, `test-parts/` (copied from `test-files/` per `scripts/sample-parts.mjs`), and `.nojekyll`.
+- The CSP in `index.html` sets `connect-src 'self' https: blob: data:`.
+
+**Where things live**
+
+| Area | Files |
+| --- | --- |
+| Boot, file opening, linked files | `src/boot/boot.ts`: `openFiles`, `openOneFile`, `openLinks`/`addByUrl`, `fetchLink` (progress, `cache:'no-cache'`), package decode and load, fingerprint check. `src/boot/samples.ts` holds the Test parts list and links (`test-parts/<encoded path>`). |
+| Store | `src/store/state.ts` (one reducer, all actions, `shownCallouts` selector), `store.ts` (`useStore`), `content.ts` (file bytes by id), `tasks.ts`. |
+| Package format | `src/codec/*`: manifest JSON (`manifestJson`/`parseManifest`), container and header, Brotli via worker. Golden vectors are in `test-files/golden/`. |
+| Viewer | `src/viewer/viewer.ts`, one big class. It covers: scene, picking (vertex, edge, face, and kept `point`), dimensions, callout balloons, loupe, the zero marker, kept points, drawing style, palette, and the **section plane**. With a section, rendering takes two passes: pass one clips and counts in the stencil; pass two, unclipped, draws the cap and helpers. `stencil: true` must stay on, and the background is suspended in pass two. `viewerOfCanvas` maps each canvas to its viewer for picture export. |
+| Geometry and measuring | `src/geometry/brep.ts` (B-rep `Geometry`: faces, edges, vertices, bbox). `src/measure/measure.ts` holds pure measuring functions: `smartMeasure`, `pointToPointMeasure` with `deltaLegs`, `sharpCorner`, zero-point helpers, hole patterns, and more. |
+| Tools | `src/tools/registry.ts`: `TOOLS`, `applyPick`, `promptFor`, `resultFor`, `complete()`. Tool flags: `done`, `authorOnly`. |
+| Callouts | `src/callouts/model.ts` (`Callout`, with `name`, `pin`, `on3d`, `balloon`, `outdated`, plus `calloutOnFile`). `actions.ts` handles add, pin and edit. |
+| Prints | `src/prints/*`: PDF (pdf.js), DXF (parse, sheet, measuring), drawings made from the model (`drawing.ts`). |
+| Share and export | `src/ui/SharePanel.tsx` (tiles, **Pack linked files inside** with its explanation), `src/share/htmlExport.ts`, `tiers.ts`. `src/share/exportView.ts` rasterizes the DOM, WebGL canvases and SVG into PNG or a one-page Flate PDF. `fingerprint.ts` holds `fingerprint` (size plus cyrb53, since there's no `crypto.subtle` on http), `linkOk` and `nameOfLink`. |
+| UI | `src/ui/components.tsx` (App, TopBar, file card, ViewerPane, Test parts menu, effect hooks such as `useZeroPoint`/`useKeptPoints`/`useBrandEffects`/`useDeviceEffects`). `MeasurePanel.tsx` (result card), `Callouts.tsx` (strip, author panel, editor, Outdated badge, Mark correct), `FilesPanel.tsx` (Files panel, Add by URL, downloads, changed banner), `Section.tsx`, `DrawingPane.tsx`, `PrintArea.tsx`/`PrintPane.tsx`, `DisplayMenu.tsx` (with device settings), `device.ts` (wake lock, gloves, S Pen), `loupe.ts`, `theme.ts`/`brand.ts`, `styles.css` (one large stylesheet with many phone `@media` overrides; check them all when moving a control). |
+| Home page | `site-src/index.html` (static, inline CSS, system fonts, black/white/blue). Screenshots: `tools/site-shots.mjs` writes `site-src/assets/*.jpg`. |
+| CI | `.github/workflows/pages.yml`: on push to `main`, runs `npm ci`, typecheck, `build:single`, then publishes `site/` to Pages. One-time setup: Settings → Pages → Source: GitHub Actions. |
+
+**Package/manifest fields added after M5:** `brand`, `origin`, `defaultView`; files carry `url` and `fp`; callouts carry `pin`, `on3d`, `balloon`, `name`, `outdated`; plus `replies` and `notepad`.
+
+**Test parts:** `scripts/sample-parts.mjs` lists them. They include `measure/rounded_plate_mm.step` (a 60×40×10 plate with R5 corners, made by `tools/make_rounded_plate.py`) and the flange with prints (`test-files/prints/*`, made by `tools/m9_make_prints.py`). The Python tools need OCP (`pip install cadquery-ocp`).
+
+---
+
+## 6. Gotchas learned the hard way
+
+- three.js clears the screen on every render when `scene.background` is a Color, even with `autoClear = false`. Multi-pass rendering must null the background for later passes.
+- Recent three.js creates WebGLRenderer without a stencil buffer; set `stencil: true`. Render targets need `stencilBuffer: true` too.
+- `Mesh.raycast` with a FrontSide material ignores back faces. The section's cap test uses the BackSide stencil meshes.
+- On a pen `pointerup`, `button` names the button that was **released** (2 for the S Pen). Don't treat it as a press.
+- `crypto.subtle` doesn't exist on plain-http pages.
+- The app code contains the string `ISO-10303-21` (STEP detection), so don't search the HTML for it to prove no STEP data is embedded.
+- dxf-parser's logger writes to localStorage; `src/shims/loglevel.ts` replaces it.
+- Phone layout:
+  - The result card sits at the top as a slim bar.
+  - `.fit-row` (Section and Fit) stays at z-index 5, and goes to 8 only while the section panel is open, so it doesn't cover the result card.
+  - The section panel docks above the tool strip on phones.
+- One e2e test (`shopfloor.spec.ts`, "kept point… legs") flaked once on desktop and passed 4 out of 4 on repeat.
+
+---
+
+## 7. Delivery checklist (per change)
+
+1. Implement, then `npm run typecheck`.
+2. Run unit tests for the touched area only.
+3. `npm run build:single`, then the e2e specs for the touched features, on `chromium` and then `mobile-chromium` (never at the same time).
+4. Update `docs/IMPLEMENTED.md` with a short section.
+5. Commit (see §2).
+6. Deliver `site/PartView.PartView.html` renamed to `PartView-<what>.PartView.html`, with a numbered test list and QA questions.
