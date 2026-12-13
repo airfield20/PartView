@@ -17,6 +17,8 @@ const ALLOWED = [
   // pdf.js: dummy bases for new URL() when checking whether a link is well formed, never fetched.
   /^https:\/\/foo\.bar$/,
   /^http:\/\/example\.com$/,
+  // Files panel: placeholder text of the Add by URL field (the owner's GitHub Pages flange), never fetched.
+  /^https:\/\/airfield20\.github\.io\/PartView\/test-parts\/flange_mm_AP242\.step$/,
 ];
 const TEXT_EXT = /\.(html?|m?js|css|json|svg|txt|map|webmanifest|xml)$/i;
 // Absolute http(s) URLs and protocol-relative URLs with a host ("//cdn.example.com/...").

@@ -153,7 +153,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                 inputMode="url"
                 autoComplete="off"
                 spellcheck={false}
-                placeholder="flange.step  or  https://example.com/flange.step"
+                placeholder="flange.step  or  https://airfield20.github.io/PartView/test-parts/flange_mm_AP242.step"
                 value={link}
                 onInput={(e) => setLink(e.currentTarget.value)}
                 data-testid="add-url-input"
