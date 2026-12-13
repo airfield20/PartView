@@ -48,9 +48,9 @@ const callouts = (page, list) =>
   const page = await open(ctx, 'flange-with-prints');
   await page.waitForFunction(() => globalThis.__csvStore.getState().manifest.files.length === 5, null, { timeout: 60_000 });
   await callouts(page, [
-    { at: [0, 0, 12], name: 'Ø50 bore, H7', off: [60, -70] },
+    { at: [-20, 0, 12], name: 'Ø40 bore, H7', off: [60, -70] },
     { at: [37.5, 0, 12], name: '6× Ø8 countersunk, 90°', off: [80, -40] },
-    { at: [50, 0, 6], name: 'Break all edges 0.5', off: [70, 50] },
+    { at: [50, 0, 6], name: 'Break all edges 0.2 max', off: [70, 50] },
   ]);
   const pdf = (await page.evaluate(() => globalThis.__csvStore.getState().manifest.files)).find((f) => f.type === 'pdf').id;
   await page.evaluate((pdf) => {
