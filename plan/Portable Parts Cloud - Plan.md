@@ -82,7 +82,8 @@ versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved ve
 ```
 
 - **Part IDs:** 22 random base62 characters (about 128 bits), so links can't be guessed. Link: `cloud.portable.parts/p/<id>`.
-- **R2 keys:** `parts/<part id>/v<n>.ppart.html`. Old versions are kept (Decision: how many).
+- **R2 keys:** `parts/<part id>/v<n>.ppart.html`.
+- **Version history (owner, 2026-12-14):** free accounts keep only the current version. Paid plans keep the last 10, plus any version the owner marks **Keep permanently**; kept versions count towards storage. `versions` gets a `pinned` flag.
 - **Delete:** marks the part deleted at once (the link stops working), then removes its R2 files after 30 days, so mistakes can be undone.
 
 ## 5. API (Worker)
@@ -104,9 +105,9 @@ versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved ve
 - The app's strict content security policy.
 - Session cookies: `HttpOnly`, `Secure`, `SameSite=Lax`.
 
-**Limits** (Decision: the numbers)
-- Largest part: suggested **50 MB** packed.
-- Storage per free account: suggested **1 GB**.
+**Limits** (owner, 2026-12-14)
+- Largest part: **50 MB** packed.
+- Storage per free account: **1 GB**.
 - Rate limits on uploads and on file reads per IP (Workers Rate Limiting).
 
 ## 6. Sign-in (Decision)
@@ -117,7 +118,9 @@ versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved ve
 | **Better Auth** (open-source library, runs in our Worker, users in D1) | No vendor; everything in our account | More code and more security work for us; email sign-in needs an email sender (Cloudflare Email Service) |
 | **Clerk** | The most polished ready-made screens | Free up to 50,000 users, then paid; another vendor |
 
-**Recommendation:** WorkOS AuthKit, with Google, Microsoft and GitHub sign-in plus email codes. It's the least code to secure and costs nothing at this size.
+The owner wants neither extra services nor security work of their own. Cloudflare has no sign-in product for the public (Cloudflare Access is for staff, priced per seat).
+
+**Recommendation:** **Better Auth with social sign-in only** (Google, Microsoft, GitHub), running in our Worker with users and sessions in D1. There's no extra vendor account, no passwords are stored and no emails are sent; the library handles the sign-in flows. Email sign-in can be added later if people without those accounts ask for it. (Decision: confirm.)
 
 ## 7. Changes to the app
 
@@ -159,7 +162,7 @@ src/cloud/                 the app's cloud client: save, list, open, sign-in sta
 | **5. Launch readiness** | Terms of Service, Privacy Policy, limits, abuse reporting, rate limits, backups, web-filter categorisation of the domain | Legal pages, the "Report this part" link, an admin script using `cf` to take a part down |
 | **6. Later** | Stored-file loader (`boot/v1.js`), payments and plans, separate files domain if needed, M10 replies | — |
 
-The home page's "Coming soon" stays until Phase 5. The Cloud links can point at a waitlist page until then (Decision).
+The home page's "Coming soon" stays until Phase 5. Until then, cloud.portable.parts shows a **coming-soon page** (owner, 2026-12-14).
 
 ## 10. Testing
 
@@ -195,8 +198,9 @@ The home page's "Coming soon" stays until Phase 5. The Cloud links can point at 
 
 ## 13. Decisions for the owner
 
-1. **Sign-in:** WorkOS AuthKit (recommended), Better Auth, or Clerk? Which sign-in methods?
-2. **Limits:** largest part (50 MB?) and free storage per account (1 GB?).
-3. **Version history:** keep every version, the last 10, or only the current one?
-4. **Before launch:** should the Cloud links lead to a waitlist page?
+1. **Sign-in:** confirm Better Auth with Google, Microsoft and GitHub sign-in (§6).
+2. ~~Limits~~: 50 MB per part, 1 GB per free account.
+3. ~~Version history~~: free, current only; paid, last 10 plus versions kept permanently.
+4. ~~Before launch~~: a coming-soon page at cloud.portable.parts.
 5. **Legal:** who is named as the service operator in the Terms and Privacy Policy (you personally, or a company)?
+6. **Paid plans:** the version rules assume paid plans exist; their price and limits are decided with payments (Phase 6).
