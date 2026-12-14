@@ -110,17 +110,19 @@ versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved ve
 - Storage per free account: **1 GB**.
 - Rate limits on uploads and on file reads per IP (Workers Rate Limiting).
 
-## 6. Sign-in (Decision)
+## 6. Sign-in: WorkOS AuthKit (owner, 2026-12-14)
 
-| Option | For | Against |
-| --- | --- | --- |
-| **WorkOS AuthKit** (hosted) | Free up to 1 million users. Ready-made sign-in pages with Google, Microsoft and GitHub, email codes, and MFA. We never store passwords. | Another vendor sees who signs in |
-| **Better Auth** (open-source library, runs in our Worker, users in D1) | No vendor; everything in our account | More code and more security work for us; email sign-in needs an email sender (Cloudflare Email Service) |
-| **Clerk** | The most polished ready-made screens | Free up to 50,000 users, then paid; another vendor |
+**Decided:** WorkOS AuthKit, so that security updates to sign-in are WorkOS's responsibility, not the owner's. (Better Auth, now owned by Vercel, is still a library we'd have to keep updated; Cloudflare has no sign-in product for the public.)
 
-The owner wants neither extra services nor security work of their own. Cloudflare has no sign-in product for the public (Cloudflare Access is for staff, priced per seat).
-
-**Recommendation:** **Better Auth with social sign-in only** (Google, Microsoft, GitHub), running in our Worker with users and sessions in D1. There's no extra vendor account, no passwords are stored and no emails are sent; the library handles the sign-in flows. Email sign-in can be added later if people without those accounts ask for it. (Decision: confirm.)
+- **Sign-in methods:** Google, Microsoft and GitHub, plus email codes (AuthKit sends them; no passwords stored anywhere). MFA available.
+- **Cost:** free up to 1 million monthly active users.
+- **How it fits:** the Worker redirects to AuthKit's hosted sign-in page, gets the user back with a code, exchanges it server-side, and sets its own `HttpOnly` session cookie. D1 stores only the WorkOS user ID, email and name.
+- **Our part:** a thin integration using WorkOS's official SDK (`@workos-inc/node`, which supports Workers), kept current by Dependabot.
+- **Owner setup (Phase 1):**
+  1. Create a WorkOS account and enable AuthKit.
+  2. Turn on Google, Microsoft and GitHub sign-in, and email codes. WorkOS's own app credentials work in testing; production needs our own Google, Microsoft and GitHub app registrations, which WorkOS's dashboard walks through.
+  3. Set the redirect URIs: `https://cloud.portable.parts/auth/callback` and the staging equivalent.
+  4. Give the API key and client ID to the Worker as secrets (`WORKOS_API_KEY`, `WORKOS_CLIENT_ID`, and a cookie password `WORKOS_COOKIE_PASSWORD`); they never go in the repo.
 
 ## 7. Changes to the app
 
@@ -154,7 +156,7 @@ src/cloud/                 the app's cloud client: save, list, open, sign-in sta
 
 | Phase | Delivers | Main work |
 | --- | --- | --- |
-| **0. Decisions** | Answers to the Decisions here | Sign-in choice, limits, version history, ToS owner details |
+| **0. Decisions** | Answers to the Decisions here | Done except the Terms owner and paid plans |
 | **1. Foundation** | `cloud-staging` running "hello", the D1 schema, the R2 bucket, sign-in working, deploy workflow, `cloud.portable.parts` attached | `cf init` in `cloud/`, the sign-in integration, the workflow and API token for Workers |
 | **2. Public and private parts** | Save to Cloud from the app, `/p/<id>` viewer, My parts, public/private, delete | The API, the template, the app's cloud client, Share panel tile, My parts page |
 | **3. Editing and versions** | Save new version under the same link, version list, restore | `PUT`, versions UI |
@@ -198,7 +200,7 @@ The home page's "Coming soon" stays until Phase 5. Until then, cloud.portable.pa
 
 ## 13. Decisions for the owner
 
-1. **Sign-in:** confirm Better Auth with Google, Microsoft and GitHub sign-in (§6).
+1. ~~Sign-in~~: WorkOS AuthKit (§6).
 2. ~~Limits~~: 50 MB per part, 1 GB per free account.
 3. ~~Version history~~: free, current only; paid, last 10 plus versions kept permanently.
 4. ~~Before launch~~: a coming-soon page at cloud.portable.parts.
