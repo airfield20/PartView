@@ -10,13 +10,13 @@ Items marked **Decision** need the owner's answer before or during that phase. E
 
 ## 1. What it does
 
-| Tier | Stored as | Who can open it | Search engines |
+| Kind of file | Stored as | Who can open it | Search engines |
 | --- | --- | --- | --- |
-| **Public** | The Portable Part, unencrypted | Anyone with the link | Kept out (`noindex`, link IDs that can't be guessed, no listing pages) |
-| **Private** | The Portable Part, unencrypted (R2 encrypts its disks) | Only the owner, signed in | Kept out |
-| **Encrypted** | The Portable Part, encrypted in the browser with a password (M6) | Anyone with the link **and** the password; the password is never stored or sent | Kept out |
+| **Public files** | The Portable Part, unencrypted | Anyone with the link | Kept out (`noindex`, link IDs that can't be guessed, no listing pages) |
+| **Private files** | The Portable Part, unencrypted (R2 encrypts its disks) | Only the owner, signed in | Kept out |
+| **Encrypted files** | The Portable Part, encrypted in the browser with a password (M6) | Anyone with the link **and** the password; the password is never stored or sent | Kept out |
 
-An encrypted part can also be private. Owners can:
+An encrypted file can also be private. Owners can:
 - **upload** a part from the Share panel ("Save to Cloud");
 - see **My parts**, a list of their parts;
 - **edit** a part: open it, change it, save a new version under the **same link**;
@@ -27,7 +27,7 @@ Out of scope for the first release: payments, teams and shared folders, comments
 ## 2. Requirements carried over from planning
 
 - **Stored files are HTML** (owner requirement): each version is a `.ppart.html` file in the Portable Part Format (`docs/ppf-spec.md`).
-- **No encryption keys on the server**, ever, for the encrypted tier.
+- **No encryption keys on the server**, ever, for encrypted files.
 - **Little upkeep:** no servers or containers; managed services only.
 - **About $0 a month** at today's size.
 - **Privacy:** no third-party analytics or trackers, and only minimal logs (no file names, keys or full links).
@@ -134,7 +134,7 @@ versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved ve
    - **Part already in the cloud:** **Save new version** keeps the same link.
 4. **My parts** page (`/`, when signed in): title, visibility, size, last change; **Open**, **Copy link**, **Make private or public**, **Download**, **Delete**.
 5. **Edit:** the owner opens a part in Author mode from My parts, and saving makes a new version.
-6. **M6 encryption** (already the next milestone in the plan): password encryption of packages, needed for the encrypted tier, and also useful outside the cloud.
+6. **M6 encryption** (already the next milestone in the plan): password encryption of packages, needed for encrypted files, and also useful outside the cloud.
 
 ## 8. Repository layout
 
