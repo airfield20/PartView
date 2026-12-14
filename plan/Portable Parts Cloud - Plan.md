@@ -108,6 +108,8 @@ versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved ve
 **Limits** (owner, 2026-12-14)
 - Largest part: **50 MB** packed.
 - Storage per free account: **1 GB**.
+- **Every file type has its own maximum upload size** (STEP, PDF, DXF, images), set per plan. Suggested for free accounts: STEP 50 MB, PDF 25 MB, DXF 25 MB, each image 10 MB.
+- **No content scanning and no "Report this part" link** (owner, 2026-12-14): images are accepted, so any data could be stored as pictures; size limits, storage limits and rate limits are the protection. An admin script (using `cf`) can still remove a part if a legal notice arrives.
 - Rate limits on uploads and on file reads per IP (Workers Rate Limiting).
 
 ## 6. Sign-in: WorkOS AuthKit (owner, 2026-12-14)
@@ -161,7 +163,7 @@ src/cloud/                 the app's cloud client: save, list, open, sign-in sta
 | **2. Public and private parts** | Save to Cloud from the app, `/p/<id>` viewer, My parts, public/private, delete | The API, the template, the app's cloud client, Share panel tile, My parts page |
 | **3. Editing and versions** | Save new version under the same link, version list, restore | `PUT`, versions UI |
 | **4. Encryption (M6)** | Password-protected parts in the cloud and in normal links and files | M6 in the codec (AES-256-GCM, PBKDF2 600,000), password prompt, golden vectors |
-| **5. Launch readiness** | Terms of Service, Privacy Policy, limits, abuse reporting, rate limits, backups, web-filter categorisation of the domain | Legal pages, the "Report this part" link, an admin script using `cf` to take a part down |
+| **5. Launch readiness** | Terms of Service, Privacy Policy, limits, rate limits, backups, web-filter categorisation of the domain | Legal pages, a contact address for legal notices, an admin script using `cf` to remove a part |
 | **6. Later** | Stored-file loader (`boot/v1.js`), payments and plans, separate files domain if needed, M10 replies | — |
 
 The home page's "Coming soon" stays until Phase 5. Until then, cloud.portable.parts shows a **coming-soon page** (owner, 2026-12-14).
@@ -191,7 +193,7 @@ The home page's "Coming soon" stays until Phase 5. Until then, cloud.portable.pa
 
 | Risk | Handling |
 | --- | --- |
-| Malicious uploads (HTML with script, malware disguised as parts) | The template keeps only the package; files are never rendered on our domain; downloads are attachments; report and takedown tools |
+| Malicious uploads (HTML with script, malware disguised as parts) | The template keeps only the package; files are never rendered on our domain; downloads are attachments; an admin script removes a part on a legal notice |
 | A private part leaking through a guessed link | Access is checked in the Worker on every request, not hidden behind the link alone |
 | Lost passwords for encrypted parts | Can't be recovered, by design; say so clearly when setting one |
 | Abuse as free file hosting | Size limits, storage quotas, rate limits, only valid Portable Parts accepted |
@@ -204,5 +206,38 @@ The home page's "Coming soon" stays until Phase 5. Until then, cloud.portable.pa
 2. ~~Limits~~: 50 MB per part, 1 GB per free account.
 3. ~~Version history~~: free, current only; paid, last 10 plus versions kept permanently.
 4. ~~Before launch~~: a coming-soon page at cloud.portable.parts.
-5. **Legal:** who is named as the service operator in the Terms and Privacy Policy (you personally, or a company)?
-6. **Paid plans:** the version rules assume paid plans exist; their price and limits are decided with payments (Phase 6).
+5. **Legal:** the owner wants to run the service anonymously. Recommended: operate through a company (an LLC in a state that keeps owners private, with a registered-agent service), sell through a merchant of record, and name the company and a contact address in the Terms and Privacy Policy (§14). Decision: whether to form the company before launch.
+6. **Paid plans:** see the proposal in §15. Decision: price and limits.
+
+## 14. Running it anonymously (general information, not legal advice)
+
+- **Why documents name someone:** the Privacy Policy must say who is responsible for the personal data (GDPR requires this for users in the EU and UK), and to keep copyright safe-harbour protection in the US the service needs a designated agent for copyright notices, registered with the Copyright Office. Both can be a **company and its contact address**; neither needs your personal name on the site.
+- **A company keeps your name off the site:** an LLC formed in a state that doesn't publish owners (for example Wyoming or New Mexico), with a **registered-agent service** providing the public address, about $100–300 to set up and a similar yearly cost.
+- **Payments stay anonymous to customers:** a **merchant of record** (Paddle, Lemon Squeezy or Polar) is the seller on every receipt and handles sales tax; customers never see you. The payment company, WorkOS and Cloudflare will still know who you are, since they verify account owners.
+- **Contact address:** a role address such as `legal@portable.parts` and `privacy@portable.parts` (Cloudflare Email Routing forwards them for free).
+
+## 15. Paid plans: proposal
+
+**What a paid user costs us:** storage is about $0.015 per GB per month on R2, and downloads are free, so even a full 25 GB account costs about $0.40 a month. The real cost is the **payment fee**: merchants of record charge about 5% plus $0.50 per payment.
+
+| Price | Fee per payment | You keep | Fee share |
+| --- | --- | --- | --- |
+| $3 a month | ~$0.65 | ~$2.35 | ~22% |
+| $5 a month | ~$0.75 | ~$4.25 | ~15% |
+| $36 a year ($3/mo) | ~$2.30 | ~$33.70 | ~6% |
+| $48 a year ($4/mo) | ~$2.90 | ~$45.10 | ~6% |
+
+**Recommended: one paid plan, "Pro".**
+
+| | **Free** | **Pro: $5 a month, or $48 a year** |
+| --- | --- | --- |
+| Public, private and encrypted files | Yes | Yes |
+| Storage | 1 GB | 25 GB |
+| Largest part | 50 MB | 250 MB |
+| Per-type limits | STEP 50 MB, PDF 25 MB, DXF 25 MB, image 10 MB | STEP 250 MB, PDF 100 MB, DXF 100 MB, image 25 MB |
+| Version history | Current version only | Last 10, plus versions kept permanently |
+
+- **Why $5, not $3:** at $3 a month the fixed payment fee takes about a fifth of every payment; $5 keeps it near 15%, and the yearly price ($48, two months free) brings it to about 6%.
+- **If you want the $3 price:** offer it **yearly only** ($36 a year), where the fee is small.
+- **Why one plan:** easier to explain and build; a team plan (shared parts, several members) can come later if companies ask.
+- **The viewer and the format stay free forever**, so nothing that already works becomes paid.
