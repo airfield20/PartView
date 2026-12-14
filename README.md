@@ -78,6 +78,12 @@ What PDF did for documents, PPF does for parts. Every Portable Part is a PPF: on
 - **Everything inside.** The exact STEP model, every print, your callouts and pins, the zero point and the view you chose, packed and compressed in one file.
 - **Open, and yours.** The format is open for anyone to read, write and build on. The file is the part: it stays wherever you put it, with no service in between.
 
+Read the [PPF spec](docs/ppf-spec.md).
+
+## Portable Parts Cloud (coming soon)
+
+[Portable Parts Cloud](https://cloud.portable.parts/) keeps every Portable Part in one place and shares it with a short link. Public parts open for anyone you send the link to and stay out of search engines. Private parts open only for you, and a password encrypts a part on your device before it's stored. Come back any time to update a part; the link you sent stays the same. The viewer and the format stay free forever.
+
 ## Show parts on your own website
 
 Put a Portable Part next to your STEP file and prints on any static host, then link to it from a blog post or a parts page.

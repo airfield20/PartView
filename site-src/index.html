@@ -67,6 +67,7 @@
       }
       .logo {
         display: flex;
+        white-space: nowrap;
         align-items: center;
         gap: 10px;
         font: 700 24px/1 var(--din);
@@ -87,6 +88,19 @@
       .top nav a {
         text-decoration: none;
         color: var(--steel);
+        white-space: nowrap;
+      }
+      /* Portable Parts Cloud, beside the app button in every header size */
+      .cloud-link {
+        margin-right: 22px;
+        font-weight: 700;
+        color: var(--blue);
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .cloud-link:hover {
+        text-decoration: underline;
+        text-underline-offset: 5px;
       }
       .top nav a:hover {
         color: var(--black);
@@ -94,6 +108,7 @@
       .go {
         display: inline-flex;
         align-items: center;
+        white-space: nowrap;
         gap: 12px;
         padding: 0 30px;
         height: 58px;
@@ -443,6 +458,46 @@
       .end .go {
         margin-top: 40px;
       }
+      .ppf .spec-link {
+        display: inline-block;
+        margin-top: 48px;
+      }
+      .foot-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 28px;
+        margin-top: 18px;
+        font-size: 15px;
+      }
+      .foot-links a {
+        color: #c9d0dc;
+      }
+      /* Portable Parts Cloud: the hosted service, announced ahead of launch */
+      .cloud .badge {
+        display: inline-block;
+        margin-bottom: 18px;
+        padding: 4px 12px;
+        border-radius: 999px;
+        background: var(--tint);
+        color: var(--blue);
+        font: 700 13px/1.4 var(--body);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+      .cloud .section-lede {
+        color: #3a3f47;
+      }
+      .cloud-actions .small-note {
+        color: var(--steel);
+        font-size: 15px;
+      }
+      .cloud-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 24px;
+        margin-top: 56px;
+      }
       .end small.credits {
         margin-top: 8px;
         padding-top: 0;
@@ -460,6 +515,9 @@
       @media (max-width: 900px) {
         .top nav {
           display: none;
+        }
+        .cloud-link {
+          margin: 0 0 0 auto;
         }
         .top .wrap {
           justify-content: space-between;
@@ -546,13 +604,12 @@
           <span>Portable Parts</span>
         </a>
         <nav aria-label="Sections">
-          <a href="#together">One file</a>
           <a href="#demo">Try it</a>
-          <a href="#what">What it does</a>
-          <a href="#how">How it works</a>
+          <a href="#what">Features</a>
           <a href="#ppf">The format</a>
           <a href="#host">Host it yourself</a>
         </nav>
+        <a class="cloud-link" href="https://cloud.portable.parts/">Cloud</a>
         <a class="go" href="PortableParts.ppart.html">
           Open the app
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -736,6 +793,36 @@
               <p>The format is open for anyone to read, write and build on. The file is the part: it stays wherever you put it, with no service in between.</p>
             </li>
           </ul>
+          <a class="plain spec-link" href="https://github.com/airfield20/PortableParts/blob/main/docs/ppf-spec.md">Read the PPF spec</a>
+        </div>
+      </section>
+
+      <section class="steps-sec cloud" id="cloud">
+        <div class="wrap">
+          <span class="badge">Coming soon</span>
+          <h2 class="section-title">Portable Parts Cloud</h2>
+          <p class="section-lede">
+            Keep every Portable Part in one place and share it with a short link. Open it again next week, change a callout, swap in the new print, and every link
+            shows the latest version.
+          </p>
+          <ul class="steps nonum">
+            <li>
+              <h3>Share with one link</h3>
+              <p>Public parts get a link anyone you send it to can open. They stay out of search engines, so nobody stumbles on them.</p>
+            </li>
+            <li>
+              <h3>Private when you need it</h3>
+              <p>Private parts open only for you, signed in. Add a password and the part is encrypted on your device before it's stored, and only that password opens it.</p>
+            </li>
+            <li>
+              <h3>Edit any time</h3>
+              <p>Come back to a part, update it, and the link you already sent stays the same. Every part stays a standard PPF file you can download.</p>
+            </li>
+          </ul>
+          <div class="cloud-actions">
+            <a class="go" href="https://cloud.portable.parts/">Visit Portable Parts Cloud</a>
+            <span class="small-note">The viewer and the format stay free forever.</span>
+          </div>
         </div>
       </section>
 
@@ -767,6 +854,12 @@ prints/
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </a>
         <small>Portable Parts opens STEP (AP203, AP214, AP242), PDF, DXF and image files, and saves them as Portable Part Format (PPF) files. The whole app is one HTML file.</small>
+        <nav class="foot-links" aria-label="About">
+          <a href="open-source.html">Open-source software</a>
+          <a href="https://github.com/airfield20/PortableParts/blob/main/docs/ppf-spec.md">PPF spec</a>
+          <a href="https://github.com/airfield20/PortableParts">Source code</a>
+          <a href="licenses/LICENSE.txt">Licence (Apache 2.0)</a>
+        </nav>
         <small class="credits">Parts in the pictures: housing and drawing from the NIST PMI test models (FTC 10); robot arm link from the Seeed reBot DevArm (CERN-OHL-W-2.0).</small>
       </div>
     </footer>

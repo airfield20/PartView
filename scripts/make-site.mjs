@@ -4,6 +4,8 @@
  *   assets/                  its pictures (site-src/assets/)
  *   PortableParts.ppart.html the app: one HTML file
  *   PartView.PartView.html   the app's name before the rename (2026-12-14): sends old links on, hash and all
+ *   open-source.html         the licence and the open-source software the app is built with (site-src/)
+ *   licenses/                LICENSE, NOTICE and each bundled library's licence text, linked from open-source.html
  *   test-parts/              the Test parts menu's files, loaded by URL next to the app
  *   .nojekyll                GitHub Pages: serve files as they are
  */
@@ -21,6 +23,11 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 copyFileSync(app, join(out, 'PortableParts.ppart.html'));
 cpSync(join(root, 'site-src'), out, { recursive: true });
+// Licence texts for the open-source page: ours, then each bundled library's.
+mkdirSync(join(out, 'licenses'), { recursive: true });
+copyFileSync(join(root, 'LICENSE'), join(out, 'licenses/LICENSE.txt'));
+copyFileSync(join(root, 'NOTICE'), join(out, 'licenses/NOTICE.txt'));
+cpSync(join(root, 'licenses'), join(out, 'licenses'), { recursive: true });
 const n = copySampleFiles(out).length;
 writeFileSync(join(out, '.nojekyll'), '');
 // Links and embeds made before the rename keep working: the old page sends them to the new one.
