@@ -8,6 +8,14 @@ Items marked **Decision** need the owner's answer before or during that phase. E
 
 ---
 
+## Progress
+
+- **2026-12-14, Phase 1 started:**
+  - The `portableparts-cloud` Worker is live at `cloud-staging.portable.parts`, with its D1 database and schema.
+  - Sign-in is the temporary username and password, invite-only through a sign-up code, since Cloudflare Access isn't used (owner).
+  - The sign-in page and the My parts page are built. My parts shows storage use, the plan note, each part's access, size, update and deletion dates, and lets owners copy a link, make a part public or private, and delete it.
+  - Still to do in Phase 1: switch on R2 (owner, in the dashboard) and add its binding, and deploy the Worker from GitHub Actions.
+
 ## 1. What it does
 
 | Kind of file | Stored as | Who can open it | Search engines |
