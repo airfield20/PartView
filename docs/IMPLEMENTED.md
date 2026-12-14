@@ -1037,3 +1037,5 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - Home page pictures retaken with the new name.
 - Tests: `share.test.ts` (new and old endings), `embed.test.ts`; e2e `brand`, `embed`, `export`, `linked` (desktop) and `brand`, `embed`, `export` (phone). Earlier history in this file keeps the old name.
 - Cloudflare tooling: the `cf` CLI (installed globally, not a project dependency) is used for the Cloudflare work, as Cloudflare now recommends for new projects. Wrangler was added the same day and removed again.
+- **Home page and README reworded** (owner: a find-and-replace of the name isn't enough). The copy is now about making and sending a *Portable Part*: "Make a Portable Part" buttons, "Open a real Portable Part" demo, "Make one in three steps", "Your part, anywhere. Free forever." A new section introduces the **Portable Part Format (PPF)**: "What PDF did for documents, PPF does for parts", with It opens itself / Everything inside / Open, and yours. "Open file format" joins the facts list.
+- Not yet true, to settle before the copy goes live: the repo has no licence file, and there is no written PPF spec yet.
