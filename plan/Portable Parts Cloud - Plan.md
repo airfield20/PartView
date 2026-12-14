@@ -17,6 +17,7 @@ Items marked **Decision** need the owner's answer before or during that phase. E
   - R2 is on (owner) with the private bucket `portableparts-cloud-files`.
   - **R2 stays inside the free 10 GB** (owner): uploads that would pass 9.5 GB are refused, and a daily check emails the owner at 8 GB, 9 GB and the cap, from alerts@portable.parts.
   - Deploys: `.github/workflows/cloud.yml` tests and deploys the Worker on every push that changes `cloud/`. **Phase 1 is complete.**
+  - **Change agreed after Phase 1 (owner, 2026-12-14):** screens move to Pages and the Worker becomes the `/api/*` JSON API on the same domain (§3); R2 stores only package bytes. The sign-in and My parts pages built in Phase 1 move to Pages at the start of Phase 2.
   - **Abuse protection** (owner):
     - only the custom domain answers (no workers.dev or preview addresses);
     - Worker rate limits on sign-in and part links;
@@ -45,51 +46,43 @@ Out of scope for the first release: payments, teams and shared folders, comments
 
 ## 2. Requirements carried over from planning
 
-- **Stored files are HTML** (owner requirement): each version is a `.ppart.html` file in the Portable Part Format (`docs/ppf-spec.md`).
+- **R2 stores only package bytes** (owner, 2026-12-14; this replaces the earlier "stored files are HTML"): each version is the binary Portable Part package (`docs/ppf-spec.md` §3), never HTML, so nothing stored can ever run as a page. `.ppart.html` files are built in the browser when someone downloads.
 - **No encryption keys on the server**, ever, for encrypted files.
 - **Little upkeep:** no servers or containers; managed services only.
 - **About $0 a month** at today's size.
 - **Privacy:** only minimal logs (no file names, keys or full links). **Analytics (owner, 2026-12-14):** Cloudflare Web Analytics may run on the service's own pages (sign-in, My parts, coming-soon), **never** on anything that shows a part: `/p/<id>`, stored files, downloads. Those responses send `Cache-Control: no-transform` (Cloudflare then can't inject its script) and a security policy that doesn't allow it.
 
-## 3. Architecture
+## 3. Architecture (owner, 2026-12-14: screens on Pages, packages in R2)
 
 ```
-Browser ──► cloud.portable.parts (Cloudflare Worker)
-              ├─ static assets: the hosted build of the app (dist/), cached for a year
-              ├─ /p/<id>          viewer page (the app, which then fetches the part)
-              ├─ /api/…           JSON API: parts, versions, sign-in
-              ├─ D1 (SQLite)      users, parts, versions
-              └─ R2 (private)     the stored .ppart.html files
+cloud.portable.parts
+  ├─ Cloudflare Pages: every screen, static (sign-in, My parts, the viewer = the hosted app)
+  └─ /api/*  → Cloudflare Worker (route on the same domain): JSON only
+                 ├─ D1 (SQLite)   users, sessions, parts, versions
+                 ├─ R2 (private)  package bytes, one object per version
+                 └─ daily job     storage check and alert emails; later expiry and reminders
 ```
 
-- **One Cloudflare Worker** serves the hosted build as static assets and handles the API. Created with `cf init`, configured in `cloudflare.config.ts`, deployed by GitHub Actions like the site.
-- **R2:** a **private** bucket. Files are never served straight from R2; the Worker checks access first.
-- **D1:** metadata only. It never holds file contents or keys.
-- **The app is the same code as the free viewer.** The cloud viewer is the hosted build (split files, about 8.6 MB the first time, then cached), and it opens a part the way it already opens links and HTML files.
+- **Pages serves all HTML, CSS and JavaScript**, free and without request limits, so page views never use the Worker's free 100,000 requests a day. The screens call the API with `fetch`.
+- **The Worker answers only `/api/*`** and runs the daily job. Its responses are JSON or package bytes, never HTML. Same domain as the screens, so the session cookie needs no cross-site handling.
+- **R2 holds only package bytes**, private, reachable only through the API's access checks.
 
-### Why the viewer never renders stored HTML as a page
+### Uploads and safety
 
-Stored files are HTML, so anyone could upload a page with their own script inside. To keep that harmless:
+- The app uploads the **package bytes** (the same bytes as a link's `#1.…`, before base64url). The API checks:
+  - the header (format version, a known codec, not encrypted unless marked so);
+  - the size limits and the 9.5 GB storage cap;
+  - that the bytes are a single package.
 
-1. **The server makes every stored file.** The upload sends only the **package** (`1.<base64url>`). The Worker checks it (header, size, manifest) and wraps it in **its own fixed template**. Nothing else from the upload is stored.
-2. **The viewer reads stored files as data.** `/p/<id>` loads the app, which fetches the stored file, takes the `<script id="pkg">` block, and decodes it. The stored HTML is never displayed as a page on cloud.portable.parts.
-3. **Downloads are attachments** (`Content-Disposition: attachment`), so they can't run on the cloud domain either.
+  It stores the bytes as `application/octet-stream`.
+- Nothing stored is HTML, so a malicious upload can't run on the cloud domain. Downloads are sent as attachments, and the viewer only ever reads the bytes as data.
+- **Decompression guard:** a tiny package could unpack to a huge size (a "zip bomb"). The viewer stops decompressing past a fixed limit (for example 500 MB) and reports the part as damaged.
 
-Because of 2 and 3, a separate files domain isn't needed for the first release. Add one later only if stored files are ever opened directly in the browser.
+### Viewing and downloading
 
-### The stored file (template)
-
-```html
-<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>{title}</title>
-<script src="https://portable.parts/boot/v1.js"></script></head>
-<body><script type="application/octet-stream" id="pkg">1.AQEb…</script></body></html>
-```
-
-- **Small:** about 2 KB, plus the package.
-- **Opened on its own:** `boot/v1.js` is a stable loader on portable.parts that loads the current app and shows the part. Old files keep working as the app changes.
-- **Download for offline:** in the cloud, "Download" builds the full self-contained `.ppart.html` in the browser from the package. That export already exists (`buildHtmlExport`).
-- **Known work for the loader:** browsers won't start Web Workers from another domain, so the loader must start them from downloaded code (blob URLs), as the single-file build already does. Until then, the download is the self-contained file. **The loader can come after launch.**
+- `/p/<id>` is a static Pages page (the hosted app in cloud mode). It asks `GET /api/parts/<id>/package` for the bytes and opens them with the existing `openPackage`. Private and missing parts answer the same "not found".
+- **Download** builds the full self-contained `.ppart.html` in the browser from the bytes (the existing `buildHtmlExport`), so downloaded files work offline as before.
+- Part pages and package responses never carry analytics (`Cache-Control: no-transform`, plan §2).
 
 ## 4. Data model (D1)
 
@@ -97,11 +90,11 @@ Because of 2 and 3, a separate files domain isn't needed for the first release. 
 users    (id, email, name, created_at)                         -- from the sign-in provider
 parts    (id, owner_id, title, visibility,                     -- 'public' | 'private'
           encrypted, current_version, bytes, created_at, updated_at, deleted_at)
-versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved version
+versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved version (r2_key: the package bytes)
 ```
 
 - **Part IDs:** 22 random base62 characters (about 128 bits), so links can't be guessed. Link: `cloud.portable.parts/p/<id>`.
-- **R2 keys:** `parts/<part id>/v<n>.ppart.html`.
+- **R2 keys:** `parts/<part id>/v<n>.ppart` (package bytes, `application/octet-stream`).
 - **Free-file expiry (owner, 2026-12-14):** `parts` gets an `expires_at`, set for free accounts to 90 days after the first upload and cleared on Pro, plus `reminded_at`. A daily scheduled Worker sends the 7-day reminder emails and deletes expired parts (§15).
 - **Version history (owner, 2026-12-14):** free accounts keep only the current version. Paid plans keep the last 10, plus any version the owner marks **Keep permanently**; kept versions count towards storage. `versions` gets a `pinned` flag.
 - **Delete:** marks the part deleted at once (the link stops working), then removes its R2 files after 30 days, so mistakes can be undone.
@@ -110,13 +103,13 @@ versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved ve
 
 | Method and path | Who | Does |
 | --- | --- | --- |
-| `POST /api/parts` | signed in | Body: package text, title, visibility. Checks it, wraps it in the template, stores v1. Returns the ID and link. |
+| `POST /api/parts` | signed in | Body: the package bytes, plus title and visibility. Checks the header, size limits and storage cap, stores the bytes as v1. Returns the ID and link. |
 | `PUT /api/parts/:id` | owner | New version, same link. |
 | `PATCH /api/parts/:id` | owner | Title, visibility. |
 | `DELETE /api/parts/:id` | owner | Deletes (see above). |
 | `GET /api/parts` | signed in | My parts. |
-| `GET /api/parts/:id/file` | anyone if public; owner if private | The stored file, as data, with `X-Robots-Tag: noindex` and `Cache-Control: private`. |
-| `GET /p/:id` | anyone | The viewer page (the app). It asks for the file; a private part shows "Sign in to open". |
+| `GET /api/parts/:id/package` | anyone if public; owner if private | The package bytes (`application/octet-stream`), with `X-Robots-Tag: noindex`, `Cache-Control: private, no-transform`. |
+| `GET /p/:id` | anyone | **Pages**, not the API: the viewer (the app), which asks the API for the package. A private part shows "Sign in to open". |
 | `GET /api/me`, sign-in and sign-out routes | — | Depend on the sign-in choice (§6). |
 
 **On every response**
@@ -173,7 +166,8 @@ versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved ve
 ```
 cloud/                     the Worker (TypeScript)
   cloudflare.config.ts     Worker, D1, R2, routes (cf CLI)
-  src/                     API, viewer route, template, auth
+  src/                     the JSON API, auth, storage cap, daily job
+cloud-site/                the cloud's screens on Pages (sign-in, My parts, viewer)
   migrations/              D1 schema
   test/                    API tests (Workers test runner)
 src/cloud/                 the app's cloud client: save, list, open, sign-in state
@@ -190,12 +184,12 @@ src/cloud/                 the app's cloud client: save, list, open, sign-in sta
 | --- | --- | --- |
 | **0. Decisions** | Answers to the Decisions here | Done, except whether to form a company before launch |
 | **1. Foundation** | `cloud-staging` running behind Cloudflare Access, the D1 schema, the R2 bucket, temporary username-and-password sign-in, deploy workflow | `cf init` in `cloud/`, the sign-in interface, the workflow and a Workers deploy token |
-| **2. Public and private files** | Save to Cloud from the app, `/p/<id>` viewer, My parts, public/private, delete, size and storage limits | The API, the template, the app's cloud client, the Share panel tile, My parts |
+| **2. Public and private files** | Save to Cloud from the app, `/p/<id>` viewer, My parts, public/private, delete, size and storage limits | The API, the app's cloud client, the Share panel tile, My parts |
 | **3. Editing and versions** | Save new version under the same link, version list, restore | `PUT`, versions UI |
 | **4. Encrypted files (M6)** | Password-protected files in the cloud and in normal links and HTML files | M6 in the codec (AES-256-GCM, PBKDF2 600,000), password prompt, golden vectors |
 | **5. Plans and payments** | Pro at $3.99 a month or $36 a year; free files expire 90 days after upload; reminder emails 7 days before | Merchant of record checkout and webhook, plan limits, the daily expiry job, Cloudflare Email Service |
 | **6. Launch** | Switch sign-in to WorkOS (delete the database and recreate it first), Terms of Service, Privacy Policy, rate limits, backups, web-filter categorisation, the Worker replaces the coming-soon page, "Coming soon" comes off the home page | WorkOS setup, legal pages and contact addresses, an admin script using `cf` to remove a part |
-| **7. Later** | Stored files that open on their own (`boot/v1.js`), a team plan, a separate files domain if needed, M10 replies | — |
+| **7. Later** | A team plan, a separate files domain if needed, M10 replies | — |
 
 The home page's "Coming soon" stays until Phase 5. Until then, cloud.portable.parts shows a **coming-soon page** (owner, 2026-12-14).
 
@@ -204,7 +198,8 @@ The home page's "Coming soon" stays until Phase 5. Until then, cloud.portable.pa
 - **API:** unit and integration tests in the Workers test runner, with local D1 and R2 (`cf dev`).
 - **Security tests:**
   - a private part returns 404 to anyone but its owner;
-  - an upload containing extra HTML or script is reduced to the template;
+  - uploads that aren't a valid package are refused, and stored objects are only ever package bytes;
+  - a package that would unpack past the size limit is reported as damaged;
   - oversized or damaged packages are refused;
   - IDs aren't guessable;
   - `noindex` is on every response.
@@ -224,7 +219,7 @@ The home page's "Coming soon" stays until Phase 5. Until then, cloud.portable.pa
 
 | Risk | Handling |
 | --- | --- |
-| Malicious uploads (HTML with script, malware disguised as parts) | The template keeps only the package; files are never rendered on our domain; downloads are attachments; an admin script removes a part on a legal notice |
+| Malicious uploads (HTML with script, malware disguised as parts, decompression bombs) | Only package bytes are stored, never HTML; the viewer reads them as data and stops unpacking past a size limit; downloads are attachments; an admin script removes a part on a legal notice |
 | A private part leaking through a guessed link | Access is checked in the Worker on every request, not hidden behind the link alone |
 | Lost passwords for encrypted parts | Can't be recovered, by design; say so clearly when setting one |
 | Abuse as free file hosting | Size limits, storage quotas, rate limits, only valid Portable Parts accepted |
