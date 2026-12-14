@@ -3930,3 +3930,26 @@ html.gloves .section-row .btn {
   padding: 0 8px;
   font-size: 12px;
 }
+
+/* Model only (user request): the model, its zero marker and the view cube; nothing else. */
+.showcase-btn {
+  width: 100%;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+.app.showcase .demo-label,
+.app.showcase .dim-labels,
+.app.showcase .callout-layer {
+  display: none;
+}
+.showcase-exit {
+  position: absolute;
+  left: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 6;
+  transition: opacity 0.4s;
+}
+.showcase-exit.faded {
+  opacity: 0;
+  pointer-events: none;
+}

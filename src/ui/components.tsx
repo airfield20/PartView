@@ -109,8 +109,11 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   const tab = useStore(activeTab);
   const split = useStore((s) => s.workspace.split);
   const hasModel = useStore(hasModelFile);
-  const showPrint = tab !== 'model';
+  // Model only (user request): just the model, the zero marker and the view cube.
+  const showcase = useStore((s) => s.showcase);
+  const showPrint = tab !== 'model' && !showcase;
   const showModel = !showPrint || (split && hasModel);
+  const chrome = !showcase;
   const fileInput = useRef<HTMLInputElement>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const add = (files: FileList | File[] | null) => {
@@ -119,43 +122,48 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   };
 
   return (
-    <div class={`app${EMBED ? ' embed' : ''}`}>
-      {EMBED ? <EmbedBar /> : <TopBar onPick={() => fileInput.current?.click()} onShare={() => setShareOpen(true)} />}
-      <WorkspaceTabs />
-      <ChangedBanner />
+    <div class={`app${EMBED ? ' embed' : ''}${showcase ? ' showcase' : ''}`}>
+      {chrome && (EMBED ? <EmbedBar /> : <TopBar onPick={() => fileInput.current?.click()} onShare={() => setShareOpen(true)} />)}
+      {chrome && <WorkspaceTabs />}
+      {chrome && <ChangedBanner />}
       <main class={`main${showPrint ? (showModel ? ' split' : ' print-only') : ''}`}>
         <section class={`viewport${panelOpen ? ' panel-open' : ''}${hasStrip ? ' has-strip' : ''}`} aria-label="3D viewer">
           <ViewerPane viewerRef={viewerRef} onViewer={setViewer} />
           <ViewCube viewer={viewer} />
-          <DisplayMenu hasColours={hasColours} />
-          {showModel && <ResultCard />}
-          {showModel && mode === 'author' && <AuthorPanel />}
-          {showModel && <CalloutStrip />}
-          {showModel && <ToolStrip />}
+          {showcase && <ShowcaseExit />}
+          {chrome && <DisplayMenu hasColours={hasColours} />}
+          {chrome && showModel && <ResultCard />}
+          {chrome && showModel && mode === 'author' && <AuthorPanel />}
+          {chrome && showModel && <CalloutStrip />}
+          {chrome && showModel && <ToolStrip />}
           <LoadingIndicator />
-          <div class="fit-row">
-            {showModel && <SectionControl viewer={viewer} />}
-            <button type="button" class="btn fit-btn" onClick={() => viewerRef.current?.fit()} data-testid="fit-view" title="Fit the part to the view">
-              <Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /> <span class="btn-label">Fit</span>
-            </button>
-          </div>
-          <div class="projection-toggle" role="radiogroup" aria-label="Projection" data-testid="projection-toggle">
-            {(['ortho', 'perspective'] as const).map((p) => (
-              <button
-                type="button"
-                key={p}
-                role="radio"
-                aria-checked={projection === p}
-                class={projection === p ? 'on' : ''}
-                onClick={() => store.dispatch({ type: 'view/projection', projection: p })}
-                data-testid={`projection-${p === 'ortho' ? 'ortho' : 'persp'}`}
-                title={p === 'ortho' ? 'Orthographic: no perspective, true proportions' : 'Perspective: as the eye sees it'}
-              >
-                {p === 'ortho' ? 'Ortho' : 'Persp'}
-              </button>
-            ))}
-          </div>
-          {showModel && mode === 'view' && (
+          {chrome && (
+            <>
+              <div class="fit-row">
+                {showModel && <SectionControl viewer={viewer} />}
+                <button type="button" class="btn fit-btn" onClick={() => viewerRef.current?.fit()} data-testid="fit-view" title="Fit the part to the view">
+                  <Icon d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /> <span class="btn-label">Fit</span>
+                </button>
+              </div>
+              <div class="projection-toggle" role="radiogroup" aria-label="Projection" data-testid="projection-toggle">
+                {(['ortho', 'perspective'] as const).map((p) => (
+                  <button
+                    type="button"
+                    key={p}
+                    role="radio"
+                    aria-checked={projection === p}
+                    class={projection === p ? 'on' : ''}
+                    onClick={() => store.dispatch({ type: 'view/projection', projection: p })}
+                    data-testid={`projection-${p === 'ortho' ? 'ortho' : 'persp'}`}
+                    title={p === 'ortho' ? 'Orthographic: no perspective, true proportions' : 'Perspective: as the eye sees it'}
+                  >
+                    {p === 'ortho' ? 'Ortho' : 'Persp'}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {chrome && showModel && mode === 'view' && (
             <div class="view-extras">
               <ViewsMenu />
               <NotepadBox />
@@ -190,11 +198,49 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
         }}
       />
       {shareOpen && <SharePanel viewer={viewer} onClose={() => setShareOpen(false)} />}
-      <CalloutEditor />
-      {!EMBED && <DropZone onFiles={add} />}
+      {chrome && <CalloutEditor />}
+      {!EMBED && chrome && <DropZone onFiles={add} />}
       <Notices />
       {perf && <PerfBadge perf={perf} />}
     </div>
+  );
+}
+
+/**
+ * Model only (user request): the way back. Escape, or this button, which shows while the pointer
+ * moves (or after a tap) and fades after a moment, so the screen is otherwise just the model.
+ */
+function ShowcaseExit() {
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    let t = 0;
+    const wake = () => {
+      setShown(true);
+      clearTimeout(t);
+      t = window.setTimeout(() => setShown(false), 2500);
+    };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && store.dispatch({ type: 'showcase/set', on: false });
+    wake();
+    window.addEventListener('pointermove', wake);
+    window.addEventListener('pointerdown', wake);
+    window.addEventListener('keydown', key);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('pointermove', wake);
+      window.removeEventListener('pointerdown', wake);
+      window.removeEventListener('keydown', key);
+    };
+  }, []);
+  return (
+    <button
+      type="button"
+      class={`btn showcase-exit${shown ? '' : ' faded'}`}
+      onClick={() => store.dispatch({ type: 'showcase/set', on: false })}
+      data-testid="showcase-exit"
+      title="Show the toolbars again (Esc)"
+    >
+      <Icon d="M6 6l12 12M18 6 6 18" /> <span class="btn-label">Exit model only</span>
+    </button>
   );
 }
 
@@ -323,6 +369,10 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
   const selectedCallout = useStore((s) => s.calloutUi.selected);
   const calloutsVisible = useStore((s) => s.calloutUi.visible);
   const flyTo = useStore((s) => s.flyTo);
+  const showcase = useStore((s) => s.showcase);
+  useEffect(() => {
+    viewerRef.current?.setShowcase(showcase);
+  }, [showcase, ready]);
   useEffect(() => {
     if (!host.current) return;
     if (!webgl2Available()) {
@@ -389,14 +439,14 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
     const v = viewerRef.current;
     if (!v) return;
     // Balloons belong to the part: none on the demo box while a shared part is still loading.
-    const list = calloutsVisible && modelId ? (callouts ?? []).filter(isOn3d) : [];
+    const list = calloutsVisible && modelId && !showcase ? (callouts ?? []).filter(isOn3d) : [];
     v.setCallouts(
       list.map((c) => ({ id: c.id, n: c.n, anchor: c.anchor, severity: c.severity, selected: c.id === selectedCallout, by: c.by, label: `${calloutName(c, units)}${c.note ? ` · ${c.note}` : ''}`, offset: c.balloon, text: [`${c.outdated ? '⚠ Outdated · ' : ''}${calloutLabel(c, units)}`], variant: 'pill' as const })),
       (id) => showCallout(id),
       (id, offset) => store.dispatch({ type: 'callout/update', id, patch: { balloon: offset } }),
       calloutAction,
     );
-  }, [callouts, calloutsVisible, selectedCallout, modelId, ready, units]);
+  }, [callouts, calloutsVisible, selectedCallout, modelId, ready, units, showcase]);
 
   // Smooth camera moves asked for by the UI (callout cards, saved views, Show/Hide all).
   useEffect(() => {
@@ -423,6 +473,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
       const v = viewerRef.current;
       if (!v) return;
       const st = store.getState();
+      if (st.showcase) return; // Model only: taps turn the part, nothing else.
       pickSource.current = null;
       // Section: this tap chooses the face (or hole) to cut by.
       if (st.sectionPicking) {
@@ -460,6 +511,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
       const v = viewerRef.current;
       if (!v) return;
       const st = store.getState();
+      if (st.showcase) return v.setHover(null);
       const tool = toolById(st.measure.tool as ToolId);
       const geo = currentGeometry(st);
       const p = v.pick(x, y, 'mouse', tool.kinds);
@@ -490,6 +542,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
         if (last.buttons !== 0) return v.setHover(null);
         // Preview only what the active tool can use.
         const st = store.getState();
+        if (st.showcase) return v.setHover(null);
         const tool = toolById(st.measure.tool as ToolId);
         const geo = currentGeometry(st);
         const p = v.pick(last.clientX, last.clientY, 'mouse', tool.kinds);

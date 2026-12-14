@@ -317,6 +317,15 @@ export class Viewer {
   }
 
   /** Re-frame the grid, triad and camera around new content. */
+  /** Model only (user request): the grid, its arrows, picks, dimensions, balloons and kept points are hidden. */
+  private showcase = false;
+  setShowcase(on: boolean): void {
+    this.showcase = on;
+    for (const g of [this.helpers, this.overlays, this.hover, this.highlight, this.dims]) g.visible = !on;
+    if (this.keptGroup) this.keptGroup.visible = !on;
+    this.requestRender();
+  }
+
   private kept: { id: number; p: [number, number, number] }[] = [];
   private keptGroup: Object3D | null = null;
 
@@ -334,6 +343,7 @@ export class Viewer {
       const pts = new Points(g, new PointsMaterial({ color: 0xff3df5, size: 11, sizeAttenuation: false, depthTest: false, map: dotTexture(), alphaTest: 0.5, transparent: true }));
       pts.name = 'kept-points';
       pts.renderOrder = 25;
+      pts.visible = !this.showcase;
       this.keptGroup = pts;
       this.scene.add(pts);
     }

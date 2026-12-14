@@ -1017,3 +1017,11 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - Files and sources: `test-files/showcase/` with `SOURCES.md` (NIST: free to use, credit asked, no NIST logo in promotion; reBot: CERN-OHL-W-2.0). Both STEP files were only rotated (owner's orientation), with OpenCascade.
 - Both parts are in the Test parts menu, under Showcase (home page). The home page footer and the README credit them.
 - `tools/site-shots.mjs` makes all the pictures; the top one is now `assets/author-view.jpg`.
+
+## Model only (owner request, 2026-12-14)
+
+- **Display → Show only the model** hides everything but the 3D model, its zero marker and the view cube: the header, tabs, tool strip, result card, callout cards and balloons, Section/Fit/Display/projection controls, the file label, the grid and its arrows, picks, dimension lines and kept points. A print tab or split view gives way to the model alone.
+- Taps and hover pick nothing; dragging still turns the part, and the view cube still works.
+- The way back: Escape, or **Exit model only** at the bottom left, which shows while the pointer moves (or after a tap) and fades after 2.5 s.
+- Session only (`state.showcase`, `showcase/set`), never packaged. The viewer's `setShowcase` hides its helper, overlay, hover, highlight and dimension groups and the kept points.
+- Tests: `tests/e2e/showcase.spec.ts` (desktop and phone); `display.spec.ts` still passes.

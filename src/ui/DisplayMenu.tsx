@@ -55,6 +55,18 @@ export function DisplayMenu({ hasColours }: { hasColours: boolean }) {
       </button>
       {open && (
         <div class="display-panel" role="group" aria-label="Display options" data-testid="display-panel">
+          <button
+            type="button"
+            class="btn showcase-btn"
+            onClick={() => {
+              setOpen(false);
+              store.dispatch({ type: 'showcase/set', on: true });
+            }}
+            data-testid="display-showcase"
+            title="Hide everything but the model, its zero and the view cube (Esc to come back)"
+          >
+            Show only the model
+          </button>
           {GROUPS.map((g) => (
             <div class="display-group" key={g.key} role="radiogroup" aria-label={g.label}>
               <div class="display-label">{g.label}</div>

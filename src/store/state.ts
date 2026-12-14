@@ -208,6 +208,8 @@ export interface State {
   /** The section plane, if one is on; `picking` while the next tap on the model chooses its face. */
   section: Section | null;
   sectionPicking: boolean;
+  /** Model only (user request): just the model, the zero marker and the view cube; nothing else shows or picks. */
+  showcase: boolean;
   /** M13: linked files whose content no longer matches their fingerprint: file id → new fingerprint. */
   changed: Record<string, string>;
   /** A view to turn to smoothly (a callout card, a saved view, Show/Hide all); the viewer clears it. */
@@ -231,6 +233,7 @@ export const initialState = (): State => ({
   kept: [],
   section: null,
   sectionPicking: false,
+  showcase: false,
   changed: {},
   flyTo: null,
   tasks: [],
@@ -273,6 +276,7 @@ export type Action =
   | { type: 'file/changed'; id: string; fp: string }
   | { type: 'file/useNew'; id: string }
   | { type: 'section/picking'; on: boolean }
+  | { type: 'showcase/set'; on: boolean }
   | { type: 'origin/session'; origin: [number, number, number] | undefined }
   | { type: 'workspace/tab'; tab: string }
   | { type: 'workspace/split'; split: boolean }
@@ -452,6 +456,8 @@ export function reducer(state: State, action: Action): State {
     }
     case 'section/set':
       return { ...state, section: action.section, sectionPicking: false };
+    case 'showcase/set':
+      return { ...state, showcase: action.on, sectionPicking: false };
     case 'section/picking':
       return { ...state, sectionPicking: action.on };
     case 'kept/clear':
