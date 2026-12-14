@@ -1,4 +1,4 @@
-import { bindings, defineConfig } from "cf/config";
+import { bindings, defineConfig, triggers } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 /**
@@ -11,12 +11,16 @@ export default defineConfig({
 		compatibilityDate: "2026-12-08",
 		entrypoint,
 		domains: ["cloud-staging.portable.parts"],
+		/** Daily at 07:00 UTC: measure R2 and email the owner when storage nears the free 10 GB. */
+		triggers: [triggers.scheduled({ schedule: "0 7 * * *" })],
 		env: {
 			/** Users, sessions, parts and versions. Never file contents. */
 			DB: bindings.d1({ name: "portableparts-cloud" }),
-			// The stored .ppart.html files (private: only this Worker reads them). Added back once R2 is
-			// switched on in the Cloudflare dashboard; nothing stores files before Phase 2.
-			// FILES: bindings.r2({ name: "portableparts-cloud-files" }),
+			/** The stored .ppart.html files. Private: only this Worker reads them. Kept under 10 GB (src/storage.ts). */
+			FILES: bindings.r2({ name: "portableparts-cloud-files" }),
+			// Storage warnings to the owner (src/storage.ts). Turned on once Email Routing is enabled for
+			// portable.parts and the address below is verified; until then the daily check only logs.
+			// ALERTS: bindings.sendEmail({ destinationAddress: "asquaredfc@gmail.com", allowedSenderAddresses: ["alerts@portable.parts"] }),
 			/** Needed to create an account while sign-in is the temporary username and password. */
 			SIGNUP_CODE: bindings.secret(),
 		},

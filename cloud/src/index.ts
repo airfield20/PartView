@@ -22,6 +22,8 @@ import {
 	startSession,
 	type User,
 } from "./auth.ts";
+import { dailyStorageCheck } from "./storage.ts";
+import { ownerMailer } from "./mail.ts";
 import { APP_CSS, APP_JS, loginPage, myPartsPage, notFoundPage, partPlaceholder, type PartRow } from "./pages.ts";
 
 /**
@@ -171,7 +173,15 @@ async function handle(request: Request): Promise<Response> {
 	return html(notFoundPage(user), 404);
 }
 
+/** The owner's alert address; the send-email binding can only reach this one verified address. */
+const OWNER_EMAIL = "asquaredfc@gmail.com";
+
 export default {
+	async scheduled(): Promise<void> {
+		const binding = (env as { ALERTS?: SendEmail }).ALERTS;
+		const result = await dailyStorageCheck(env.DB, env.FILES, binding ? ownerMailer(binding, OWNER_EMAIL) : null);
+		console.log("storage check", result);
+	},
 	async fetch(request): Promise<Response> {
 		try {
 			return await handle(request);

@@ -14,7 +14,9 @@ Items marked **Decision** need the owner's answer before or during that phase. E
   - The `portableparts-cloud` Worker is live at `cloud-staging.portable.parts`, with its D1 database and schema.
   - Sign-in is the temporary username and password, invite-only through a sign-up code, since Cloudflare Access isn't used (owner).
   - The sign-in page and the My parts page are built. My parts shows storage use, the plan note, each part's access, size, update and deletion dates, and lets owners copy a link, make a part public or private, and delete it.
-  - Still to do in Phase 1: switch on R2 (owner, in the dashboard) and add its binding, and deploy the Worker from GitHub Actions.
+  - R2 is on (owner) with the private bucket `portableparts-cloud-files`.
+  - **R2 stays inside the free 10 GB** (owner): uploads that would pass 9.5 GB are refused, and a daily check emails the owner at 8 GB, 9 GB and the cap (once Email Routing is enabled and the address verified).
+  - Still to do in Phase 1: Email Routing for the alert emails, and deploying the Worker from GitHub Actions.
 
 ## 1. What it does
 
