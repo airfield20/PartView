@@ -15,7 +15,6 @@ import { setTimeout as wait } from 'node:timers/promises';
 
 const PORT = 4176;
 /** Where the home page lives: the embed code it shows points here. */
-const SITE = 'https://airfield20.github.io/PartView/';
 const server = spawn('node', ['scripts/serve-static.mjs', 'site', String(PORT)], { stdio: 'ignore' });
 await wait(500);
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROME_PATH, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -108,17 +107,11 @@ try {
   const link = await page.getByTestId('share-link').inputValue();
   const hash = new URL(link).hash;
   console.log(`link: ${link.length} characters`);
-  // The embed code exactly as the Share panel copies it, pointed at the live site instead of this local server.
-  await page.getByTestId('share-web').click();
-  await page.getByTestId('share-copied').filter({ hasText: 'Embed code copied' }).waitFor();
-  const code = (await page.evaluate(() => navigator.clipboard.readText())).replace(`http://127.0.0.1:${PORT}/`, SITE);
 
   const file = 'site-src/index.html';
   const html = readFileSync(file, 'utf8');
-  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const next = html
-    .replace(/(data-src="PartView\.PartView\.html\?embed)#[^"]*"/, `$1${hash}"`)
-    .replace(/(<code id="embed-code">)[\s\S]*?(<\/code>)/, (_, a, b) => `${a}${esc(code)}${b}`);
+    .replace(/(data-src="PartView\.PartView\.html\?embed)#[^"]*"/, `$1${hash}"`);
   if (next === html && !html.includes(hash)) throw new Error('no data-src="PartView.PartView.html?embed#…" in the home page');
   writeFileSync(file, next);
   console.log(`wrote the link into ${file}`);

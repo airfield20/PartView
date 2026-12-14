@@ -1005,3 +1005,8 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - The panel's open state lives outside the buttons (`FilesPanelHost` in the header), so adding the first file by URL no longer closes the panel when the empty card's button is swapped for the header's.
 - Home page: "Go to app" is now "Open PartView".
 - Tests: `linked.spec.ts` and `display.spec.ts`, desktop and phone.
+
+## Home page: back to the plain embed (owner request, 2026-12-14)
+
+- The "Put a part in your blog post" section (steps, the copied code block, the mock blog post) made the page look buggy. It's back to "Try it on a real part" with just the embed, as before, keeping the side-by-side view and the balloons set apart.
+- `tools/make-home-embed.mjs` now writes only the embed link.
