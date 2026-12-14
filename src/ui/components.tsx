@@ -23,7 +23,7 @@ import { applyPick, complete, resultFor, toolById, type ToolId } from '../tools/
 import { currentGeometry } from '../tools/current';
 import { DisplayMenu } from './DisplayMenu';
 import { SectionControl, sectionFromPick } from './Section';
-import { ChangedBanner, FilesButton } from './FilesPanel';
+import { ChangedBanner, FilesButton, FilesPanelHost } from './FilesPanel';
 import { SharePanel } from './SharePanel';
 import { AuthorPanel, CalloutEditor, CalloutStrip, NotepadBox, ViewsMenu, calloutLabel, calloutName } from './Callouts';
 import { pickSource, viewerRef as sharedViewerRef } from './viewerRef';
@@ -283,6 +283,7 @@ function TopBar({ onPick, onShare }: { onPick: () => void; onShare: () => void }
             <Icon d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />{' '}
             <span class="btn-label">Share</span>
           </button>
+          <FilesButton header />
           <CalloutsButton />
           <TestPartsMenu />
         </div>
@@ -291,6 +292,7 @@ function TopBar({ onPick, onShare }: { onPick: () => void; onShare: () => void }
           <button type="button" class="btn primary" onClick={() => store.dispatch({ type: 'mode/set', mode: 'author' })} data-testid="author-mode" title="Edit and share this part">
             <Icon d="M4 20h4L19 9l-4-4L4 16v4Z" /> <span class="btn-label">Open in Author mode</span>
           </button>
+          <FilesButton header />
         </div>
       )}
       <button
@@ -302,6 +304,7 @@ function TopBar({ onPick, onShare }: { onPick: () => void; onShare: () => void }
       >
         {units}
       </button>
+      <FilesPanelHost />
     </header>
   );
 }
@@ -673,7 +676,6 @@ function FileCard() {
           )}
         </div>
       </div>
-      <FilesButton />
       <button type="button" class="btn icon small" aria-label={`Remove ${f.name}`} title={files.length > 1 ? 'Close the part and its prints' : 'Close file'} onClick={() => files.forEach((x) => removeFile(x.id, store))}>
         <Icon d="M6 6l12 12M18 6 6 18" />
       </button>

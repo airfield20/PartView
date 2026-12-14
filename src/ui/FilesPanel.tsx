@@ -60,20 +60,52 @@ export async function pictureDrawing(fileId: string): Promise<HTMLCanvasElement 
   return rasterize(sheet, Math.max(2, 2400 / Math.max(r.width, r.height, 1)));
 }
 
-export function FilesButton() {
-  const [open, setOpen] = useState(false);
+/**
+ * Opens the Files panel. In the header it's a full-size "Download Files" button (owner request);
+ * the empty file card keeps a small one for Add by URL before any file is open.
+ */
+/** The panel's open state lives outside the buttons: adding the first file swaps the empty card's button for the header's. */
+let panelOpen = false;
+const panelSubs = new Set<() => void>();
+function setPanelOpen(v: boolean) {
+  panelOpen = v;
+  panelSubs.forEach((f) => f());
+}
+
+/** Renders the Files panel while it's open; mounted once, in the header. */
+export function FilesPanelHost() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const f = () => tick((x) => x + 1);
+    panelSubs.add(f);
+    return () => {
+      panelSubs.delete(f);
+    };
+  }, []);
+  return panelOpen ? <FilesPanel onClose={() => setPanelOpen(false)} /> : null;
+}
+
+export function FilesButton({ header = false }: { header?: boolean }) {
   const n = useStore((s) => s.manifest.files.length);
   const mode = useStore((s) => s.mode);
-  if (n === 0 && mode !== 'author') return null;
+  if (header ? n === 0 : n !== 0 || mode !== 'author') return null;
+  const icon = (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d="M4 6h6l2 2h8v10H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+      <path d="M12 11v5m0 0-2-2m2 2 2-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  );
   return (
     <>
-      <button type="button" class="btn icon small files-btn" onClick={() => setOpen(true)} data-testid="files-open" title="Files: download, or add by URL" aria-label="Files">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-          <path d="M4 6h6l2 2h8v10H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-          <path d="M12 11v5m0 0-2-2m2 2 2-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </button>
-      {open && <FilesPanel onClose={() => setOpen(false)} />}
+      {header ? (
+        <button type="button" class="btn files-btn" onClick={() => setPanelOpen(true)} data-testid="files-open" title="Download the model and prints" aria-label="Download Files">
+          {icon} <span class="btn-label">Download Files</span>
+        </button>
+      ) : (
+        <button type="button" class="btn icon small files-btn" onClick={() => setPanelOpen(true)} data-testid="files-open" title="Files: add by URL" aria-label="Files">
+          {icon}
+        </button>
+      )}
     </>
   );
 }

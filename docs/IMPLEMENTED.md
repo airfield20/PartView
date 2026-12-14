@@ -997,3 +997,11 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - **Compact overlay in embeds:** inside `?embed` the view cube is smaller, Section, Fit and Display are icon-only, the projection toggle is slim, and callout cards are one slim row (the phone style). At the embed code's 480 px height with model and print side by side, they no longer cover the part. (The Display button's text is now a `btn-label` span.)
 - **Home page "Put a part in your blog post":** three steps, the embed code exactly as Share → Embed in a web page copies it (pointed at the live site), and a mock blog post with that embed in it at its real 480 px height, loaded on click. `tools/make-home-embed.mjs` copies the code from the real Share panel.
 - **Demo balloons:** callout 1 sits above its feature and callout 2 below, in 3D and on the print (owner request).
+
+## Download Files in the header (owner request, 2026-12-14)
+
+- The Files panel opens from a full-size **Download Files** button in the header, in Author and View mode, whenever a file is open. On phones it keeps its words; the other header buttons stay icon-only.
+- The small icon button left the file card. Before any file is open, the empty card keeps it in Author mode, for Add by URL.
+- The panel's open state lives outside the buttons (`FilesPanelHost` in the header), so adding the first file by URL no longer closes the panel when the empty card's button is swapped for the header's.
+- Home page: "Go to app" is now "Open PartView".
+- Tests: `linked.spec.ts` and `display.spec.ts`, desktop and phone.

@@ -1057,6 +1057,19 @@ button {
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  /* Download Files keeps its words on phones too (owner request). */
+  .topbar .header-actions .btn.files-btn {
+    width: auto;
+    padding: 0 12px;
+  }
+  .topbar .header-actions .files-btn .btn-label {
+    white-space: nowrap;
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
   .display-toggle {
     min-height: var(--touch);
   }
