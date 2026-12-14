@@ -169,6 +169,14 @@ Test hooks on `window`: `__csvViewer` (the main Viewer) and `__csvStore` (the st
 - On a pen `pointerup`, `button` names the button that was **released** (2 for the S Pen). Don't treat it as a press.
 - `crypto.subtle` doesn't exist on plain-http pages.
 - **No analytics on anything that shows a part** (owner, 2026-12-14). Cloudflare injects its Web Analytics script into proxied HTML; that's fine on the home page and the cloud's service pages, but the app, every `.ppart.html`, and the cloud's `/p/` and file responses must send `Cache-Control: no-transform` (`site-src/_headers` on Pages, `viewerHtml()` in `cloud/src/index.ts`).
+- **Abuse protection for portable.parts** (owner, 2026-12-14):
+  - The cloud Worker answers only on its custom domain (`workersDev: false`, `previewUrls: false`).
+  - Worker rate limits: sign-in and sign-up 10 a minute per IP (`AUTH_LIMIT`), part links 120 a minute per IP (`VIEW_LIMIT`).
+  - Zone rate-limiting rule (the free plan's one rule): more than 20 requests in 10 s to `/auth/*` or `/p/*` from one IP is blocked for 10 s.
+  - Bot Fight Mode is on, with the JavaScript detection it requires. Viewer pages stay script-free because of `no-transform`.
+  - A $1 billing budget alert emails the owner if any usage-based charge appears.
+  - Workers stays on the free plan, so a flood stops the service for the day instead of billing.
+  - Not done (owner): edge caching of public files.
 - **DNSSEC is on for portable.parts** (2026-12-14, Cloudflare Registrar adds the DS record). Before moving the domain's DNS away from Cloudflare, turn DNSSEC off and wait for the DS record to clear, or the domain stops resolving for validating resolvers.
 - The app code contains the string `ISO-10303-21` (STEP detection), so don't search the HTML for it to prove no STEP data is embedded.
 - dxf-parser's logger writes to localStorage; `src/shims/loglevel.ts` replaces it.

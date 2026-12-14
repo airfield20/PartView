@@ -83,6 +83,15 @@ async function form(request: Request): Promise<URLSearchParams> {
 	return new URLSearchParams();
 }
 
+/** The visitor's IP as Cloudflare saw it (the key for per-IP rate limits). */
+function clientIp(request: Request): string {
+	return request.headers.get("CF-Connecting-IP") ?? "unknown";
+}
+
+function tooMany(): Response {
+	return html(notFoundPage(null, "Too many requests from your connection. Wait a minute and try again.", "Slow down"), 429, { "Retry-After": "60" });
+}
+
 async function myParts(user: User): Promise<PartRow[]> {
 	const { results } = await env.DB.prepare(
 		"SELECT id, title, visibility, encrypted, bytes, updated_at, expires_at FROM parts WHERE owner_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC",
@@ -102,6 +111,12 @@ async function handle(request: Request): Promise<Response> {
 	if (method === "GET" && path === "/robots.txt") return asset("User-agent: *\nDisallow: /\n", "text/plain; charset=utf-8");
 
 	if (method === "POST" && !sameOrigin(request, url)) return new Response("Forbidden", { status: 403 });
+	if (method === "POST" && (path === "/auth/login" || path === "/auth/signup")) {
+		if (!(await env.AUTH_LIMIT.limit({ key: clientIp(request) })).success) return tooMany();
+	}
+	if (method === "GET" && path.startsWith("/p/")) {
+		if (!(await env.VIEW_LIMIT.limit({ key: clientIp(request) })).success) return tooMany();
+	}
 
 	const user = await currentUser(request, env.DB);
 

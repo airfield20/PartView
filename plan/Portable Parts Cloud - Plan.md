@@ -17,6 +17,15 @@ Items marked **Decision** need the owner's answer before or during that phase. E
   - R2 is on (owner) with the private bucket `portableparts-cloud-files`.
   - **R2 stays inside the free 10 GB** (owner): uploads that would pass 9.5 GB are refused, and a daily check emails the owner at 8 GB, 9 GB and the cap, from alerts@portable.parts.
   - Deploys: `.github/workflows/cloud.yml` tests and deploys the Worker on every push that changes `cloud/`. **Phase 1 is complete.**
+  - **Abuse protection** (owner):
+    - only the custom domain answers (no workers.dev or preview addresses);
+    - Worker rate limits on sign-in and part links;
+    - a zone rate-limiting rule on `/auth/*` and `/p/*`;
+    - Bot Fight Mode;
+    - a $1 billing budget alert;
+    - Workers stays on the free plan, so a flood stops the service instead of billing.
+
+    Edge caching of public files was left out (owner).
 
 ## 1. What it does
 

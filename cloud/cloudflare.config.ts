@@ -11,6 +11,10 @@ export default defineConfig({
 		compatibilityDate: "2026-12-08",
 		entrypoint,
 		domains: ["cloud-staging.portable.parts"],
+		// Only the custom domain answers, so the zone's protections (DDoS, rate limiting, Bot Fight
+		// Mode) always apply: no <name>.workers.dev address and no per-version preview addresses.
+		workersDev: false,
+		previewUrls: false,
 		/** Daily at 07:00 UTC: measure R2 and email the owner when storage nears the free 10 GB. */
 		triggers: [triggers.scheduled({ schedule: "0 7 * * *" })],
 		env: {
@@ -22,6 +26,10 @@ export default defineConfig({
 			ALERTS: bindings.sendEmail({ destinationAddress: "asquaredfc@gmail.com", allowedSenderAddresses: ["alerts@portable.parts"] }),
 			/** Needed to create an account while sign-in is the temporary username and password. */
 			SIGNUP_CODE: bindings.secret(),
+			/** Sign-in and sign-up attempts per IP: 10 a minute (stops password guessing). */
+			AUTH_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),
+			/** Part-link views per IP: 120 a minute (stops one machine draining the free daily limits). */
+			VIEW_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 120, period: 60 } }),
 		},
 	},
 });

@@ -74,6 +74,21 @@ describe("sign-in", () => {
 	});
 });
 
+describe("rate limits", () => {
+	it("slows down repeated sign-in attempts from one IP", async () => {
+		const attempt = () =>
+			fetchW("/auth/login", {
+				method: "POST",
+				headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: ORIGIN, "CF-Connecting-IP": "203.0.113.9" },
+				body: "username=nobody&password=wrong-password",
+			});
+		const statuses: number[] = [];
+		for (let i = 0; i < 12; i++) statuses.push((await attempt()).status);
+		expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
+		expect(statuses.at(-1)).toBe(429);
+	});
+});
+
 describe("My parts", () => {
 	it("lists the owner's parts, switches access, deletes, and keeps private parts private", async () => {
 		const owner = cookieOf(await post("/auth/signup", { username: "owner1", password: "password123", code: env.SIGNUP_CODE }));

@@ -154,10 +154,10 @@ export function myPartsPage(user: User, parts: PartRow[], origin: string, flash?
 	);
 }
 
-export function notFoundPage(user: User | null, message = "This page doesn't exist."): string {
+export function notFoundPage(user: User | null, message = "This page doesn't exist.", heading = "Not found"): string {
 	return layout(
-		"Not found",
-		`<div class="wrap narrow"><h1>Not found</h1><p class="lede">${esc(message)}</p><p><a href="/">Go to My parts</a></p></div>`,
+		heading,
+		`<div class="wrap narrow"><h1>${esc(heading)}</h1><p class="lede">${esc(message)}</p><p><a href="/">Go to My parts</a></p></div>`,
 		user,
 	);
 }
