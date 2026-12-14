@@ -1044,3 +1044,10 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
   - `site-src/open-source.html`: the licence and every bundled library with its licence text (`make-site` copies `LICENSE`, `NOTICE` and `licenses/` into `site/licenses/`). Linked from the footer, with the spec, the source code and the licence.
   - Home page: a **Portable Parts Cloud** section ("Coming soon": share with one link, kept out of search engines; private parts; password encryption on your device; edit any time) with a button to `https://cloud.portable.parts/`, and a **Cloud** link in the header on every screen size. The header nav is trimmed to Try it, Features, The format, Host it yourself, and its items no longer wrap.
   - `cloud.portable.parts` doesn't exist yet: the Cloud links won't open until the domain and service are set up.
+
+## Deployed to Cloudflare Pages at portable.parts (owner, 2026-12-14)
+
+- Cloudflare Pages project **`portableparts`** (`portableparts.pages.dev`), with custom domains **portable.parts** and **www.portable.parts**; proxied CNAMEs to `portableparts.pages.dev` in the `portable.parts` zone. Set up with the `cf` CLI.
+- `.github/workflows/pages.yml` became **`deploy.yml`**: one build, then two jobs. `cloudflare` deploys `site/` with `cloudflare/wrangler-action@v3` (`pages deploy site --project-name=portableparts --branch=main`); `github-pages` publishes `redirect-site/` (from `scripts/make-redirect-site.mjs`), pages that forward any `airfield20.github.io/PortableParts/<page>` to `https://portable.parts/<page>` with the query and fragment, so shared part links keep working.
+- Secrets: `CLOUDFLARE_API_TOKEN` (an account-owned token named "GitHub Actions: Portable Parts Pages deploy", permission Pages Write only) and the variable `CLOUDFLARE_ACCOUNT_ID`. The token was never written to the repo or printed.
+- README links now point at portable.parts.

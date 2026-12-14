@@ -25,7 +25,7 @@ Portable Parts (free forever) was called **PartView** until 2026-12-14 (renamed 
 - Along with it, give a short **test list** (numbered steps) and **QA questions**, asked as tap-to-answer choices if your interface has them, otherwise as a short list.
 - Keep summaries short.
 - **Every HTML file you deliver, and every HTML export the app makes, must end in `.ppart.html`** (it was `.PartView.html` before the rename; the app strips either ending from export names).
-- Since test parts now load by URL (§5), the owner tests on the GitHub Pages site, or on a local static server running `site/`.
+- Since test parts now load by URL (§5), the owner tests on the live site (https://portable.parts), or on a local static server running `site/`.
 
 **Testing time (the owner is strict about this)**
 - **Do not run the full e2e suite before delivering.** Run only the tests for the features you changed, unless the owner asks for more. The full desktop suite is about 6.5 minutes and the phone suite about 4 minutes on 2 cores, which the owner considers far too long.
@@ -152,7 +152,7 @@ Test hooks on `window`: `__csvViewer` (the main Viewer) and `__csvStore` (the st
 | Share and export | `src/ui/SharePanel.tsx` (tiles, **Pack linked files inside** with its explanation), `src/share/htmlExport.ts`, `tiers.ts`. `src/share/exportView.ts` rasterizes the DOM, WebGL canvases and SVG into PNG or a one-page Flate PDF. `fingerprint.ts` holds `fingerprint` (size plus cyrb53, since there's no `crypto.subtle` on http), `linkOk` and `nameOfLink`. |
 | UI | `src/ui/components.tsx` (App, TopBar, file card, ViewerPane, Test parts menu, effect hooks such as `useZeroPoint`/`useKeptPoints`/`useBrandEffects`/`useDeviceEffects`). `MeasurePanel.tsx` (result card), `Callouts.tsx` (strip, author panel, editor, Outdated badge, Mark correct), `FilesPanel.tsx` (Files panel, Add by URL, downloads, changed banner), `Section.tsx`, `DrawingPane.tsx`, `PrintArea.tsx`/`PrintPane.tsx`, `DisplayMenu.tsx` (with device settings), `device.ts` (wake lock, gloves, S Pen), `loupe.ts`, `theme.ts`/`brand.ts`, `styles.css` (one large stylesheet with many phone `@media` overrides; check them all when moving a control). |
 | Home page | `site-src/index.html` (static, inline CSS, system fonts, black/white/blue). Screenshots: `tools/site-shots.mjs` writes `site-src/assets/*.jpg`. |
-| CI | `.github/workflows/pages.yml`: on push to `main`, runs `npm ci`, typecheck, `build:single`, then publishes `site/` to Pages. One-time setup: Settings → Pages → Source: GitHub Actions. |
+| CI and deploy | `.github/workflows/deploy.yml`: on push to `main`, runs `npm ci`, typecheck, `build:single`, then deploys `site/` to **Cloudflare Pages** (project `portableparts`, served at **https://portable.parts** and `www.`; DNS CNAMEs in the Cloudflare zone) with `cloudflare/wrangler-action` (needs secret `CLOUDFLARE_API_TOKEN`, a Pages-Write-only account token, and variable `CLOUDFLARE_ACCOUNT_ID`). It also publishes `scripts/make-redirect-site.mjs`'s small forwarding pages to GitHub Pages, so old `airfield20.github.io/PortableParts/…` links go to the same page on portable.parts with their `#1.…` intact. `.github/workflows/ci.yml` runs typecheck, build and the URL check. Local Cloudflare work uses the global `cf` CLI (logged in by the owner). |
 
 **Package/manifest fields added after M5:** `brand`, `origin`, `defaultView`; files carry `url` and `fp`; callouts carry `pin`, `on3d`, `balloon`, `name`, `outdated`; plus `replies` and `notepad`.
 

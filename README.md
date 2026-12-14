@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://airfield20.github.io/PortableParts/PortableParts.ppart.html"><b>Make a Portable Part</b></a>
+  <a href="https://portable.parts/PortableParts.ppart.html"><b>Make a Portable Part</b></a>
   &nbsp;·&nbsp;
-  <a href="https://airfield20.github.io/PortableParts/#demo">Open a real one</a>
+  <a href="https://portable.parts/#demo">Open a real one</a>
   &nbsp;·&nbsp;
-  <a href="https://airfield20.github.io/PortableParts/">Home page</a>
+  <a href="https://portable.parts/">Home page</a>
 </p>
 
 <p align="center">
