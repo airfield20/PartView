@@ -159,13 +159,14 @@ src/cloud/                 the app's cloud client: save, list, open, sign-in sta
 
 | Phase | Delivers | Main work |
 | --- | --- | --- |
-| **0. Decisions** | Answers to the Decisions here | Done except the Terms owner and paid plans |
-| **1. Foundation** | `cloud-staging` running "hello", the D1 schema, the R2 bucket, sign-in working, deploy workflow, `cloud.portable.parts` attached | `cf init` in `cloud/`, the sign-in integration, the workflow and API token for Workers |
-| **2. Public and private parts** | Save to Cloud from the app, `/p/<id>` viewer, My parts, public/private, delete | The API, the template, the app's cloud client, Share panel tile, My parts page |
+| **0. Decisions** | Answers to the Decisions here | Done, except whether to form a company before launch |
+| **1. Foundation** | `cloud-staging` running, the D1 schema, the R2 bucket, WorkOS sign-in working, deploy workflow | `cf init` in `cloud/`, WorkOS setup, the workflow and a Workers deploy token |
+| **2. Public and private files** | Save to Cloud from the app, `/p/<id>` viewer, My parts, public/private, delete, size and storage limits | The API, the template, the app's cloud client, the Share panel tile, My parts |
 | **3. Editing and versions** | Save new version under the same link, version list, restore | `PUT`, versions UI |
-| **4. Encryption (M6)** | Password-protected parts in the cloud and in normal links and files | M6 in the codec (AES-256-GCM, PBKDF2 600,000), password prompt, golden vectors |
-| **5. Launch readiness** | Terms of Service, Privacy Policy, limits, rate limits, backups, web-filter categorisation of the domain | Legal pages, a contact address for legal notices, an admin script using `cf` to remove a part |
-| **6. Later** | Stored-file loader (`boot/v1.js`), payments and plans, separate files domain if needed, M10 replies | — |
+| **4. Encrypted files (M6)** | Password-protected files in the cloud and in normal links and HTML files | M6 in the codec (AES-256-GCM, PBKDF2 600,000), password prompt, golden vectors |
+| **5. Plans and payments** | Pro at $3.99 a month or $36 a year; free files expire 90 days after upload; reminder emails 7 days before | Merchant of record checkout and webhook, plan limits, the daily expiry job, Cloudflare Email Service |
+| **6. Launch** | Terms of Service, Privacy Policy, rate limits, backups, web-filter categorisation, the Worker replaces the coming-soon page, "Coming soon" comes off the home page | Legal pages and contact addresses, an admin script using `cf` to remove a part |
+| **7. Later** | Stored files that open on their own (`boot/v1.js`), a team plan, a separate files domain if needed, M10 replies | — |
 
 The home page's "Coming soon" stays until Phase 5. Until then, cloud.portable.parts shows a **coming-soon page** (owner, 2026-12-14).
 
