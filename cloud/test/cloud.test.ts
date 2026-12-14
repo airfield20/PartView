@@ -91,8 +91,16 @@ describe("My parts", () => {
 		expect(list).toContain(`/p/${id}`);
 		expect(await (await fetchW("/", { headers: { Cookie: other } })).text()).not.toContain(id);
 
+		// Part pages never carry analytics; the service pages may.
+		const view = await fetchW(`/p/${id}`, { headers: { Cookie: owner } });
+		expect(view.headers.get("Cache-Control")).toContain("no-transform");
+		expect(view.headers.get("Content-Security-Policy")).not.toContain("cloudflareinsights");
+		const service = await fetchW("/", { headers: { Cookie: owner } });
+		expect(service.headers.get("Cache-Control")).not.toContain("no-transform");
+		expect(service.headers.get("Content-Security-Policy")).toContain("static.cloudflareinsights.com");
+
 		// Private: only the owner opens the link.
-		expect((await fetchW(`/p/${id}`, { headers: { Cookie: owner } })).status).toBe(200);
+		expect(view.status).toBe(200);
 		expect((await fetchW(`/p/${id}`, { headers: { Cookie: other } })).status).toBe(404);
 		expect((await fetchW(`/p/${id}`)).status).toBe(404);
 

@@ -24,11 +24,18 @@ import {
 } from "./auth.ts";
 import { APP_CSS, APP_JS, loginPage, myPartsPage, notFoundPage, partPlaceholder, type PartRow } from "./pages.ts";
 
-const CSP =
+/**
+ * Analytics (owner, 2026-12-14): Cloudflare Web Analytics may run on the cloud service's own pages
+ * (sign-in, My parts), never on anything that shows a part. Part pages get "no-transform", which
+ * stops Cloudflare injecting the script, and a policy that wouldn't let it run anyway.
+ */
+const CSP_VIEWER =
 	"default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' https://portable.parts data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+const CSP_SERVICE =
+	"default-src 'none'; style-src 'self'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; img-src 'self' https://portable.parts data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
-function secure(headers: Headers): Headers {
-	headers.set("Content-Security-Policy", CSP);
+function secure(headers: Headers, kind: "service" | "viewer" = "service"): Headers {
+	headers.set("Content-Security-Policy", kind === "viewer" ? CSP_VIEWER : CSP_SERVICE);
 	headers.set("X-Robots-Tag", "noindex, nofollow");
 	// same-origin: other sites get no referrer, and our own form posts keep a real Origin header
 	// (no-referrer makes browsers send "Origin: null", which the same-site check rightly refuses).
@@ -41,6 +48,12 @@ function secure(headers: Headers): Headers {
 function html(body: string, status = 200, extra: Record<string, string> = {}): Response {
 	const headers = new Headers({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...extra });
 	return new Response(body, { status, headers: secure(headers) });
+}
+
+/** A page that shows a part: no analytics, ever. */
+function viewerHtml(body: string, status = 200): Response {
+	const headers = new Headers({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store, no-transform" });
+	return new Response(body, { status, headers: secure(headers, "viewer") });
 }
 
 function redirect(to: string, extra: Record<string, string> = {}): Response {
@@ -151,8 +164,8 @@ async function handle(request: Request): Promise<Response> {
 			.bind(part[1])
 			.first<{ title: string; visibility: string; owner_id: string }>();
 		// A private part looks the same as a missing one to anyone but its owner.
-		if (!row || (row.visibility !== "public" && row.owner_id !== user?.id)) return html(notFoundPage(user, "This part doesn't exist, or it's private."), 404);
-		return html(partPlaceholder(user, row.title));
+		if (!row || (row.visibility !== "public" && row.owner_id !== user?.id)) return viewerHtml(notFoundPage(user, "This part doesn't exist, or it's private."), 404);
+		return viewerHtml(partPlaceholder(user, row.title));
 	}
 
 	return html(notFoundPage(user), 404);

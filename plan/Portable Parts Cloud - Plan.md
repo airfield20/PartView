@@ -38,7 +38,7 @@ Out of scope for the first release: payments, teams and shared folders, comments
 - **No encryption keys on the server**, ever, for encrypted files.
 - **Little upkeep:** no servers or containers; managed services only.
 - **About $0 a month** at today's size.
-- **Privacy:** no third-party analytics or trackers, and only minimal logs (no file names, keys or full links).
+- **Privacy:** only minimal logs (no file names, keys or full links). **Analytics (owner, 2026-12-14):** Cloudflare Web Analytics may run on the service's own pages (sign-in, My parts, coming-soon), **never** on anything that shows a part: `/p/<id>`, stored files, downloads. Those responses send `Cache-Control: no-transform` (Cloudflare then can't inject its script) and a security policy that doesn't allow it.
 
 ## 3. Architecture
 

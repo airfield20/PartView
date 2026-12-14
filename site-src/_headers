@@ -1,0 +1,8 @@
+# Cloudflare Pages response headers (copied into site/ by scripts/make-site.mjs).
+# The parts viewer never carries analytics: "no-transform" stops Cloudflare from injecting its
+# Web Analytics script (owner, 2026-12-14). Pages serves these at both the .html address and the
+# address without .html.
+/PortableParts.ppart*
+  Cache-Control: no-transform
+/PartView.PartView*
+  Cache-Control: no-transform

@@ -168,6 +168,7 @@ Test hooks on `window`: `__csvViewer` (the main Viewer) and `__csvStore` (the st
 - `Mesh.raycast` with a FrontSide material ignores back faces. The section's cap test uses the BackSide stencil meshes.
 - On a pen `pointerup`, `button` names the button that was **released** (2 for the S Pen). Don't treat it as a press.
 - `crypto.subtle` doesn't exist on plain-http pages.
+- **No analytics on anything that shows a part** (owner, 2026-12-14). Cloudflare injects its Web Analytics script into proxied HTML; that's fine on the home page and the cloud's service pages, but the app, every `.ppart.html`, and the cloud's `/p/` and file responses must send `Cache-Control: no-transform` (`site-src/_headers` on Pages, `viewerHtml()` in `cloud/src/index.ts`).
 - **DNSSEC is on for portable.parts** (2026-12-14, Cloudflare Registrar adds the DS record). Before moving the domain's DNS away from Cloudflare, turn DNSSEC off and wait for the DS record to clear, or the domain stops resolving for validating resolvers.
 - The app code contains the string `ISO-10303-21` (STEP detection), so don't search the HTML for it to prove no STEP data is embedded.
 - dxf-parser's logger writes to localStorage; `src/shims/loglevel.ts` replaces it.
