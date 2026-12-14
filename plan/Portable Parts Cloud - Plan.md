@@ -1,0 +1,202 @@
+# Portable Parts Cloud — Implementation Plan
+
+Draft · 2026-12-14 · for review by the product owner
+
+Portable Parts Cloud (**cloud.portable.parts**) stores Portable Parts, gives each one a short link, and lets the owner come back and edit it. The viewer and the format stay free and work without the cloud.
+
+Items marked **Decision** need the owner's answer before or during that phase. Everything else is a recommendation that can change.
+
+---
+
+## 1. What it does
+
+| Tier | Stored as | Who can open it | Search engines |
+| --- | --- | --- | --- |
+| **Public** | The Portable Part, unencrypted | Anyone with the link | Kept out (`noindex`, link IDs that can't be guessed, no listing pages) |
+| **Private** | The Portable Part, unencrypted (R2 encrypts its disks) | Only the owner, signed in | Kept out |
+| **Encrypted** | The Portable Part, encrypted in the browser with a password (M6) | Anyone with the link **and** the password; the password is never stored or sent | Kept out |
+
+An encrypted part can also be private. Owners can:
+- **upload** a part from the Share panel ("Save to Cloud");
+- see **My parts**, a list of their parts;
+- **edit** a part: open it, change it, save a new version under the **same link**;
+- switch between public and private, rename, download, and delete.
+
+Out of scope for the first release: payments, teams and shared folders, comments and replies (M10), search across parts, and analytics on viewers.
+
+## 2. Requirements carried over from planning
+
+- **Stored files are HTML** (owner requirement): each version is a `.ppart.html` file in the Portable Part Format (`docs/ppf-spec.md`).
+- **No encryption keys on the server**, ever, for the encrypted tier.
+- **Little upkeep:** no servers or containers; managed services only.
+- **About $0 a month** at today's size.
+- **Privacy:** no third-party analytics or trackers, and only minimal logs (no file names, keys or full links).
+
+## 3. Architecture
+
+```
+Browser ──► cloud.portable.parts (Cloudflare Worker)
+              ├─ static assets: the hosted build of the app (dist/), cached for a year
+              ├─ /p/<id>          viewer page (the app, which then fetches the part)
+              ├─ /api/…           JSON API: parts, versions, sign-in
+              ├─ D1 (SQLite)      users, parts, versions
+              └─ R2 (private)     the stored .ppart.html files
+```
+
+- **One Cloudflare Worker** serves the hosted build as static assets and handles the API. Created with `cf init`, configured in `cloudflare.config.ts`, deployed by GitHub Actions like the site.
+- **R2:** a **private** bucket. Files are never served straight from R2; the Worker checks access first.
+- **D1:** metadata only. It never holds file contents or keys.
+- **The app is the same code as the free viewer.** The cloud viewer is the hosted build (split files, about 8.6 MB the first time, then cached), and it opens a part the way it already opens links and HTML files.
+
+### Why the viewer never renders stored HTML as a page
+
+Stored files are HTML, so anyone could upload a page with their own script inside. To keep that harmless:
+
+1. **The server makes every stored file.** The upload sends only the **package** (`1.<base64url>`). The Worker checks it (header, size, manifest) and wraps it in **its own fixed template**. Nothing else from the upload is stored.
+2. **The viewer reads stored files as data.** `/p/<id>` loads the app, which fetches the stored file, takes the `<script id="pkg">` block, and decodes it. The stored HTML is never displayed as a page on cloud.portable.parts.
+3. **Downloads are attachments** (`Content-Disposition: attachment`), so they can't run on the cloud domain either.
+
+Because of 2 and 3, a separate files domain isn't needed for the first release. Add one later only if stored files are ever opened directly in the browser.
+
+### The stored file (template)
+
+```html
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>{title}</title>
+<script src="https://portable.parts/boot/v1.js"></script></head>
+<body><script type="application/octet-stream" id="pkg">1.AQEb…</script></body></html>
+```
+
+- **Small:** about 2 KB, plus the package.
+- **Opened on its own:** `boot/v1.js` is a stable loader on portable.parts that loads the current app and shows the part. Old files keep working as the app changes.
+- **Download for offline:** in the cloud, "Download" builds the full self-contained `.ppart.html` in the browser from the package. That export already exists (`buildHtmlExport`).
+- **Known work for the loader:** browsers won't start Web Workers from another domain, so the loader must start them from downloaded code (blob URLs), as the single-file build already does. Until then, the download is the self-contained file. **The loader can come after launch.**
+
+## 4. Data model (D1)
+
+```sql
+users    (id, email, name, created_at)                         -- from the sign-in provider
+parts    (id, owner_id, title, visibility,                     -- 'public' | 'private'
+          encrypted, current_version, bytes, created_at, updated_at, deleted_at)
+versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved version
+```
+
+- **Part IDs:** 22 random base62 characters (about 128 bits), so links can't be guessed. Link: `cloud.portable.parts/p/<id>`.
+- **R2 keys:** `parts/<part id>/v<n>.ppart.html`. Old versions are kept (Decision: how many).
+- **Delete:** marks the part deleted at once (the link stops working), then removes its R2 files after 30 days, so mistakes can be undone.
+
+## 5. API (Worker)
+
+| Method and path | Who | Does |
+| --- | --- | --- |
+| `POST /api/parts` | signed in | Body: package text, title, visibility. Checks it, wraps it in the template, stores v1. Returns the ID and link. |
+| `PUT /api/parts/:id` | owner | New version, same link. |
+| `PATCH /api/parts/:id` | owner | Title, visibility. |
+| `DELETE /api/parts/:id` | owner | Deletes (see above). |
+| `GET /api/parts` | signed in | My parts. |
+| `GET /api/parts/:id/file` | anyone if public; owner if private | The stored file, as data, with `X-Robots-Tag: noindex` and `Cache-Control: private`. |
+| `GET /p/:id` | anyone | The viewer page (the app). It asks for the file; a private part shows "Sign in to open". |
+| `GET /api/me`, sign-in and sign-out routes | — | Depend on the sign-in choice (§6). |
+
+**On every response**
+- `X-Robots-Tag: noindex, nofollow`, plus `robots.txt` blocking `/p/` and `/api/`.
+- `Referrer-Policy: no-referrer`.
+- The app's strict content security policy.
+- Session cookies: `HttpOnly`, `Secure`, `SameSite=Lax`.
+
+**Limits** (Decision: the numbers)
+- Largest part: suggested **50 MB** packed.
+- Storage per free account: suggested **1 GB**.
+- Rate limits on uploads and on file reads per IP (Workers Rate Limiting).
+
+## 6. Sign-in (Decision)
+
+| Option | For | Against |
+| --- | --- | --- |
+| **WorkOS AuthKit** (hosted) | Free up to 1 million users. Ready-made sign-in pages with Google, Microsoft and GitHub, email codes, and MFA. We never store passwords. | Another vendor sees who signs in |
+| **Better Auth** (open-source library, runs in our Worker, users in D1) | No vendor; everything in our account | More code and more security work for us; email sign-in needs an email sender (Cloudflare Email Service) |
+| **Clerk** | The most polished ready-made screens | Free up to 50,000 users, then paid; another vendor |
+
+**Recommendation:** WorkOS AuthKit, with Google, Microsoft and GitHub sign-in plus email codes. It's the least code to secure and costs nothing at this size.
+
+## 7. Changes to the app
+
+1. **Hosted build served by the Worker,** with its relative `assets/` paths. The app gets a **cloud mode** when it runs on cloud.portable.parts.
+2. **Opening a cloud part** (`/p/<id>`): fetch the file, read `#pkg`, open it with the existing `openPackage`. If the file is encrypted, ask for the password (needs M6).
+3. **Share panel:** a **Save to Cloud** tile with Public or Private (and, after M6, a password).
+   - **Not signed in:** it opens sign-in.
+   - **Saved:** it shows the link and copies it.
+   - **Part already in the cloud:** **Save new version** keeps the same link.
+4. **My parts** page (`/`, when signed in): title, visibility, size, last change; **Open**, **Copy link**, **Make private or public**, **Download**, **Delete**.
+5. **Edit:** the owner opens a part in Author mode from My parts, and saving makes a new version.
+6. **M6 encryption** (already the next milestone in the plan): password encryption of packages, needed for the encrypted tier, and also useful outside the cloud.
+
+## 8. Repository layout
+
+```
+cloud/                     the Worker (TypeScript)
+  cloudflare.config.ts     Worker, D1, R2, routes (cf CLI)
+  src/                     API, viewer route, template, auth
+  migrations/              D1 schema
+  test/                    API tests (Workers test runner)
+src/cloud/                 the app's cloud client: save, list, open, sign-in state
+.github/workflows/cloud.yml  build the hosted app → deploy the Worker (on changes to cloud/ or src/)
+```
+
+**Environments**
+- **Production:** `cloud.portable.parts`.
+- **Staging:** `cloud-staging.portable.parts`, with its own D1 database and R2 bucket. Every push deploys staging; production deploys from a tag or by hand.
+
+## 9. Phases
+
+| Phase | Delivers | Main work |
+| --- | --- | --- |
+| **0. Decisions** | Answers to the Decisions here | Sign-in choice, limits, version history, ToS owner details |
+| **1. Foundation** | `cloud-staging` running "hello", the D1 schema, the R2 bucket, sign-in working, deploy workflow, `cloud.portable.parts` attached | `cf init` in `cloud/`, the sign-in integration, the workflow and API token for Workers |
+| **2. Public and private parts** | Save to Cloud from the app, `/p/<id>` viewer, My parts, public/private, delete | The API, the template, the app's cloud client, Share panel tile, My parts page |
+| **3. Editing and versions** | Save new version under the same link, version list, restore | `PUT`, versions UI |
+| **4. Encryption (M6)** | Password-protected parts in the cloud and in normal links and files | M6 in the codec (AES-256-GCM, PBKDF2 600,000), password prompt, golden vectors |
+| **5. Launch readiness** | Terms of Service, Privacy Policy, limits, abuse reporting, rate limits, backups, web-filter categorisation of the domain | Legal pages, the "Report this part" link, an admin script using `cf` to take a part down |
+| **6. Later** | Stored-file loader (`boot/v1.js`), payments and plans, separate files domain if needed, M10 replies | — |
+
+The home page's "Coming soon" stays until Phase 5. The Cloud links can point at a waitlist page until then (Decision).
+
+## 10. Testing
+
+- **API:** unit and integration tests in the Workers test runner, with local D1 and R2 (`cf dev`).
+- **Security tests:**
+  - a private part returns 404 to anyone but its owner;
+  - an upload containing extra HTML or script is reduced to the template;
+  - oversized or damaged packages are refused;
+  - IDs aren't guessable;
+  - `noindex` is on every response.
+- **End to end:** Playwright against staging. Sign in with a test account, save, open signed out (public), get refused (private), edit, and check the link still opens the new version.
+- **The free viewer's existing tests** keep running unchanged.
+
+## 11. Costs (today's size)
+
+| Service | Cost |
+| --- | --- |
+| Workers, D1, R2 (free tiers: 100k requests a day, 5 GB D1, 10 GB R2, free R2 downloads) | $0 |
+| WorkOS AuthKit (up to 1 million users) | $0 |
+| Domain (already bought) | — |
+| **Total** | **$0 a month** until usage passes the free tiers; then the Workers paid plan at $5 a month |
+
+## 12. Risks
+
+| Risk | Handling |
+| --- | --- |
+| Malicious uploads (HTML with script, malware disguised as parts) | The template keeps only the package; files are never rendered on our domain; downloads are attachments; report and takedown tools |
+| A private part leaking through a guessed link | Access is checked in the Worker on every request, not hidden behind the link alone |
+| Lost passwords for encrypted parts | Can't be recovered, by design; say so clearly when setting one |
+| Abuse as free file hosting | Size limits, storage quotas, rate limits, only valid Portable Parts accepted |
+| Corporate firewalls blocking a new domain | Ask the main web filters to categorise portable.parts |
+| Free-tier limits reached suddenly | Alerts in Cloudflare; moving to the $5 Workers plan is a single switch |
+
+## 13. Decisions for the owner
+
+1. **Sign-in:** WorkOS AuthKit (recommended), Better Auth, or Clerk? Which sign-in methods?
+2. **Limits:** largest part (50 MB?) and free storage per account (1 GB?).
+3. **Version history:** keep every version, the last 10, or only the current one?
+4. **Before launch:** should the Cloud links lead to a waitlist page?
+5. **Legal:** who is named as the service operator in the Terms and Privacy Policy (you personally, or a company)?
