@@ -69,5 +69,30 @@ for (const target of targets.filter((t) => t.name === 'single-file')) {
       await page.getByTestId('showcase-exit').click();
       await expect(page.getByTestId('tool-smart')).toBeVisible();
     });
+
+    test('a share made with "Open in model only" opens that way, and Exit still works', async ({ page }) => {
+      await openApp(page, target.url());
+      await openStep(page, 'flange_mm_AP242.step');
+      await page.getByTestId('share-open').click();
+      await page.getByTestId('share-showcase').check();
+      await expect(page.getByTestId('showcase-choice')).toContainText('Ticked');
+      await expect(page.getByTestId('share-link')).toHaveValue(/#1\./, { timeout: 30_000 });
+      // Packing again after the tick: wait for the link to settle.
+      await page.waitForTimeout(800);
+      await expect(page.getByTestId('share-packing')).toBeHidden({ timeout: 30_000 });
+      const link = await page.getByTestId('share-link').inputValue();
+
+      await page.goto('about:blank');
+      await page.goto(link);
+      await page.waitForFunction(() => (globalThis as any).__csvViewer?.stats().kind === 'model', null, { timeout: 60_000 });
+      await expect(page.getByTestId('viewcube')).toBeVisible();
+      await expect(page.getByTestId('author-mode')).toBeHidden();
+      await expect(page.getByTestId('tool-smart')).toBeHidden();
+      await page.mouse.move(300, 300);
+      await page.getByTestId('showcase-exit').click();
+      await expect(page.getByTestId('author-mode')).toBeVisible();
+      // Re-shared from here, it still opens in model only.
+      expect(await page.evaluate(() => (globalThis as any).__csvStore.getState().manifest.showcase)).toBe(true);
+    });
   });
 }

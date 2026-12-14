@@ -140,6 +140,12 @@ describe('manifest validation', () => {
     // Older packages (no field) open as before.
     expect(parseManifest(manifestJson(manifest({ files, defaultView: 'd' }))).defaultSplit).toBeUndefined();
   });
+  it('keeps "open in model only", and writes nothing without it', () => {
+    const files = [{ id: 'm', name: 'p.step', type: 'step', bytes: 1 }];
+    expect(parseManifest(manifestJson(manifest({ files, showcase: true }))).showcase).toBe(true);
+    expect(manifestJson(manifest({ files }))).not.toContain('showcase');
+    expect(parseManifest('{"v":1,"title":"t","units":{"display":"mm","decimals":3},"files":[],"showcase":"yes"}').showcase).toBeUndefined();
+  });
   it('rejects broken entries and file links that aren\'t web addresses', () => {
     expect(() => parseManifest('not json')).toThrow(/can’t be read/);
     expect(() => parseManifest('{"v":2,"files":[]}')).toThrow(/version 2/);

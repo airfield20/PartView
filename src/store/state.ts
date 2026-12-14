@@ -74,6 +74,8 @@ export interface Manifest {
   defaultView?: string;
   /** With a print as defaultView: it opens beside the 3D model, side by side (user request, 2026-12-13). */
   defaultSplit?: boolean;
+  /** Opens in model only: just the model, its zero and the view cube (user request, 2026-12-14). */
+  showcase?: boolean;
   /** Reserved for M10 (replies). */
   replies?: unknown[];
 }
@@ -277,6 +279,7 @@ export type Action =
   | { type: 'file/useNew'; id: string }
   | { type: 'section/picking'; on: boolean }
   | { type: 'showcase/set'; on: boolean }
+  | { type: 'manifest/showcase'; on: boolean }
   | { type: 'origin/session'; origin: [number, number, number] | undefined }
   | { type: 'workspace/tab'; tab: string }
   | { type: 'workspace/split'; split: boolean }
@@ -343,7 +346,18 @@ export function reducer(state: State, action: Action): State {
       const origin = modelGone ? undefined : state.manifest.origin;
       const kept = modelGone ? [] : state.kept;
       const section = modelGone ? null : state.section;
-      return { ...state, manifest: { ...state.manifest, title, files, defaultView, defaultSplit, callouts, origin }, loaded, workspace, kept, section, sectionPicking: modelGone ? false : state.sectionPicking };
+      // Model only belongs to the model too.
+      const showcase = modelGone ? undefined : state.manifest.showcase;
+      return {
+        ...state,
+        manifest: { ...state.manifest, title, files, defaultView, defaultSplit, callouts, origin, showcase },
+        loaded,
+        workspace,
+        kept,
+        section,
+        sectionPicking: modelGone ? false : state.sectionPicking,
+        showcase: modelGone ? false : state.showcase,
+      };
     }
     case 'task/started':
       return { ...state, tasks: [...state.tasks.filter((t) => t.id !== action.task.id), action.task] };
@@ -456,6 +470,8 @@ export function reducer(state: State, action: Action): State {
     }
     case 'section/set':
       return { ...state, section: action.section, sectionPicking: false };
+    case 'manifest/showcase':
+      return { ...state, manifest: { ...state.manifest, showcase: action.on ? true : undefined } };
     case 'showcase/set':
       return { ...state, showcase: action.on, sectionPicking: false };
     case 'section/picking':

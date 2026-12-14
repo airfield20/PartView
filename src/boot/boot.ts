@@ -81,6 +81,9 @@ async function openDecoded(manifest: Manifest, bytes: Map<string, Uint8Array>, d
   store.dispatch({ type: 'origin/set', origin: manifest.origin });
   store.dispatch({ type: 'manifest/extras', views, start, callouts: manifest.callouts ?? [], notepad: manifest.notepad ?? '', replies: manifest.replies ?? [] });
   store.dispatch({ type: 'view/open', view: start ?? null });
+  // The author chose model only: the part opens with just the model, its zero and the view cube.
+  store.dispatch({ type: 'manifest/showcase', on: !!manifest.showcase });
+  store.dispatch({ type: 'showcase/set', on: !!manifest.showcase });
   // On a phone the notes box would cover half the part: it starts folded ("Notes" opens it).
   if (typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches) store.dispatch({ type: 'callout/ui', ui: { notepad: false } });
   if (manifest.files.length === 0) {

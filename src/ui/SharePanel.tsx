@@ -34,6 +34,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
   const partKey = parts.map((f) => f.id).join(',');
   const defaultView = useStore((s) => s.manifest.defaultView);
   const defaultSplit = useStore((s) => s.manifest.defaultSplit);
+  const showcase = useStore((s) => !!s.manifest.showcase);
   const brand = useStore((s) => s.manifest.brand);
   const origin = useStore((s) => s.manifest.origin);
   const file = parts[0];
@@ -87,6 +88,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
           ...(extras.notepad ? { notepad: extras.notepad } : {}),
           ...(brand ? { brand } : {}),
           ...(origin ? { origin } : {}),
+          ...(showcase ? { showcase: true } : {}),
           replies: [],
         };
         const packed = parts.filter((f) => !isLink(f));
@@ -102,7 +104,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
       clearTimeout(t);
       ac.abort();
     };
-  }, [draft, partKey, defaultView, defaultSplit, brand, origin, units.display, units.decimals, savedViews, callouts, notepad, pack]);
+  }, [draft, partKey, defaultView, defaultSplit, showcase, brand, origin, units.display, units.decimals, savedViews, callouts, notepad, pack]);
 
   const commitTitle = () => store.dispatch({ type: 'title/set', title: draft });
   const url = status.kind === 'ready' ? `${linkBase()}#${status.result.fragment}` : '';
@@ -176,6 +178,17 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
             <p class="share-note">
               Opens in <strong>{units.display}</strong> with {units.decimals} decimals, on the current view. Anyone with the link or file can open the part.
             </p>
+            <div class="pack-choice showcase-choice" data-testid="showcase-choice">
+              <label class="pack-toggle">
+                <input type="checkbox" checked={showcase} onChange={(e) => store.dispatch({ type: 'manifest/showcase', on: e.currentTarget.checked })} data-testid="share-showcase" />
+                <span>Open in model only</span>
+              </label>
+              <p class="pack-explain">
+                {showcase
+                  ? 'Ticked: the part opens with just the model, its zero and the view cube. Anyone opening it can press Esc, or tap Exit model only, to get the tools back.'
+                  : 'Not ticked: the part opens with the toolbars, callouts and prints, as usual.'}
+              </p>
+            </div>
             {linked.length > 0 && <PackChoice linked={linked.map((f) => ({ name: f.name, url: f.url!, bytes: f.bytes }))} pack={pack} onPack={setPack} />}
 
             {status.kind === 'packing' && (
