@@ -1,0 +1,55 @@
+# Portable Parts Cloud (cloud/): type check, test, apply D1 migrations, deploy the Worker to
+# cloud-staging.portable.parts. Runs when cloud/ or this file changes on main.
+# Needs: secret CLOUDFLARE_WORKERS_TOKEN (Workers, D1, R2, email-address read on the account;
+# routes, zone read and DNS on portable.parts), secret CLOUD_SIGNUP_CODE, variable CLOUDFLARE_ACCOUNT_ID.
+name: Cloud
+
+on:
+  push:
+    branches: [main]
+    paths: ['cloud/**', '.github/workflows/cloud.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: cloud-staging
+      url: https://cloud-staging.portable.parts
+    defaults:
+      run:
+        working-directory: cloud
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_WORKERS_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: cloud/package-lock.json
+      - run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Test
+        run: npx vp test
+      - name: Apply D1 migrations
+        run: |
+          DB_ID=$(npx cf d1 list | python3 -c "import json,sys; print([d['uuid'] for d in json.load(sys.stdin) if d['name']=='portableparts-cloud'][0])")
+          npx cf d1 migrations apply "$DB_ID"
+      - name: Deploy
+        run: |
+          umask 077
+          printf 'SIGNUP_CODE=%s\n' "$SIGNUP_CODE" > "$RUNNER_TEMP/cloud.secrets"
+          npx cf deploy --secrets-file "$RUNNER_TEMP/cloud.secrets"
+          rm -f "$RUNNER_TEMP/cloud.secrets"
+        env:
+          SIGNUP_CODE: ${{ secrets.CLOUD_SIGNUP_CODE }}

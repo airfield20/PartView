@@ -16,7 +16,7 @@ Items marked **Decision** need the owner's answer before or during that phase. E
   - The sign-in page and the My parts page are built. My parts shows storage use, the plan note, each part's access, size, update and deletion dates, and lets owners copy a link, make a part public or private, and delete it.
   - R2 is on (owner) with the private bucket `portableparts-cloud-files`.
   - **R2 stays inside the free 10 GB** (owner): uploads that would pass 9.5 GB are refused, and a daily check emails the owner at 8 GB, 9 GB and the cap, from alerts@portable.parts.
-  - Still to do in Phase 1: deploying the Worker from GitHub Actions.
+  - Deploys: `.github/workflows/cloud.yml` tests and deploys the Worker on every push that changes `cloud/`. **Phase 1 is complete.**
 
 ## 1. What it does
 
