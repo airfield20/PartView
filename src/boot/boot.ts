@@ -76,7 +76,7 @@ async function openDecoded(manifest: Manifest, bytes: Map<string, Uint8Array>, d
   // M5 packages kept their opening view as views[0] ("Saved view"); M8 packages have `start` and named views.
   const start = manifest.start ?? manifest.views?.[0];
   const views = manifest.start ? manifest.views ?? [] : (manifest.views ?? []).filter((v) => v.name !== 'Saved view');
-  // The author's icon, title and theme come with the part (none: the PartView defaults).
+  // The author's icon, title and theme come with the part (none: the Portable Parts defaults).
   store.dispatch({ type: 'brand/set', brand: manifest.brand });
   store.dispatch({ type: 'origin/set', origin: manifest.origin });
   store.dispatch({ type: 'manifest/extras', views, start, callouts: manifest.callouts ?? [], notepad: manifest.notepad ?? '', replies: manifest.replies ?? [] });
@@ -102,7 +102,7 @@ async function openDecoded(manifest: Manifest, bytes: Map<string, Uint8Array>, d
     if (!data && entry.url) data = await fetchLink(entry.url, entry.name, deps);
     if (!data) continue;
     const file = new File([data as BlobPart], entry.name, { type: 'application/octet-stream' });
-    // A linked file keeps its link and the fingerprint it had when the PartView was made; if it no
+    // A linked file keeps its link and the fingerprint it had when the file was made; if it no
     // longer matches, its callouts are hidden until the author takes the new file (M13).
     const now = entry.url ? fingerprint(data) : '';
     if (entry.url) linkOf.set(file, { url: entry.url, fp: entry.fp ?? now });
@@ -219,7 +219,7 @@ export async function addByUrl(link: string, deps: BootDeps): Promise<boolean> {
 export async function openLinks(links: string[], deps: BootDeps): Promise<boolean> {
   const bad = links.find((l) => !linkOk(l));
   if (bad !== undefined) {
-    deps.store.dispatch({ type: 'notice/shown', notice: { id: 'link-bad', level: 'error', text: `"${bad}" isn't a web address PartView can load.`, ttlMs: 8000 } });
+    deps.store.dispatch({ type: 'notice/shown', notice: { id: 'link-bad', level: 'error', text: `"${bad}" isn't a web address Portable Parts can load.`, ttlMs: 8000 } });
     return false;
   }
   const files: File[] = [];

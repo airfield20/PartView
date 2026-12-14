@@ -1,5 +1,5 @@
 /**
- * Branding and themes (user request after M9): PartView (free forever) by default; in Author mode
+ * Branding and themes (user request after M9): Portable Parts (free forever) by default; in Author mode
  * the name area shows Edit on hover; the author's icon (shrunk to 64 px, cropped square from the
  * centre), page title and theme travel in the link, and the machinist sees them without Edit.
  */
@@ -11,7 +11,7 @@ for (const target of targets) {
     test('name, Edit on hover, icon, title and theme travel with the part', async ({ page, context, isMobile, blocked }) => {
       test.setTimeout(90_000);
       await openApp(page, target.url());
-      if (!isMobile) await expect(page.getByTestId('brand-name')).toHaveText('PartView (free forever)');
+      if (!isMobile) await expect(page.getByTestId('brand-name')).toHaveText('Portable Parts (free forever)');
       await openSample(page, 'flange_mm_AP242.step');
       await expect.poll(() => page.evaluate(() => (globalThis as any).__csvViewer?.stats().kind), { timeout: 40_000 }).toBe('model');
       if (!isMobile) {

@@ -288,7 +288,7 @@ function EmbedBar() {
       >
         {units}
       </button>
-      <a class="btn icon embed-newtab" href={fullAppUrl(location.href)} target="_blank" rel="noopener" data-testid="embed-new-tab" title="Open in PartView, in a new tab" aria-label="Open in PartView, in a new tab">
+      <a class="btn icon embed-newtab" href={fullAppUrl(location.href)} target="_blank" rel="noopener" data-testid="embed-new-tab" title="Open in Portable Parts, in a new tab" aria-label="Open in Portable Parts, in a new tab">
         <Icon d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />
       </a>
       <button type="button" class="btn primary" onClick={() => void toggleFull()} data-testid="embed-fullscreen" aria-pressed={full}>

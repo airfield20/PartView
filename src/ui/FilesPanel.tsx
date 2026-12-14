@@ -17,7 +17,7 @@ import { isPrintType } from '../prints/printImporter';
 
 /** Letters, digits, spaces and . _ - only (file names that survive every save dialog). */
 export function safeName(s: string): string {
-  return s.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim() || 'PartView';
+  return s.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim() || 'Portable Parts';
 }
 const stem = (n: string) => n.replace(/\.drawing\.json$/i, '').replace(/\.[^.]+$/, '');
 
@@ -185,7 +185,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                 inputMode="url"
                 autoComplete="off"
                 spellcheck={false}
-                placeholder="flange.step  or  https://airfield20.github.io/PartView/test-parts/flange_mm_AP242.step"
+                placeholder="flange.step  or  https://portable.parts/test-parts/flange_mm_AP242.step"
                 value={link}
                 onInput={(e) => setLink(e.currentTarget.value)}
                 data-testid="add-url-input"
@@ -196,8 +196,8 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
             </div>
             <p class="add-url-help">
               Type the file's exact link: it's used just as you type it. A name like <code>flange.step</code> or <code>prints/flange.pdf</code> means "next to this
-              PartView page on the same server". The file stays linked: shares point to it, so updating it on your server updates every copy.
-              {link && !linkOk(link) && <strong class="err"> That isn't a web address PartView can load.</strong>}
+              Portable Parts page on the same server". The file stays linked: shares point to it, so updating it on your server updates every copy.
+              {link && !linkOk(link) && <strong class="err"> That isn't a web address Portable Parts can load.</strong>}
             </p>
           </form>
         )}
@@ -224,13 +224,13 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
                         Linked from <code>{f.url}</code>
                       </>
                     ) : (
-                      'Packed inside this PartView'
+                      'Packed inside this file'
                     )}
                     {l?.status === 'error' && <span class="err"> · couldn't be read: {l.error}</span>}
                   </div>
                   {f.id in changed && (
                     <div class="files-changed" data-testid={`file-changed-${f.name}`}>
-                      Changed since this PartView was made: its callouts are hidden.
+                      Changed since this file was made: its callouts are hidden.
                       {mode === 'author' && (
                         <button type="button" class="btn small" onClick={() => store.dispatch({ type: 'file/useNew', id: f.id })} data-testid={`file-usenew-${f.name}`}>
                           Use new file
@@ -265,7 +265,7 @@ export function FilesPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** M13: linked files that changed since the PartView was made: their callouts are hidden. */
+/** M13: linked files that changed since the file was made: their callouts are hidden. */
 export function ChangedBanner() {
   const changed = useStore((s) => s.changed);
   const files = useStore((s) => s.manifest.files);
@@ -278,7 +278,7 @@ export function ChangedBanner() {
       {list.map((f) => (
         <div key={f.id} class="changed-item">
           <span>
-            Callouts on <strong>{f.name}</strong> aren't shown because the file has changed since this PartView was made.
+            Callouts on <strong>{f.name}</strong> aren't shown because the file has changed since this file was made.
             {mode === 'author' ? ' Use new file keeps them, marked Outdated until each is fixed or marked correct.' : ''}
           </span>
           {mode === 'author' && (

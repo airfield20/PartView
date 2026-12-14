@@ -1,16 +1,16 @@
-# PartView: handover for Claude Code
+# Portable Parts: handover for Claude Code
 
-This file is the project handover. It's read at the start of every session. It covers what PartView is, how the product owner works, what's built, what's next, and how to build and test without wasting time.
+This file is the project handover. It's read at the start of every session. It covers what Portable Parts is, how the product owner works, what's built, what's next, and how to build and test without wasting time.
 
 Last updated: 2026-12-13 (handover from Claude in the claude.ai app, commit after `ec3bb40`).
 
 ---
 
-## 1. What PartView is
+## 1. What Portable Parts is
 
-PartView (free forever) was formerly called "CAD Share Viewer"; the npm package name `cad-share-viewer` and some code names still use the old name. It's a static, serverless web app. A CAD designer sends a machinist a STEP model, prints (PDF, DXF, images) and dimension callouts as **one link or one HTML file**. The machinist measures the part in the browser, including on a phone at the machine.
+Portable Parts (free forever) was called **PartView** until 2026-12-14 (renamed because an existing phone app uses that name) and "CAD Share Viewer" before that; the npm package name `cad-share-viewer` and some code names (`__csvViewer`, `__csvStore`) still use the oldest name. Its open file format is the **Portable Part Format** (`.ppart.html`). Domains: **portable.parts** (home page, app, format) and **cloud.portable.parts** (the planned cloud service); stored cloud files must live on a separate domain. It's a static, serverless web app. A CAD designer sends a machinist a STEP model, prints (PDF, DXF, images) and dimension callouts as **one link or one HTML file**. The machinist measures the part in the browser, including on a phone at the machine.
 
-- **Deployed as one HTML file** (`PartView.PartView.html`, about 12.9 MB) on a static file server. The product owner's first deployment is GitHub Pages, built by GitHub Actions from this repo (see §6).
+- **Deployed as one HTML file** (`PortableParts.ppart.html`, about 12.9 MB; `site/PartView.PartView.html` is a redirect so links from before the rename still open) on a static file server. The product owner's first deployment is GitHub Pages, built by GitHub Actions from this repo (see §6).
 - **No backend.** Shares put the whole package (Brotli-compressed, base64url) in the URL fragment, or in an exported HTML file.
 - **Spec:** `spec/CAD Share Viewer - Spec.md`.
 - **Development plan:** `plan/CAD Share Viewer - Development Plan.md`, with milestones M0–M13.
@@ -24,14 +24,14 @@ PartView (free forever) was formerly called "CAD Share Viewer"; the npm package 
 - After every milestone or fix, deliver a **single HTML file** for manual testing, with the test parts working. The owner won't unzip or upload files to test.
 - Along with it, give a short **test list** (numbered steps) and **QA questions**, asked as tap-to-answer choices if your interface has them, otherwise as a short list.
 - Keep summaries short.
-- **Every HTML file you deliver, and every HTML export the app makes, must end in `.PartView.html`.**
+- **Every HTML file you deliver, and every HTML export the app makes, must end in `.ppart.html`** (it was `.PartView.html` before the rename; the app strips either ending from export names).
 - Since test parts now load by URL (§5), the owner tests on the GitHub Pages site, or on a local static server running `site/`.
 
 **Testing time (the owner is strict about this)**
 - **Do not run the full e2e suite before delivering.** Run only the tests for the features you changed, unless the owner asks for more. The full desktop suite is about 6.5 minutes and the phone suite about 4 minutes on 2 cores, which the owner considers far too long.
 - **Never run two Playwright runs at the same time** on this kind of machine. They fight over the CPU, slow both down, and cause flaky failures.
 - Run unit tests by file (`npx vitest run tests/unit/<file>`), not the whole suite, when only one area changed.
-- **No tests for the "hosted" build.** PartView ships as the single file only, so `E2E_TARGET=hosted` stays off.
+- **No tests for the "hosted" build.** Portable Parts ships as the single file only, so `E2E_TARGET=hosted` stays off.
 
 **Git**
 - Commit locally; **don't push** unless asked.
@@ -49,7 +49,7 @@ PartView (free forever) was formerly called "CAD Share Viewer"; the npm package 
   - The **Pack linked files inside** checkbox must always explain exactly what it does to the share.
 - **S Pen:**
   - The side button deselects everything, whether the pen touches the screen or hovers over it.
-  - Pressing it from a distance uses an opt-in device setting. It relies on Air actions sending media controls, with PartView holding the media session through a silent audio loop.
+  - Pressing it from a distance uses an opt-in device setting. It relies on Air actions sending media controls, with Portable Parts holding the media session through a silent audio loop.
   - This hasn't been checked on a real Galaxy phone.
 - **Callouts:** the balloon shows the callout's name, which defaults to its type plus its value. Balloons can be dragged in 3D and 2D, and edited and deleted from the cards.
   - On drawings made from the model, callouts show as plain text boxes.
@@ -117,7 +117,7 @@ PW_CHROME_PATH=/usr/bin/google-chrome node tools/site-shots.mjs   # re-take home
 node scripts/serve-static.mjs site 4174                # serve site/ locally
 ```
 
-**Build before running e2e:** the tests load `site/PartView.PartView.html`, so run `npm run build:single` after changing source.
+**Build before running e2e:** the tests load `site/PortableParts.ppart.html`, so run `npm run build:single` after changing source.
 
 E2E runs against `site/`, served at `http://127.0.0.1:4174` (Playwright starts `scripts/serve-static.mjs`). Any other host is blocked by the `blocked` fixture.
 
@@ -134,7 +134,7 @@ Test hooks on `window`: `__csvViewer` (the main Viewer) and `__csvStore` (the st
 - That step inlines the workers and embeds the WASM as gzip+base64 `<script>` blocks.
 - It also embeds the Test parts **list only** as `<script type="application/json" id="sample-parts">`; HTML exports remove this block, so exports have no menu.
 - It writes `dist/viewer-template.html`, the template HTML exports start from.
-- `scripts/make-site.mjs` then builds `site/`: `index.html` and `assets/` from `site-src/`, `PartView.PartView.html`, `test-parts/` (copied from `test-files/` per `scripts/sample-parts.mjs`), and `.nojekyll`.
+- `scripts/make-site.mjs` then builds `site/`: `index.html` and `assets/` from `site-src/`, `PortableParts.ppart.html` (plus the old-name redirect `PartView.PartView.html`), `test-parts/` (copied from `test-files/` per `scripts/sample-parts.mjs`), and `.nojekyll`.
 - The CSP in `index.html` sets `connect-src 'self' https: blob: data:`.
 
 **Where things live**
@@ -184,4 +184,4 @@ Test hooks on `window`: `__csvViewer` (the main Viewer) and `__csvStore` (the st
 3. `npm run build:single`, then the e2e specs for the touched features, on `chromium` and then `mobile-chromium` (never at the same time).
 4. Update `docs/IMPLEMENTED.md` with a short section.
 5. Commit (see §2).
-6. Deliver `site/PartView.PartView.html` renamed to `PartView-<what>.PartView.html`, with a numbered test list and QA questions.
+6. Deliver `site/PortableParts.ppart.html` renamed to `PortableParts-<what>.ppart.html`, with a numbered test list and QA questions.

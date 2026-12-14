@@ -170,7 +170,7 @@ export async function canvasPdf(c: HTMLCanvasElement, title: string): Promise<Bl
     `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw.toFixed(2)} ${ph.toFixed(2)}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`,
     [`<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ${img.length} >>`, img],
     [`<< /Length ${content.length} >>`, enc.encode(content)],
-    `<< /Title (${safeTitle}) /Producer (PartView) >>`,
+    `<< /Title (${safeTitle}) /Producer (Portable Parts) >>`,
   ];
   const parts: Uint8Array[] = [enc.encode('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n')];
   let at = parts[0].length;

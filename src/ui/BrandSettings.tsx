@@ -107,7 +107,7 @@ function BrandDialog({ onClose }: { onClose: () => void }) {
               </button>
               {brand.icon && (
                 <button type="button" class="btn" onClick={() => set({ icon: undefined })} data-testid="bd-icon-remove">
-                  Use the PartView icon
+                  Use the Portable Parts icon
                 </button>
               )}
             </div>

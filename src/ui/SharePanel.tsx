@@ -350,7 +350,7 @@ function PackChoice({ linked, pack, onPack }: { linked: { name: string; url: str
           current version of each file. It works only where those links can be reached
           {relative ? (
             <>
-              : a link like <code>{linked.find((f) => !/^[a-z][a-z0-9+.-]*:/i.test(f.url))!.url}</code> means "next to this PartView page", so the PartView
+              : a link like <code>{linked.find((f) => !/^[a-z][a-z0-9+.-]*:/i.test(f.url))!.url}</code> means "next to this Portable Parts page", so the Portable Parts file
               must sit in the same folder on the same server as the files
             </>
           ) : (

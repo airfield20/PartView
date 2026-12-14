@@ -34,10 +34,12 @@ describe('share tiers (spec: Size budgets, Share panel)', () => {
 
 import { exportFileName } from '../../src/share/htmlExport';
 describe('exported file names', () => {
-  it('always end in .PartView.html', () => {
-    expect(exportFileName('Flange — 2 callouts')).toBe('Flange 2 callouts.PartView.html');
-    expect(exportFileName('bracket.html')).toBe('bracket.PartView.html');
-    expect(exportFileName('bracket.PartView.html')).toBe('bracket.PartView.html');
-    expect(exportFileName('')).toBe('part.PartView.html');
+  it('always end in .ppart.html', () => {
+    expect(exportFileName('Flange — 2 callouts')).toBe('Flange 2 callouts.ppart.html');
+    expect(exportFileName('bracket.html')).toBe('bracket.ppart.html');
+    expect(exportFileName('bracket.ppart.html')).toBe('bracket.ppart.html');
+    // Files named before the rename to Portable Parts (2026-12-14) lose their old ending.
+    expect(exportFileName('bracket.PartView.html')).toBe('bracket.ppart.html');
+    expect(exportFileName('')).toBe('part.ppart.html');
   });
 });

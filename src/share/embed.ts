@@ -1,6 +1,6 @@
 /**
- * M12, embeds (spec: Embedding). PartView ships as one HTML file, so the embed view is a query on
- * that page instead of a /embed route: PartView.PartView.html?embed#1.<payload>. It opens in View
+ * M12, embeds (spec: Embedding). Portable Parts ships as one HTML file, so the embed view is a query on
+ * that page instead of a /embed route: PortableParts.ppart.html?embed#1.<payload>. It opens in View
  * mode with a compact toolbar and an "Open full screen" button.
  */
 import { escapeHtml } from './clipboard';

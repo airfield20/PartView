@@ -26,7 +26,7 @@ export function fingerprint(bytes: Uint8Array): string {
   return `${n}-${h.toString(16)}`;
 }
 
-/** A link a PartView may load a file from: relative, or http(s). Other schemes are refused. */
+/** A link a Portable Parts file may load a file from: relative, or http(s). Other schemes are refused. */
 export function linkOk(link: string): boolean {
   const s = link.trim();
   if (!s || s !== link) return false;

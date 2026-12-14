@@ -1,4 +1,4 @@
-# Builds PartView and publishes the website (home page, the one-file app, test parts) to GitHub Pages.
+# Builds Portable Parts and publishes the website (home page, the one-file app, test parts) to GitHub Pages.
 # One-time setup in the GitHub repo: Settings → Pages → Build and deployment → Source: "GitHub Actions".
 name: Publish to GitHub Pages
 
@@ -35,7 +35,7 @@ jobs:
       - name: Check the site
         run: |
           test -f site/index.html
-          test -f site/PartView.PartView.html
+          test -f site/PortableParts.ppart.html
           test -d site/test-parts
           ls -la site
       - uses: actions/configure-pages@v5

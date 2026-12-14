@@ -11,15 +11,15 @@ describe('embeds (M12, spec: Embedding)', () => {
   });
 
   it('makes the embed address from the page and the package fragment, keeping other query parameters once', () => {
-    expect(embedSrc('https://a.io/p/PartView.PartView.html#1.old', '1.abc')).toBe('https://a.io/p/PartView.PartView.html?embed#1.abc');
-    expect(embedSrc('https://a.io/PartView.PartView.html?perf', '1.abc')).toBe('https://a.io/PartView.PartView.html?perf&embed#1.abc');
-    expect(embedSrc('https://a.io/PartView.PartView.html?embed', '1.abc')).toBe('https://a.io/PartView.PartView.html?embed#1.abc');
+    expect(embedSrc('https://a.io/p/PortableParts.ppart.html#1.old', '1.abc')).toBe('https://a.io/p/PortableParts.ppart.html?embed#1.abc');
+    expect(embedSrc('https://a.io/PortableParts.ppart.html?perf', '1.abc')).toBe('https://a.io/PortableParts.ppart.html?perf&embed#1.abc');
+    expect(embedSrc('https://a.io/PortableParts.ppart.html?embed', '1.abc')).toBe('https://a.io/PortableParts.ppart.html?embed#1.abc');
   });
 
   it('opens the full app at the same part: the address without ?embed', () => {
-    expect(fullAppUrl('https://a.io/PartView.PartView.html?embed#1.abc')).toBe('https://a.io/PartView.PartView.html#1.abc');
-    expect(fullAppUrl('https://a.io/PartView.PartView.html?perf&embed#1.abc')).toBe('https://a.io/PartView.PartView.html?perf#1.abc');
-    expect(fullAppUrl('https://a.io/PartView.PartView.html?embed')).toBe('https://a.io/PartView.PartView.html');
+    expect(fullAppUrl('https://a.io/PortableParts.ppart.html?embed#1.abc')).toBe('https://a.io/PortableParts.ppart.html#1.abc');
+    expect(fullAppUrl('https://a.io/PortableParts.ppart.html?perf&embed#1.abc')).toBe('https://a.io/PortableParts.ppart.html?perf#1.abc');
+    expect(fullAppUrl('https://a.io/PortableParts.ppart.html?embed')).toBe('https://a.io/PortableParts.ppart.html');
   });
 
   it('copies an iframe as the spec gives it, with the title escaped', () => {

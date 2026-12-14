@@ -1,6 +1,6 @@
 /**
  * Test parts for manual QA (the header's Test parts menu). Only the list is in the app; each file
- * loads by URL from test-parts/ next to the PartView page, as a linked file (M13), so the parts
+ * loads by URL from test-parts/ next to the Portable Parts page, as a linked file (M13), so the parts
  * don't add to the app's size. HTML exports carry no list, so they have no menu.
  */
 import list from 'virtual:sample-parts';

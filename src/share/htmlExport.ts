@@ -90,9 +90,9 @@ async function fromThisDocument(): Promise<{ before: BlobPart[]; after: BlobPart
 
 /** A file name from the title: letters, digits, spaces, dots, dashes and underscores only. */
 export function exportFileName(title: string): string {
-  // Every shared file ends in ".PartView.html" (user request), so people can tell it's a part view.
-  const base = title.normalize('NFKC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/(\.PartView)?(\.html?)?$/i, '').slice(0, 80).trim();
-  return `${base || 'part'}.PartView.html`;
+  // Every shared file ends in ".ppart.html", a Portable Part (it was ".PartView.html" before the 2026-12-14 rename).
+  const base = title.normalize('NFKC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/(\.PartView|\.ppart)?(\.html?)?$/i, '').slice(0, 80).trim();
+  return `${base || 'part'}.ppart.html`;
 }
 
 export interface HtmlExport {

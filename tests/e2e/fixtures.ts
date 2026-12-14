@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 /** The single-file app as deployed: on a static server, with test-parts/ beside it (site/). */
-export const SINGLE_FILE_URL = 'http://127.0.0.1:4174/PartView.PartView.html';
+export const SINGLE_FILE_URL = 'http://127.0.0.1:4174/PortableParts.ppart.html';
 export const STEP_FILE = resolve(root, 'test-files/cube_hole_AP214IS.step');
 
 /** Both build outputs, tested with the same steps. */
@@ -15,7 +15,7 @@ const ALL_TARGETS = [
 ] as const;
 
 /**
- * The single-file build only (product owner, 2026-12-10: PartView is deployed as one HTML file on
+ * The single-file build only (product owner, 2026-12-10: Portable Parts is deployed as one HTML file on
  * a static file server, so the hosted build is not tested). E2E_TARGET=hosted still runs it on request.
  */
 export const targets = ALL_TARGETS.filter((t) => t.name.startsWith(process.env.E2E_TARGET || 'single'));

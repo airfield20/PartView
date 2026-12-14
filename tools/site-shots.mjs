@@ -1,5 +1,5 @@
 /**
- * Screenshots of PartView for the home page (site-src/assets/). Run after `npm run build`:
+ * Screenshots of Portable Parts for the home page (site-src/assets/). Run after `npm run build`:
  *   node tools/site-shots.mjs
  */
 import { chromium, devices } from '@playwright/test';
@@ -9,7 +9,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 const PORT = 4175;
 const server = spawn('node', ['scripts/serve-static.mjs', 'site', String(PORT)], { stdio: 'ignore' });
 await wait(500);
-const APP = `http://127.0.0.1:${PORT}/PartView.PartView.html`;
+const APP = `http://127.0.0.1:${PORT}/PortableParts.ppart.html`;
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROME_PATH, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
 async function open(ctx, sample) {

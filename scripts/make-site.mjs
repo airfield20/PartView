@@ -2,7 +2,8 @@
  * The website folder (site/), ready to publish on any static host such as GitHub Pages:
  *   index.html               home page (site-src/index.html)
  *   assets/                  its pictures (site-src/assets/)
- *   PartView.PartView.html   the app: one HTML file
+ *   PortableParts.ppart.html the app: one HTML file
+ *   PartView.PartView.html   the app's name before the rename (2026-12-14): sends old links on, hash and all
  *   test-parts/              the Test parts menu's files, loaded by URL next to the app
  *   .nojekyll                GitHub Pages: serve files as they are
  */
@@ -18,8 +19,15 @@ if (!existsSync(app)) throw new Error('make-site: build the single-file app firs
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-copyFileSync(app, join(out, 'PartView.PartView.html'));
+copyFileSync(app, join(out, 'PortableParts.ppart.html'));
 cpSync(join(root, 'site-src'), out, { recursive: true });
 const n = copySampleFiles(out).length;
 writeFileSync(join(out, '.nojekyll'), '');
-console.log(`make-site: wrote site/ (home page, PartView.PartView.html, ${n} test files)`);
+// Links and embeds made before the rename keep working: the old page sends them to the new one.
+writeFileSync(
+  join(out, 'PartView.PartView.html'),
+  `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Portable Parts</title><meta name="robots" content="noindex">` +
+    `<script>location.replace('PortableParts.ppart.html' + location.search + location.hash)</script></head>` +
+    `<body><a href="PortableParts.ppart.html">PartView is now Portable Parts: open it here</a></body></html>\n`,
+);
+console.log(`make-site: wrote site/ (home page, PortableParts.ppart.html, ${n} test files)`);

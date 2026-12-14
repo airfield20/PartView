@@ -1027,3 +1027,13 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - Tests: `tests/e2e/showcase.spec.ts` (desktop and phone); `display.spec.ts` still passes.
 - **Saved in shares** (owner request, same day): Share has **Open in model only**, with what it does spelled out. Ticked, the link, HTML file and embed open in model only (manifest `showcase: true`, written only when ticked; older packages open as before). Anyone opening it can still press Esc or Exit model only. A part opened that way keeps the choice when shared again; closing the model clears it.
 - Tests: `codec.test.ts` (the field round-trips, nothing written without it) and a second `showcase.spec.ts` test (share with the box ticked, open the link, exit). `share.spec.ts` "share the cube" fails before and after this change: it still expects the `file://` warning, but e2e serves the single file over http since M13.
+
+## Renamed to Portable Parts (owner, 2026-12-14)
+
+- PartView is now **Portable Parts** ("PartView" is used by an existing phone app). Its open file format is the **Portable Part Format**. Domains: **portable.parts** and **cloud.portable.parts** (the cloud service, still to be built).
+- App name, header brand ("Portable Parts (free forever)"), page titles, home page, README, CLAUDE.md, the PDF producer field, the media-session title and user-facing messages all use the new name. Messages that called a shared file "this PartView" now say "this file".
+- File endings: exports end in **`.ppart.html`**. `exportFileName` strips an old `.PartView.html` ending too. The site's app is `PortableParts.ppart.html`; `PartView.PartView.html` is now a small redirect page that keeps the query and fragment, so links and embeds made before the rename still open.
+- Example URLs point at `portable.parts`; the GitHub repo is renamed to `PortableParts`.
+- Home page pictures retaken with the new name.
+- Tests: `share.test.ts` (new and old endings), `embed.test.ts`; e2e `brand`, `embed`, `export`, `linked` (desktop) and `brand`, `embed`, `export` (phone). Earlier history in this file keeps the old name.
+- Also added: `wrangler` as a dev dependency, for the Cloudflare work.

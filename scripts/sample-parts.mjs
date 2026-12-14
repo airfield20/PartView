@@ -1,6 +1,6 @@
 /**
  * Test parts for manual QA, in the header's Test parts menu. Only the list is in the app; the files
- * are loaded by URL from test-parts/ next to the PartView page (so they don't add to its size).
+ * are loaded by URL from test-parts/ next to the Portable Parts page (so they don't add to its size).
  * The site folder (scripts/make-site.mjs) carries them; the dev server serves them from test-files/.
  */
 import { copyFileSync, mkdirSync } from 'node:fs';
@@ -41,7 +41,7 @@ export const SAMPLE_PARTS = [
   { name: 'bad_empty.step', group: 'Bad files (error messages)', label: 'Empty file' },
 ];
 
-/** Where the test files sit, next to the PartView page: test-parts/<name>. */
+/** Where the test files sit, next to the Portable Parts page: test-parts/<name>. */
 export const SAMPLE_DIR = 'test-parts';
 
 /** The menu list, embedded in the app (tiny); the files themselves are loaded by URL. */

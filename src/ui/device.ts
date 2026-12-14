@@ -58,7 +58,7 @@ const MEDIA_KEYS = new Set(['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaT
 /**
  * User request: the S Pen button deselects whether or not the pen is on the screen. Away from
  * the screen, the press goes to Samsung's Air actions, which can send media controls. This holds
- * the phone's media session with a silent loop so those reach PartView. It takes over media
+ * the phone's media session with a silent loop so those reach Portable Parts. It takes over media
  * buttons (and can pause other audio) while on, so it's an opt-in device setting.
  */
 function usePenRemote(on: boolean): void {
@@ -82,7 +82,7 @@ function usePenRemote(on: boolean): void {
     };
     const actions: MediaSessionAction[] = ['play', 'pause', 'stop', 'nexttrack', 'previoustrack'];
     if (ms) {
-      ms.metadata = typeof MediaMetadata !== 'undefined' ? new MediaMetadata({ title: 'PartView', artist: 'S Pen button: deselect' }) : null;
+      ms.metadata = typeof MediaMetadata !== 'undefined' ? new MediaMetadata({ title: 'Portable Parts', artist: 'S Pen button: deselect' }) : null;
       for (const a of actions) {
         try {
           ms.setActionHandler(a, press);

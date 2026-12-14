@@ -24,7 +24,7 @@ test('embed code pasted into a blog page shows the part in a compact viewer that
   test.skip(isMobile, 'authoring is on desktop; the blog page below is checked at desktop size');
   test.setTimeout(90_000);
   const code = await embedCodeFor(page);
-  expect(code).toMatch(/^<iframe src="http:\/\/127\.0\.0\.1:4174\/PartView\.PartView\.html\?embed#1\.[^"]+" title="cube_hole_AP214IS"/);
+  expect(code).toMatch(/^<iframe src="http:\/\/127\.0\.0\.1:4174\/PortableParts\.ppart\.html\?embed#1\.[^"]+" title="cube_hole_AP214IS"/);
 
   // A blog post on the same site, with the code pasted into it.
   const reader = await (await browser.newContext()).newPage();

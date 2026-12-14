@@ -1,7 +1,7 @@
 /**
  * The live flange on the home page (site-src/index.html, #demo): a share link made the way an author
  * would, with the real app. The flange STEP and its PDF print are added by URL (test-parts/, next to
- * PartView on the site), then two callouts are measured on the model and pinned on the print:
+ * Portable Parts on the site), then two callouts are measured on the model and pinned on the print:
  *   1. the bore (Smart pick), which the print doesn't dimension;
  *   2. the bolt hole pattern.
  * The link opens with the model and the print side by side. The home page also shows the embed
@@ -22,7 +22,7 @@ const browser = await chromium.launch({ executablePath: process.env.PW_CHROME_PA
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await ctx.newPage();
-  await page.goto(`http://127.0.0.1:${PORT}/PartView.PartView.html`);
+  await page.goto(`http://127.0.0.1:${PORT}/PortableParts.ppart.html`);
   await page.locator('html[data-ready="true"]').waitFor();
 
   for (const link of ['test-parts/flange_mm_AP242.step', 'test-parts/prints/flange_drawing.pdf']) {
@@ -111,8 +111,8 @@ try {
   const file = 'site-src/index.html';
   const html = readFileSync(file, 'utf8');
   const next = html
-    .replace(/(data-src="PartView\.PartView\.html\?embed)#[^"]*"/, `$1${hash}"`);
-  if (next === html && !html.includes(hash)) throw new Error('no data-src="PartView.PartView.html?embed#…" in the home page');
+    .replace(/(data-src="PortableParts\.ppart\.html\?embed)#[^"]*"/, `$1${hash}"`);
+  if (next === html && !html.includes(hash)) throw new Error('no data-src="PortableParts.ppart.html?embed#…" in the home page');
   writeFileSync(file, next);
   console.log(`wrote the link into ${file}`);
 } finally {

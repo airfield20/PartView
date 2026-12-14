@@ -46,7 +46,7 @@ for (const target of targets) {
         path = await exportHtml(page, testInfo);
       });
       expect(long, 'main-thread tasks over 50 ms while exporting').toEqual([]);
-      expect(path.endsWith('flange_mm_AP242.PartView.html')).toBe(true);
+      expect(path.endsWith('flange_mm_AP242.ppart.html')).toBe(true);
       const html = readFileSync(path, 'utf8');
       expect(html.includes('<script type="application/octet-stream" id="pkg">1.'), 'package block').toBe(true);
       expect(html.includes('id="occt-wasm"'), 'STEP engine').toBe(true);

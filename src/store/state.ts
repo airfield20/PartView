@@ -36,7 +36,7 @@ export interface ManifestFile {
   /** SHA-256 of the file's bytes, hex. Set when a package is made. */
   sha256?: string;
   /**
-   * M13: a linked file, loaded from this exact link (relative to the PartView page, or absolute)
+   * M13: a linked file, loaded from this exact link (relative to the Portable Parts page, or absolute)
    * instead of being packed in; the package then carries no bytes for it.
    */
   url?: string;
@@ -591,7 +591,7 @@ export function stripExtension(name: string): string {
 }
 
 /**
- * The callouts to show (M13): none on a linked file that changed since the PartView was made (until
+ * The callouts to show (M13): none on a linked file that changed since the file was made (until
  * the author takes the new file). The same array while nothing relevant changes, for useStore.
  */
 let shownMemo: { src: Callout[] | undefined; changed: Record<string, string>; files: ManifestFile[]; out: Callout[] } | null = null;

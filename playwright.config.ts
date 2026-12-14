@@ -29,7 +29,7 @@ export default defineConfig({
   webServer:
     process.env.E2E_TARGET === 'hosted'
       ? { command: 'npx vite preview --outDir dist --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173', reuseExistingServer: !process.env.CI }
-      : { command: 'node scripts/serve-static.mjs site 4174', url: 'http://127.0.0.1:4174/PartView.PartView.html', reuseExistingServer: !process.env.CI },
+      : { command: 'node scripts/serve-static.mjs site 4174', url: 'http://127.0.0.1:4174/PortableParts.ppart.html', reuseExistingServer: !process.env.CI },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], launchOptions: chromiumLaunch } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },

@@ -1,5 +1,5 @@
 /**
- * M13, files by URL, as deployed: PartView is one HTML file on a static file server, next to the
+ * M13, files by URL, as deployed: Portable Parts is one HTML file on a static file server, next to the
  * part's STEP file and prints. A tiny local web server stands in for that server here.
  */
 import { createServer, type Server } from 'node:http';
@@ -18,9 +18,9 @@ let server: Server;
 let base = '';
 
 test.beforeAll(async () => {
-  site = mkdtempSync(join(tmpdir(), 'partview-site-'));
+  site = mkdtempSync(join(tmpdir(), 'portableparts-site-'));
   mkdirSync(join(site, 'prints'));
-  copyFileSync(join(root, 'dist-single/cad-share-viewer.html'), join(site, 'PartView.PartView.html'));
+  copyFileSync(join(root, 'dist-single/cad-share-viewer.html'), join(site, 'PortableParts.ppart.html'));
   server = createServer((req, res) => {
     const path = join(site, decodeURIComponent(new URL(req.url!, 'http://x').pathname));
     try {
@@ -60,7 +60,7 @@ async function addByUrl(page: Page, link: string) {
 
 /** The author's side: add both files by URL, add callouts, export the website copy next to them. */
 async function makeSite(page: Page) {
-  await page.goto(`${base}PartView.PartView.html`);
+  await page.goto(`${base}PortableParts.ppart.html`);
   await ready(page);
   // No link typed: nothing can be added.
   await page.getByTestId('files-open').click();
@@ -86,7 +86,7 @@ async function makeSite(page: Page) {
   await page.getByTestId('share-open').click();
   await expect(page.getByTestId('share-summary')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('pack-linked')).not.toBeChecked();
-  await expect(page.getByTestId('pack-explain')).toContainText('next to this PartView page');
+  await expect(page.getByTestId('pack-explain')).toContainText('next to this Portable Parts page');
   await page.screenshot({ path: test.info().outputPath('share-pack.png') });
   const small = (await page.getByTestId('share-link').inputValue()).length;
   expect(small).toBeLessThan(3000);
@@ -99,8 +99,8 @@ async function makeSite(page: Page) {
   const dl = page.waitForEvent('download');
   await page.getByTestId('share-html').click();
   const d = await dl;
-  expect(d.suggestedFilename()).toMatch(/\.PartView\.html$/);
-  await d.saveAs(join(site, 'flange.PartView.html'));
+  expect(d.suggestedFilename()).toMatch(/\.ppart\.html$/);
+  await d.saveAs(join(site, 'flange.ppart.html'));
   await expect(page.getByTestId('share-copied')).toContainText('same folder as the files');
   await page.getByTestId('share-close').click();
 }
@@ -111,7 +111,7 @@ test.describe('single-file build · files by URL (M13)', () => {
     await makeSite(page);
     // The machinist opens the website copy: both files load from beside it, callouts shown.
     const m = await page.context().newPage();
-    await m.goto(`${base}flange.PartView.html`);
+    await m.goto(`${base}flange.ppart.html`);
     await ready(m);
     await modelShown(m);
     await expect(m.getByTestId('callout-card-1')).toBeVisible();
@@ -121,7 +121,7 @@ test.describe('single-file build · files by URL (M13)', () => {
     await m.reload();
     await ready(m);
     await modelShown(m);
-    await expect(m.getByTestId('changed-banner')).toContainText("Callouts on flange.step aren't shown because the file has changed since this PartView was made");
+    await expect(m.getByTestId('changed-banner')).toContainText("Callouts on flange.step aren't shown because the file has changed since this file was made");
     await expect(m.getByTestId('callout-card-1')).toHaveCount(0); // on the model: hidden
     await expect(m.getByTestId('callout-card-2')).toBeVisible(); // on the print, which didn't change
     await expect(m.getByTestId('changed-usenew')).toHaveCount(0); // the machinist can't take it
@@ -147,7 +147,7 @@ test.describe('single-file build · files by URL (M13)', () => {
     await makeSite(page);
     appendFileSync(join(site, 'prints/flange.pdf'), '\n%changed\n');
     const m = await page.context().newPage();
-    await m.goto(`${base}flange.PartView.html`);
+    await m.goto(`${base}flange.ppart.html`);
     await ready(m);
     await modelShown(m);
     await expect(m.getByTestId('changed-banner')).toContainText('Callouts on flange.pdf');
@@ -193,13 +193,13 @@ test.describe('single-file build · files by URL (M13)', () => {
 });
 
 test('test parts load by URL from test-parts/ beside the app, and the app carries no STEP data', async ({ page }) => {
-  const html = readFileSync(join(root, 'site/PartView.PartView.html'), 'latin1');
+  const html = readFileSync(join(root, 'site/PortableParts.ppart.html'), 'latin1');
   // Only the menu list is inside the app: a small JSON block, no file data.
   const block = /<script type="application\/json" id="sample-parts">([\s\S]*?)<\/script>/.exec(html);
   expect(block).not.toBeNull();
   expect(block![1].length).toBeLessThan(10_000);
   expect(JSON.parse(block![1]).length).toBeGreaterThan(10);
-  await page.goto('http://127.0.0.1:4174/PartView.PartView.html');
+  await page.goto('http://127.0.0.1:4174/PortableParts.ppart.html');
   await ready(page);
   await page.getByTestId('test-parts-toggle').click();
   await page.getByTestId('sample-flange-with-prints').click();
