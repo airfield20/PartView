@@ -1,6 +1,7 @@
 {
   "name": "cad-share-viewer",
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "Static, serverless STEP viewer for sharing parts between designers and machinists.",
   "type": "module",

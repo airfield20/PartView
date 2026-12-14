@@ -104,4 +104,8 @@ Update the STEP or a print on your server and every visitor sees the new version
 
 The whole app is a single HTML file: download it once and it works without an internet connection.
 
+## License
+
+Portable Parts is free and open source under the [Apache License 2.0](LICENSE). Anyone can use, change and share it, including for commercial work. It comes with no warranty, and the authors aren't liable for what happens as a result of using it (sections 7 and 8 of the licence). The name and logo aren't covered by the licence. Bundled libraries keep their own licences: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 <sub>Parts in the pictures: housing and drawing from the NIST PMI test models (FTC 10); robot arm link from the Seeed reBot DevArm (CERN-OHL-W-2.0).</sub>

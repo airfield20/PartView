@@ -19,6 +19,8 @@ const ALLOWED = [
   /^http:\/\/example\.com$/,
   // Files panel: placeholder text of the Add by URL field (the owner's GitHub Pages flange), never fetched.
   /^https:\/\/portable\.parts\/test-parts\/flange_mm_AP242\.step$/,
+  // The licence comment at the top of the app's HTML (Apache-2.0 notice), never fetched.
+  /^https:\/\/github\.com\/airfield20\/PortableParts$/,
 ];
 const TEXT_EXT = /\.(html?|m?js|css|json|svg|txt|map|webmanifest|xml)$/i;
 // Absolute http(s) URLs and protocol-relative URLs with a host ("//cdn.example.com/...").
