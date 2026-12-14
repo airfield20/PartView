@@ -118,8 +118,8 @@ versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved ve
 **Until launch: username and password (owner, 2026-12-14).** Development starts with a simple username-and-password sign-in stored in D1, so nothing waits on WorkOS:
 
 - All cloud code asks "who is this user?" through **one sign-in interface**; only that piece changes when WorkOS arrives.
-- Passwords are stored as salted **PBKDF2-SHA256** hashes (Web Crypto), never in plain text. Sessions are random tokens in D1 behind `HttpOnly`, `Secure` cookies.
-- The Workers free plan allows about 10 ms of CPU per request, so the iteration count stays modest while this is temporary (or the $5 Workers plan is used).
+- Passwords are stored as a **single salted SHA-256 hash** (owner: keep it very simple, 2026-12-14), never in plain text; a random salt per user. Sessions are random tokens in D1 behind `HttpOnly`, `Secure` cookies.
+- That hash is weak by design. It's acceptable only because these accounts exist on staging behind Cloudflare Access and the database is deleted before WorkOS. Use throwaway passwords.
 - This sign-in runs **only on staging, behind Cloudflare Access** (free staff sign-in), so only the owner can reach it. The public `cloud.portable.parts` keeps the coming-soon page.
 - **Before launch:** delete the database, recreate the schema fresh, connect WorkOS, then launch. No password accounts carry over.
 
