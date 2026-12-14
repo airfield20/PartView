@@ -115,6 +115,16 @@ versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved ve
 
 ## 6. Sign-in: WorkOS AuthKit (owner, 2026-12-14)
 
+**Until launch: username and password (owner, 2026-12-14).** Development starts with a simple username-and-password sign-in stored in D1, so nothing waits on WorkOS:
+
+- All cloud code asks "who is this user?" through **one sign-in interface**; only that piece changes when WorkOS arrives.
+- Passwords are stored as salted **PBKDF2-SHA256** hashes (Web Crypto), never in plain text. Sessions are random tokens in D1 behind `HttpOnly`, `Secure` cookies.
+- The Workers free plan allows about 10 ms of CPU per request, so the iteration count stays modest while this is temporary (or the $5 Workers plan is used).
+- This sign-in runs **only on staging, behind Cloudflare Access** (free staff sign-in), so only the owner can reach it. The public `cloud.portable.parts` keeps the coming-soon page.
+- **Before launch:** delete the database, recreate the schema fresh, connect WorkOS, then launch. No password accounts carry over.
+
+**At launch:**
+
 **Decided:** WorkOS AuthKit, so that security updates to sign-in are WorkOS's responsibility, not the owner's. (Better Auth, now owned by Vercel, is still a library we'd have to keep updated; Cloudflare has no sign-in product for the public.)
 
 - **Sign-in methods:** Google, Microsoft and GitHub, plus email codes (AuthKit sends them; no passwords stored anywhere). MFA available.
@@ -160,12 +170,12 @@ src/cloud/                 the app's cloud client: save, list, open, sign-in sta
 | Phase | Delivers | Main work |
 | --- | --- | --- |
 | **0. Decisions** | Answers to the Decisions here | Done, except whether to form a company before launch |
-| **1. Foundation** | `cloud-staging` running, the D1 schema, the R2 bucket, WorkOS sign-in working, deploy workflow | `cf init` in `cloud/`, WorkOS setup, the workflow and a Workers deploy token |
+| **1. Foundation** | `cloud-staging` running behind Cloudflare Access, the D1 schema, the R2 bucket, temporary username-and-password sign-in, deploy workflow | `cf init` in `cloud/`, the sign-in interface, the workflow and a Workers deploy token |
 | **2. Public and private files** | Save to Cloud from the app, `/p/<id>` viewer, My parts, public/private, delete, size and storage limits | The API, the template, the app's cloud client, the Share panel tile, My parts |
 | **3. Editing and versions** | Save new version under the same link, version list, restore | `PUT`, versions UI |
 | **4. Encrypted files (M6)** | Password-protected files in the cloud and in normal links and HTML files | M6 in the codec (AES-256-GCM, PBKDF2 600,000), password prompt, golden vectors |
 | **5. Plans and payments** | Pro at $3.99 a month or $36 a year; free files expire 90 days after upload; reminder emails 7 days before | Merchant of record checkout and webhook, plan limits, the daily expiry job, Cloudflare Email Service |
-| **6. Launch** | Terms of Service, Privacy Policy, rate limits, backups, web-filter categorisation, the Worker replaces the coming-soon page, "Coming soon" comes off the home page | Legal pages and contact addresses, an admin script using `cf` to remove a part |
+| **6. Launch** | Switch sign-in to WorkOS (delete the database and recreate it first), Terms of Service, Privacy Policy, rate limits, backups, web-filter categorisation, the Worker replaces the coming-soon page, "Coming soon" comes off the home page | WorkOS setup, legal pages and contact addresses, an admin script using `cf` to remove a part |
 | **7. Later** | Stored files that open on their own (`boot/v1.js`), a team plan, a separate files domain if needed, M10 replies | — |
 
 The home page's "Coming soon" stays until Phase 5. Until then, cloud.portable.parts shows a **coming-soon page** (owner, 2026-12-14).
