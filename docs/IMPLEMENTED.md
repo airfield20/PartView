@@ -1036,4 +1036,4 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - Example URLs point at `portable.parts`; the GitHub repo is renamed to `PortableParts`.
 - Home page pictures retaken with the new name.
 - Tests: `share.test.ts` (new and old endings), `embed.test.ts`; e2e `brand`, `embed`, `export`, `linked` (desktop) and `brand`, `embed`, `export` (phone). Earlier history in this file keeps the old name.
-- Also added: `wrangler` as a dev dependency, for the Cloudflare work.
+- Cloudflare tooling: the `cf` CLI (installed globally, not a project dependency) is used for the Cloudflare work, as Cloudflare now recommends for new projects. Wrangler was added the same day and removed again.
