@@ -178,8 +178,7 @@ const OWNER_EMAIL = "asquaredfc@gmail.com";
 
 export default {
 	async scheduled(): Promise<void> {
-		const binding = (env as { ALERTS?: SendEmail }).ALERTS;
-		const result = await dailyStorageCheck(env.DB, env.FILES, binding ? ownerMailer(binding, OWNER_EMAIL) : null);
+		const result = await dailyStorageCheck(env.DB, env.FILES, ownerMailer(env.ALERTS, OWNER_EMAIL));
 		console.log("storage check", result);
 	},
 	async fetch(request): Promise<Response> {

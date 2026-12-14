@@ -18,9 +18,8 @@ export default defineConfig({
 			DB: bindings.d1({ name: "portableparts-cloud" }),
 			/** The stored .ppart.html files. Private: only this Worker reads them. Kept under 10 GB (src/storage.ts). */
 			FILES: bindings.r2({ name: "portableparts-cloud-files" }),
-			// Storage warnings to the owner (src/storage.ts). Turned on once Email Routing is enabled for
-			// portable.parts and the address below is verified; until then the daily check only logs.
-			// ALERTS: bindings.sendEmail({ destinationAddress: "asquaredfc@gmail.com", allowedSenderAddresses: ["alerts@portable.parts"] }),
+			/** Storage warnings to the owner (src/storage.ts): can only send from alerts@ to the owner's verified address. */
+			ALERTS: bindings.sendEmail({ destinationAddress: "asquaredfc@gmail.com", allowedSenderAddresses: ["alerts@portable.parts"] }),
 			/** Needed to create an account while sign-in is the temporary username and password. */
 			SIGNUP_CODE: bindings.secret(),
 		},
