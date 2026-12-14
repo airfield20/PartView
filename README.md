@@ -23,7 +23,7 @@
   Free forever &nbsp;◇&nbsp; No account &nbsp;◇&nbsp; Works on phones and tablets &nbsp;◇&nbsp; Your files stay in your browser
 </p>
 
-![PartView showing a flange with three callouts, next to its PDF print in split view](site-src/assets/author-flange.jpg)
+![PartView showing a machined housing with three callouts, next to its PDF drawing with the same callouts pinned on it](site-src/assets/author-view.jpg)
 
 ## One file replaces the STEP and the prints
 
@@ -51,7 +51,7 @@ Exact geometry from the STEP file, with no mesh approximation. Tap a hole, an ed
 
 Slice along X, Y or Z, parallel to a face, or straight through a hole's axis. Drag the cut and measure what it shows.
 
-![A flange cut in half through two countersunk holes, cut faces hatched](site-src/assets/section.jpg)
+![A machined housing cut open across its ribs and side holes, cut faces hatched](site-src/assets/section.jpg)
 
 ## Prints beside the part
 
@@ -61,7 +61,7 @@ Open PDF, DXF and scanned prints next to the model, or make a drawing from the m
 - Measure straight off DXF prints
 - Save the 3D view or a drawing as PNG or PDF
 
-![A drawing sheet with four views made from the 3D model](site-src/assets/drawing.jpg)
+![A drawing sheet with four views of a robot arm link, made from the 3D model](site-src/assets/drawing.jpg)
 
 ## How sharing works
 
@@ -93,3 +93,5 @@ Update the STEP or a print on your server and every visitor sees the new version
 | Prints | PDF, DXF, JPEG, PNG and other images |
 
 The whole app is a single HTML file: download it once and it works without an internet connection.
+
+<sub>Parts in the pictures: housing and drawing from the NIST PMI test models (FTC 10); robot arm link from the Seeed reBot DevArm (CERN-OHL-W-2.0).</sub>

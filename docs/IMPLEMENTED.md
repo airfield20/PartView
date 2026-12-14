@@ -1010,3 +1010,10 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 
 - The "Put a part in your blog post" section (steps, the copied code block, the mock blog post) made the page look buggy. It's back to "Try it on a real part" with just the embed, as before, keeping the side-by-side view and the balloons set apart.
 - `tools/make-home-embed.mjs` now writes only the embed link.
+
+## Home page pictures: real machined parts (owner request, 2026-12-14)
+
+- The top picture shows the NIST PMI test model FTC 10 (a machined housing, 214 faces) with three callouts taken from its NIST drawing, the drawing beside it on page 2 (the view of the ribbed side), each callout pinned on it. The section picture cuts the same housing; the drawing picture uses a machined link from the Seeed reBot arm.
+- Files and sources: `test-files/showcase/` with `SOURCES.md` (NIST: free to use, credit asked, no NIST logo in promotion; reBot: CERN-OHL-W-2.0). Both STEP files were only rotated (owner's orientation), with OpenCascade.
+- Both parts are in the Test parts menu, under Showcase (home page). The home page footer and the README credit them.
+- `tools/site-shots.mjs` makes all the pictures; the top one is now `assets/author-view.jpg`.

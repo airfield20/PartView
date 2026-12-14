@@ -38,39 +38,46 @@ const callouts = (page, list) =>
       views: [],
       notepad: '',
       replies: [],
-      callouts: list.map((c, i) => ({ id: `c${i}`, n: i + 1, kind: 'note', refs: [], anchor: c.at, note: c.note ?? '', name: c.name, severity: 'info', view, by: 'author', balloon: c.off })),
+      callouts: list.map((c, i) => ({ id: `c${i}`, n: i + 1, kind: 'note', refs: [], anchor: c.at, note: c.note ?? '', name: c.name, severity: 'info', view, by: 'author', balloon: c.off, ...(c.pin ? { pin: c.pin } : {}) })),
     });
   }, list);
 
-// 1. The author's view: a flange with named callouts, its print beside it.
+// 1. The author's view: the NIST FTC 10 housing (test-files/showcase/SOURCES.md) with named callouts,
+//    its NIST drawing beside it on the page that shows the ribbed side, each callout pinned there too.
 {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: 1.5 });
-  const page = await open(ctx, 'flange-with-prints');
-  await page.waitForFunction(() => globalThis.__csvStore.getState().manifest.files.length === 5, null, { timeout: 60_000 });
-  await callouts(page, [
-    { at: [-20, 0, 12], name: 'Ø40 bore, H7', off: [60, -70] },
-    { at: [37.5, 0, 12], name: '6× Ø8 countersunk, 90°', off: [80, -40] },
-    { at: [50, 0, 6], name: 'Break all edges 0.2 max', off: [70, 50] },
-  ]);
+  const page = await open(ctx, 'nist-housing');
+  await page.waitForFunction(() => globalThis.__csvStore.getState().manifest.files.length === 2, null, { timeout: 60_000 });
   const pdf = (await page.evaluate(() => globalThis.__csvStore.getState().manifest.files)).find((f) => f.type === 'pdf').id;
+  const pin = (xy, off) => ({ file: pdf, page: 2, xy, off });
+  await callouts(page, [
+    { at: [-30, -37.5, 28], name: '4× Ø10 ±0.25, 10 deep', off: [-70, 70], pin: pin([0.311, 0.399], [-0.05, -0.06]) },
+    { at: [75, -28.5, 8], name: '4× c\'bore Ø10 ±0.25, 2 deep', off: [40, 70], pin: pin([0.691, 0.503], [0.04, 0.06]) },
+    { at: [62.5, 25, 17.75], name: 'Ø5.5 ±0.2 cross-drill, 35 deep', off: [60, -80], pin: pin([0.666, 0.469], [0.06, -0.05]) },
+  ]);
   await page.evaluate((pdf) => {
     const s = globalThis.__csvStore;
     s.dispatch({ type: 'workspace/split', split: true });
     s.dispatch({ type: 'workspace/tab', tab: pdf });
+    s.dispatch({ type: 'workspace/page', file: pdf, page: 2 });
     globalThis.__csvViewer.setView('iso');
   }, pdf);
-  await wait(2500);
-  await page.screenshot({ path: 'site-src/assets/author-flange.jpg', type: 'jpeg', quality: 86 });
+  await wait(3000);
+  await page.screenshot({ path: 'site-src/assets/author-view.jpg', type: 'jpeg', quality: 86 });
   await ctx.close();
 }
 
-// 2. A section through the bolt holes.
+// 2. A section through the NIST housing's cross-drilled holes.
 {
   const ctx = await browser.newContext({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 1.5 });
-  const page = await open(ctx, 'flange_mm_AP242.step');
+  const page = await open(ctx, 'nist-housing');
   await page.evaluate(() => globalThis.__csvViewer.setView('iso'));
   await page.getByTestId('section-toggle').click();
-  await page.getByTestId('section-y').click();
+  await page.getByTestId('section-x').click();
+  // Through the boss and the pads at x = 43 (the readout counts from the part's -X end, x = -79.7): the ribs, the side holes and the pocket stay in view.
+  await page.getByTestId('section-value').fill('122.7');
+  await page.getByTestId('section-value').press('Enter');
+  await page.getByTestId('section-toggle').click();
   await wait(1200);
   await page.screenshot({ path: 'site-src/assets/section.jpg', type: 'jpeg', quality: 86 });
   await ctx.close();
@@ -94,10 +101,10 @@ const callouts = (page, list) =>
   await ctx.close();
 }
 
-// 4. A drawing made from the model.
+// 4. A drawing made from the model (the reBot arm link).
 {
   const ctx = await browser.newContext({ viewport: { width: 1200, height: 820 }, deviceScaleFactor: 1.5 });
-  const page = await open(ctx, 'flange_mm_AP242.step');
+  const page = await open(ctx, 'rebot_rotator_link.step');
   await page.getByTestId('make-drawing-open').click();
   await page.getByTestId('md-make').click();
   await page.locator('.drawing-sheet .dv-host canvas').first().waitFor({ timeout: 30_000 });

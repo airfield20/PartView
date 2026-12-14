@@ -431,6 +431,11 @@
       .end .go {
         margin-top: 40px;
       }
+      .end small.credits {
+        margin-top: 8px;
+        padding-top: 0;
+        border-top: 0;
+      }
       .end small {
         display: block;
         margin-top: 80px;
@@ -571,7 +576,7 @@
             <li>Your files stay in your browser</li>
           </ul>
           <figure class="shot">
-            <img src="assets/author-flange.jpg" width="2160" height="1290" alt="PartView showing a flange with three callouts, next to its PDF print in split view" />
+            <img src="assets/author-view.jpg" width="2160" height="1290" alt="PartView showing a machined housing with three callouts, next to its PDF drawing with the same callouts pinned on it" />
           </figure>
         </div>
       </section>
@@ -654,7 +659,7 @@
           </div>
 
           <div class="feature flip">
-            <div class="pic"><img src="assets/section.jpg" width="1800" height="1200" alt="A flange cut in half through two countersunk holes, cut faces hatched" /></div>
+            <div class="pic"><img src="assets/section.jpg" width="1800" height="1200" alt="A machined housing cut open across its ribs and side holes, cut faces hatched" /></div>
             <div>
               <h3>Cut it open</h3>
               <p>Slice along X, Y or Z, parallel to a face, or straight through a hole's axis. Drag the cut and measure what it shows.</p>
@@ -662,7 +667,7 @@
           </div>
 
           <div class="feature">
-            <div class="pic"><img src="assets/drawing.jpg" width="1800" height="1230" alt="A drawing sheet with four views made from the 3D model" /></div>
+            <div class="pic"><img src="assets/drawing.jpg" width="1800" height="1230" alt="A drawing sheet with four views of a robot arm link, made from the 3D model" /></div>
             <div>
               <h3>Prints beside the part</h3>
               <p>Open PDF, DXF and scanned prints next to the model, or make a drawing from the model in one step. Callouts can sit on both.</p>
@@ -724,6 +729,7 @@ prints/
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </a>
         <small>PartView opens STEP (AP203, AP214, AP242), PDF, DXF and image files. The whole app is one HTML file.</small>
+        <small class="credits">Parts in the pictures: housing and drawing from the NIST PMI test models (FTC 10); robot arm link from the Seeed reBot DevArm (CERN-OHL-W-2.0).</small>
       </div>
     </footer>
   </body>
