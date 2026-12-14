@@ -83,6 +83,7 @@ versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved ve
 
 - **Part IDs:** 22 random base62 characters (about 128 bits), so links can't be guessed. Link: `cloud.portable.parts/p/<id>`.
 - **R2 keys:** `parts/<part id>/v<n>.ppart.html`.
+- **Free-file expiry (owner, 2026-12-14):** `parts` gets an `expires_at`, set for free accounts to 90 days after the last save and cleared on Pro; a daily scheduled Worker deletes expired parts (§15).
 - **Version history (owner, 2026-12-14):** free accounts keep only the current version. Paid plans keep the last 10, plus any version the owner marks **Keep permanently**; kept versions count towards storage. `versions` gets a `pinned` flag.
 - **Delete:** marks the part deleted at once (the link stops working), then removes its R2 files after 30 days, so mistakes can be undone.
 
@@ -207,7 +208,7 @@ The home page's "Coming soon" stays until Phase 5. Until then, cloud.portable.pa
 3. ~~Version history~~: free, current only; paid, last 10 plus versions kept permanently.
 4. ~~Before launch~~: a coming-soon page at cloud.portable.parts.
 5. **Legal:** the owner wants to run the service anonymously. Recommended: operate through a company (an LLC in a state that keeps owners private, with a registered-agent service), sell through a merchant of record, and name the company and a contact address in the Terms and Privacy Policy (§14). Decision: whether to form the company before launch.
-6. **Paid plans:** see the proposal in §15. Decision: price and limits.
+6. ~~Paid plans~~: Pro at $3.99 a month or $36 a year; free files deleted 90 days after the last save (§15). Still to confirm: the expiry clock and the reminder email.
 
 ## 14. Running it anonymously (general information, not legal advice)
 
@@ -227,17 +228,23 @@ The home page's "Coming soon" stays until Phase 5. Until then, cloud.portable.pa
 | $36 a year ($3/mo) | ~$2.30 | ~$33.70 | ~6% |
 | $48 a year ($4/mo) | ~$2.90 | ~$45.10 | ~6% |
 
-**Recommended: one paid plan, "Pro".**
+**Decided (owner, 2026-12-14): one paid plan, "Pro", at $3.99 a month or $36 a year ($3 a month).**
 
-| | **Free** | **Pro: $5 a month, or $48 a year** |
+| | **Free** | **Pro: $3.99 a month, or $36 a year** |
 | --- | --- | --- |
 | Public, private and encrypted files | Yes | Yes |
+| How long files stay | **Deleted 90 days after the part was last saved** | Kept while the plan is active |
 | Storage | 1 GB | 25 GB |
 | Largest part | 50 MB | 250 MB |
 | Per-type limits | STEP 50 MB, PDF 25 MB, DXF 25 MB, image 10 MB | STEP 250 MB, PDF 100 MB, DXF 100 MB, image 25 MB |
 | Version history | Current version only | Last 10, plus versions kept permanently |
 
-- **Why $5, not $3:** at $3 a month the fixed payment fee takes about a fifth of every payment; $5 keeps it near 15%, and the yearly price ($48, two months free) brings it to about 6%.
-- **If you want the $3 price:** offer it **yearly only** ($36 a year), where the fee is small.
-- **Why one plan:** easier to explain and build; a team plan (shared parts, several members) can come later if companies ask.
+- **What you keep:** about $3.29 a month on the monthly price (fees ~18%), about $33.70 a year on the yearly price (fees ~6%). Hosting a full Pro account costs about $0.40 a month.
+- **Free-file expiry rules:**
+  - The 90 days count from the part's **last save**; saving a new version restarts them. (Decision: confirm, or count from first upload.)
+  - My parts shows each free file's expiry date. An email reminder a week before is optional and needs an email sender (Cloudflare Email Service). (Decision.)
+  - An expired link shows a page explaining that the part was shared on the free plan and has expired, and to ask the sender for a new link.
+  - Upgrading removes the expiry from every file; when Pro ends, files return to the free rules with 90 days counted from that day.
+  - The rule depends on the plan, not on whether a file is public, private or encrypted.
+- **Storage limits still apply on Free**, since 90 days of uploads can still add up.
 - **The viewer and the format stay free forever**, so nothing that already works becomes paid.
