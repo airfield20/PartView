@@ -91,3 +91,7 @@ table.parts{width:100%;border-collapse:collapse}
 .tabs button.on{border-color:var(--blue);color:var(--blue-deep)}
 .problems{margin:0;padding:12px 14px 12px 30px;border-radius:6px;background:#fdecea;color:var(--red);font-size:14px}
 .heading .head-actions{display:flex;gap:10px;flex-wrap:wrap}
+@media (max-width:440px){
+	.heading .head-actions{width:100%}
+	.head-actions .btn.primary{flex:auto;padding:0 12px;font-size:16px}
+}

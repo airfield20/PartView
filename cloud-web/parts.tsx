@@ -116,7 +116,7 @@ function PartsPage() {
               <button type="button" class="btn primary" onClick={() => picker.current?.click()} data-testid="upload-open">
                 Upload
               </button>
-              <a class="btn" href="https://portable.parts/PortableParts.ppart.html">
+              <a class="btn primary" href="https://portable.parts/PortableParts.ppart.html">
                 Make a Portable Part
               </a>
             </div>

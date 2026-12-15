@@ -1071,3 +1071,4 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - New Share links open at `/viewer#1.…`. Older `/p/<id>#1.…` links open the package in the fragment. Plain `/p/<id>` links still load the saved part. Share hides the previous package while edits are being packed.
 - My parts reads the embedded package past the inline exporter and HTML comment. It checks unpacked file sizes against the same plan limits used for loose files and app uploads.
 - Run `npm run build:cloud` before the Cloud browser tests to include the offline export and edited-link regression in `tests/e2e/cloud.spec.ts`. The upload regressions are in `tests/unit/cloudpack.test.ts`.
+- My parts uses matching blue 46 px buttons for Upload and Make a Portable Part. They share a row when space allows and stack at full width on narrow phones.
