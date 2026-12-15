@@ -100,9 +100,9 @@ function PartsPage() {
 
   return (
     <>
-      <Header username={user.username} />
+      <Header username={user.username} wide />
       <main>
-        <div class="wrap">
+        <div class="wrap wide">
           <div class="heading">
             <h1>My parts</h1>
             <div class="head-actions">
@@ -137,32 +137,50 @@ function PartsPage() {
               {error}
             </p>
           )}
-          <section class="usage" aria-label="Storage">
-            <svg class="bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label={`${pct}% used`}>
-              <rect width="100" height="8" class="track" />
-              <rect width={barWidth} height="8" class="fill" />
-            </svg>
-            <p>
-              <strong>{formatBytes(used)}</strong> of {formatBytes(limit)} used ·{' '}
-              {user.plan === 'pro'
-                ? 'Pro plan: 25 GB, files kept while your plan is active.'
-                : 'Free plan: 1 GB, and each file is deleted 90 days after you upload it. Pro keeps files and holds 25 GB, for $3.99 a month or $36 a year.'}
-            </p>
-          </section>
-          <div class="parts-toolbar">
-            <button type="button" class="btn" onClick={() => setEditingBrand(true)}>Default branding</button>
-            <button type="button" class="btn icon" title="New folder" aria-label="New folder" disabled={!list} onClick={() => setEditing({ kind: 'folder' })}>
-              <PartsIcon name="newFolder" />
-            </button>
+          <div class="parts-layout">
+            <aside class="parts-side" aria-label="Storage and settings">
+              <section class="side-card usage" aria-label="Storage">
+                <h2>Storage</h2>
+                <p class="usage-figure">
+                  <strong>{formatBytes(used)}</strong> <span>of {formatBytes(limit)}</span>
+                </p>
+                <svg class="bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label={`${pct}% used`}>
+                  <rect width="100" height="8" class="track" />
+                  <rect width={barWidth} height="8" class="fill" />
+                </svg>
+                <p>
+                  {user.plan === 'pro'
+                    ? 'Pro plan: 25 GB, files kept while your plan is active.'
+                    : 'Free plan: each file is deleted 90 days after you upload it. Pro keeps files and holds 25 GB, for $3.99 a month or $36 a year.'}
+                </p>
+              </section>
+              <button type="button" class="side-card drop-card" onClick={() => picker.current?.click()} data-testid="drop-card">
+                <PartsIcon name="part" />
+                <strong>Add parts</strong>
+                <span>Drop a .ppart.html, or a STEP with its prints, anywhere on this page. Or click to choose files.</span>
+              </button>
+              <section class="side-card" aria-label="Branding">
+                <h2>Branding</h2>
+                <p>Your icon, title and theme for new parts. A project's own branding wins for the parts in it.</p>
+                <button type="button" class="btn" onClick={() => setEditingBrand(true)}>Default branding</button>
+              </section>
+            </aside>
+            <section class="parts-main" aria-label="Parts">
+              <div class="parts-toolbar">
+                <button type="button" class="btn icon" title="New folder" aria-label="New folder" disabled={!list} onClick={() => setEditing({ kind: 'folder' })}>
+                  <PartsIcon name="newFolder" />
+                </button>
+              </div>
+              {list && (list.parts.length > 0 || folders.length > 0) ? (
+                <PartsTable parts={list.parts} folders={folders} plan={user.plan} onEdit={setEditing} />
+              ) : list ? (
+                <div class="empty">
+                  <h2>No parts yet</h2>
+                  <p>Upload a .ppart.html file, or a STEP model with its prints, and it shows up here with its link. You can also drop files anywhere on this page.</p>
+                </div>
+              ) : null}
+            </section>
           </div>
-          {list && (list.parts.length > 0 || folders.length > 0) ? (
-            <PartsTable parts={list.parts} folders={folders} plan={user.plan} onEdit={setEditing} />
-          ) : list ? (
-            <div class="empty">
-              <h2>No parts yet</h2>
-              <p>Upload a .ppart.html file, or a STEP model with its prints, and it shows up here with its link. You can also drop files anywhere on this page.</p>
-            </div>
-          ) : null}
         </div>
       </main>
       <div class={`drop-veil ${dropping ? 'on' : ''}`} aria-hidden="true">

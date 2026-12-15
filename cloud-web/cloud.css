@@ -153,11 +153,21 @@ table.parts{width:100%;border-collapse:collapse}
   color: var(--steel);
 }
 .part-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* Hover preview (owner, 2026-12-15): the thumbnail floats larger over the page without changing
+   the table's layout, so columns and buttons never move under the pointer. */
+.part-thumb { position: relative; }
 @media (hover: hover) and (pointer: fine) {
-  .parts tr:is(:hover, :focus-within) .part-thumb.has-image { width: 128px; height: 128px; }
+  .part-thumb.has-image { transform-origin: left center; }
+  .parts tr:is(:hover, :focus-within) .part-thumb.has-image {
+    z-index: 5;
+    transform: scale(2.5);
+    background: var(--white);
+    box-shadow: 0 12px 32px rgba(10, 14, 20, .22);
+    pointer-events: none;
+  }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .part-thumb.has-image { transition: width .15s ease, height .15s ease; }
+  .part-thumb.has-image { transition: transform .15s ease, box-shadow .15s ease; }
 }
 .entry-dialog {
   width: min(520px, calc(100% - 32px));
@@ -199,4 +209,42 @@ table.parts{width:100%;border-collapse:collapse}
 }
 @media (max-width:440px) {
   .folder-toggle { flex-wrap: wrap; }
+}
+
+/* My parts on wide screens (owner, 2026-12-15): the page uses the width with a parts list and a
+   sidebar of cards; smaller screens keep the cards above the list. */
+.wrap.wide { max-width: 1680px; padding: 0 clamp(20px, 3vw, 48px); }
+.parts-layout { display: grid; gap: 20px; margin-top: 24px; }
+.parts-side { display: grid; gap: 16px; align-content: start; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.parts-main { min-width: 0; }
+.side-card { display: grid; gap: 10px; align-content: start; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--white); }
+.side-card h2 { margin: 0; font: 700 12px/1.2 var(--body); color: var(--steel); text-transform: uppercase; letter-spacing: .06em; }
+.side-card p { margin: 0; color: #3a3f47; font-size: 14px; line-height: 1.5; }
+.side-card .btn { justify-self: start; }
+.side-card.usage { margin: 0; }
+.usage-figure strong { font: 700 28px/1 var(--din); color: var(--black); }
+.usage-figure span { color: var(--steel); font-size: 15px; }
+.drop-card { place-items: center; justify-items: center; text-align: center; min-height: 150px; border: 2px dashed var(--line); background: #fafbff; color: var(--steel); font: inherit; cursor: pointer; }
+.drop-card strong { color: var(--black); font-size: 16px; }
+.drop-card span { font-size: 13px; line-height: 1.45; max-width: 240px; }
+.drop-card svg { width: 30px; height: 30px; color: var(--blue); }
+.drop-card:hover, .drop-card:focus-visible { border-color: var(--blue); background: var(--tint); }
+.parts td.actions { width: 1%; white-space: nowrap; }
+.parts .acts { flex-wrap: nowrap; }
+@media (min-width: 1200px) {
+  .parts-layout { grid-template-columns: minmax(0, 1fr) 320px; gap: 40px; align-items: start; }
+  .parts-main { grid-column: 1; grid-row: 1; }
+  .parts-side { grid-column: 2; grid-row: 1; grid-template-columns: none; position: sticky; top: 24px; }
+  .parts th, .parts td { padding: 14px 14px; }
+  .parts .title { width: 100%; }
+}
+@media (max-width: 760px) {
+  .drop-card { display: none; }
+  .parts td.actions { width: auto; }
+  .parts .acts { flex-wrap: wrap; }
+}
+/* Dates, sizes, access and column headings stay on one line; the part name takes the rest. */
+.parts th, .parts td:not(.title):not(.folder-heading) { white-space: nowrap; }
+@media (max-width: 760px) {
+  .parts td:not(.title):not(.folder-heading) { white-space: normal; }
 }

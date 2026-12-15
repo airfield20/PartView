@@ -139,6 +139,9 @@ interface PartRow {
 	visibility: "public" | "private";
 	folder_id: string | null;
 	has_thumbnail?: number;
+	/** From visiblePart: the part's project, if any (its name, and its branding when the project has its own). */
+	folder_title?: string | null;
+	folder_brand?: string | null;
 	encrypted: number;
 	bytes: number;
 	current_version: number;
@@ -161,13 +164,17 @@ function partJson(p: PartRow, user: User | null) {
 		mine,
 		...(mine ? { folderId: p.folder_id } : {}),
 		...(mine && p.has_thumbnail !== undefined ? { hasThumbnail: !!p.has_thumbnail } : {}),
+		// Project branding wins over the part's own (owner, 2026-12-15): the viewer and downloads apply it.
+		...(p.folder_brand != null ? { brand: savedBrand(p.folder_brand) } : {}),
+		...(p.folder_title ? { folderTitle: p.folder_title } : {}),
 	};
 }
 
 /** A part the visitor may see: public, or their own. Private, expired and missing look the same. */
 async function visiblePart(id: string, user: User | null): Promise<PartRow | null> {
 	return env.DB.prepare(`
-		SELECT p.* FROM parts p
+		SELECT p.*, pf.title AS folder_title, pf.brand_json AS folder_brand FROM parts p
+		LEFT JOIN folders pf ON pf.id = p.folder_id AND pf.owner_id = p.owner_id
 		WHERE p.id = ? AND p.deleted_at IS NULL AND (p.expires_at IS NULL OR p.expires_at > ?)
 		AND (p.owner_id = ? OR (p.visibility = 'public' AND (p.folder_id IS NULL OR EXISTS (
 			SELECT 1 FROM folders f WHERE f.id = p.folder_id AND f.owner_id = p.owner_id AND f.visibility = 'public'
@@ -456,7 +463,9 @@ async function partPage(request: Request, url: URL): Promise<Response> {
 	const id = /^\/p\/([0-9A-Za-z]{22})\/?$/.exec(url.pathname)?.[1];
 	const part = id ? await visiblePart(id, null) : null;
 	const hasThumb = part && !part.encrypted ? await env.DB.prepare("SELECT 1 FROM part_thumbnails WHERE part_id = ?").bind(part.id).first() : null;
-	return withPreviewTags(page, previewTags(url, part ? { id: part.id, title: part.title, thumbnail: !!hasThumb } : null));
+	// "Project - Part" for a part in a project, else the part's name (owner, 2026-12-15).
+	const title = part ? (part.folder_title ? `${part.folder_title} - ${part.title}` : part.title) : "";
+	return withPreviewTags(page, previewTags(url, part ? { id: part.id, title, thumbnail: !!hasThumb } : null));
 }
 
 export interface PreviewPart {

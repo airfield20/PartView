@@ -1,10 +1,10 @@
 /** The cloud screens' shared header. */
 import { logout } from '../src/cloud/api';
 
-export function Header({ username }: { username?: string }) {
+export function Header({ username, wide = false }: { username?: string; wide?: boolean }) {
   return (
     <header class="top">
-      <div class="wrap">
+      <div class={wide ? 'wrap wide' : 'wrap'}>
         <a class="logo" href="/">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 2 21 7v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />

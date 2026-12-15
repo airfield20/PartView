@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { createFolder, deleteFolder, deletePart, editFolder, editPart, fetchPackage, type CloudFolder, type CloudPart } from '../src/cloud/api';
+import { createFolder, deleteFolder, deletePart, editFolder, editPart, fetchPackage, partInfo, type CloudFolder, type CloudPart } from '../src/cloud/api';
 import { makeCloudPartUrl } from '../src/cloud/config';
 import type { Brand } from '../src/branding/brand';
-import { completeCloudFragment } from '../src/cloud/completeExport';
-import { fragmentFor } from '../src/codec/codec';
+import { brandedCloudFragment, completeCloudFragment } from '../src/cloud/completeExport';
 import { copyText } from '../src/share/clipboard';
 import { buildHtmlExport, download } from '../src/share/htmlExport';
 import { formatBytes } from '../src/ui/format';
@@ -49,8 +48,9 @@ function viewerLink(part: CloudPart) {
 }
 
 async function downloadPartFile(part: CloudPart, complete: boolean) {
-  const bytes = await fetchPackage(part.id);
-  const fragment = complete ? await completeCloudFragment(bytes, viewerLink(part), part.title) : fragmentFor(bytes);
+  // The part's details carry its project's branding, which wins over the part's own (owner).
+  const [bytes, info] = await Promise.all([fetchPackage(part.id), partInfo(part.id).catch(() => null)]);
+  const fragment = complete ? await completeCloudFragment(bytes, viewerLink(part), part.title, info?.brand) : await brandedCloudFragment(bytes, info?.brand);
   download(await buildHtmlExport(fragment, part.title));
 }
 

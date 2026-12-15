@@ -1105,3 +1105,11 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - Each share-link visit now uses one more Worker request (3 instead of 2); a preview fetch uses 2 (page and thumbnail).
 - Stored branding that doesn't parse now counts as no branding instead of breaking `/api/me` and `/api/parts`.
 - Tests (`cloud/test/cloud.test.ts`): previews for public, private and missing parts (with title escaping); public and private thumbnails; corrupted branding.
+
+## Project branding on existing parts; preview titles; My parts on wide screens (owner, 2026-12-15)
+
+- **Project branding wins** over a part's own (owner's choice). Branding was only applied when a part was created, so parts already in a project kept the branding baked into their package. Now a part's details (`GET /api/parts/<id>`) include its project's branding (when the project has its own) and name; the Cloud viewer applies that branding after opening the package, and My parts downloads re-pack with it (`brandedCloudFragment`, and `completeCloudFragment` with a brand). Parts outside a project, or in a project without its own branding, keep their own.
+- **Link preview titles:** "Project - Part" for a part in a project, otherwise the part's name.
+- **My parts layout:** on screens 1,200 px and wider the page is up to 1,680 px wide with the parts list on the left and a sticky sidebar of cards (Storage, an Add parts drop box that also opens the file picker, Branding). Narrower screens show the cards above the list; phones hide the drop box. Dates, sizes, access and headings stay on one line; the part name takes the remaining width.
+- **Thumbnail hover:** the thumbnail now floats larger (scaled, over the page) instead of growing inside the table, so columns and the action buttons no longer move under the pointer; the action buttons never wrap on desktop.
+- Tests: Worker test for project branding and the "Project - Part" preview (16 Worker tests); Cloud e2e on desktop and phone (5 each).

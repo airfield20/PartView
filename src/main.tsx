@@ -51,6 +51,8 @@ async function openCloudPart(id: string): Promise<void> {
       mode: part?.mine && params.has('author') && !embed ? 'author' : 'view',
       title: part?.title,
     });
+    // The project's branding wins over the part's own (owner, 2026-12-15).
+    if (part?.brand != null) store.dispatch({ type: 'brand/set', brand: Object.keys(part.brand).length ? part.brand : undefined });
   } catch (err) {
     const text = err instanceof Error ? err.message : String(err);
     store.dispatch({ type: 'notice/shown', notice: { id: 'cloud-part', level: 'error', text: `${text} If it's yours, sign in at ${location.origin}/login and open it again.` } });

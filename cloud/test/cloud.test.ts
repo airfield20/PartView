@@ -325,3 +325,25 @@ it("treats stored branding that doesn't parse as no branding", async () => {
 	expect((await me.json<{ brand: unknown }>()).brand).toBeNull();
 	expect((await call("/api/parts", { cookie: c })).status).toBe(200);
 });
+
+it("gives a part in a branded project that project's branding and name, and previews it as Project - Part", async () => {
+	vi.restoreAllMocks();
+	const owner = await signup("projbrand");
+	const brand = { title: "Acme Machining", theme: { id: "light" } };
+	const folder = await (await post("/api/folders", { title: "Gearbox", visibility: "public", brand }, owner)).json<{ id: string }>();
+	const { id } = await (await upload(owner, fakePackage(600), { "X-Visibility": "public", "X-Title": "Housing" })).json<{ id: string }>();
+	await call(`/api/parts/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folderId: folder.id }), cookie: owner });
+	const info = await (await call(`/api/parts/${id}`)).json<{ brand: unknown; folderTitle: string }>();
+	expect(info).toMatchObject({ brand, folderTitle: "Gearbox" });
+
+	vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("<html><head><title>x</title></head><body></body></html>", { headers: { "Content-Type": "text/html" } }));
+	const html = await (await exports.default.fetch(new Request(`${ORIGIN}/p/${id}`))).text();
+	expect(html).toContain('<meta property="og:title" content="Gearbox - Housing">');
+	vi.restoreAllMocks();
+
+	// Outside a project, or in a project without its own branding: no override, just the part's name.
+	await call(`/api/parts/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folderId: null }), cookie: owner });
+	const loose = await (await call(`/api/parts/${id}`)).json<Record<string, unknown>>();
+	expect(loose.brand).toBeUndefined();
+	expect(loose.folderTitle).toBeUndefined();
+});

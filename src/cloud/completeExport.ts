@@ -1,5 +1,6 @@
 import { decodeInWorker, encodeInWorker } from '../codec/client';
 import { fragmentFor, manifestJson } from '../codec/codec';
+import { brandJson, type Brand } from '../branding/brand';
 import { MAX_UNPACKED } from '../codec/compressors';
 import { fingerprint } from '../share/fingerprint';
 
@@ -38,13 +39,35 @@ async function readLinkedFile(url: string, limit: number): Promise<Uint8Array<Ar
   return bytes;
 }
 
-/** Preserve the stored package when its name and files already match the share. */
-export async function completeCloudFragment(bytes: Uint8Array, viewerUrl: string, title: string): Promise<string> {
+const sameBrand = (a: Brand | undefined, b: Brand | undefined) => JSON.stringify(brandJson(a) ?? null) === JSON.stringify(brandJson(b) ?? null);
+
+/** The project's branding wins over the part's own (owner, 2026-12-15); null or undefined: keep the part's. */
+function brandOverride(brand: Brand | null | undefined): Brand | undefined | null {
+  if (brand == null) return null;
+  return Object.keys(brand).length ? brand : undefined;
+}
+
+/** The stored package with the project's branding applied (linked files stay links). Unchanged when nothing differs. */
+export async function brandedCloudFragment(bytes: Uint8Array, brand: Brand | null | undefined): Promise<string> {
+  const fragment = fragmentFor(bytes);
+  const override = brandOverride(brand);
+  if (override === null) return fragment;
+  const { manifest, files } = await decodeInWorker(fragment);
+  if (sameBrand(manifest.brand, override)) return fragment;
+  manifest.brand = override;
+  return (await encodeInWorker(manifest, files)).fragment;
+}
+
+/** Preserve the stored package when its name, files and branding already match the share. */
+export async function completeCloudFragment(bytes: Uint8Array, viewerUrl: string, title: string, brand?: Brand | null): Promise<string> {
   const fragment = fragmentFor(bytes);
   const { manifest, files } = await decodeInWorker(fragment);
   const linked = manifest.files.filter((file) => file.url);
-  if (!linked.length && manifest.title === title) return fragment;
+  const override = brandOverride(brand);
+  const rebrand = override !== null && !sameBrand(manifest.brand, override);
+  if (!linked.length && manifest.title === title && !rebrand) return fragment;
   manifest.title = title;
+  if (rebrand) manifest.brand = override ?? undefined;
 
   const totalBytes = () => files.reduce((sum, file) => sum + file.bytes.byteLength, 0);
   let remaining = MAX_UNPACKED - totalBytes();

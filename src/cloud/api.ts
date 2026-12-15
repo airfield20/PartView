@@ -32,6 +32,9 @@ export interface CloudPart extends CloudEntry {
   updatedAt: number;
   expiresAt: number | null;
   mine: boolean;
+  /** The project's branding, when the part is in a project with its own; it wins over the part's (owner). */
+  brand?: Brand | null;
+  folderTitle?: string;
 }
 
 export class CloudError extends Error {
