@@ -1,17 +1,17 @@
-# Portable Parts: handover for Claude Code
+# Portable Parts project handover
 
 This file is the project handover. It's read at the start of every session. It covers what Portable Parts is, how the product owner works, what's built, what's next, and how to build and test without wasting time.
 
-Last updated: 2026-12-13 (handover from Claude in the claude.ai app, commit after `ec3bb40`).
+Last updated: 2026-12-14.
 
 ---
 
 ## 1. What Portable Parts is
 
-Portable Parts (free forever) was called **PartView** until 2026-12-14 (renamed because an existing phone app uses that name) and "CAD Share Viewer" before that; the npm package name `cad-share-viewer` and some code names (`__csvViewer`, `__csvStore`) still use the oldest name. Its open file format is the **Portable Part Format** (`.ppart.html`). Domains: **portable.parts** (home page, app, format) and **cloud.portable.parts** (the planned cloud service); stored cloud files must live on a separate domain. It's a static, serverless web app. A CAD designer sends a machinist a STEP model, prints (PDF, DXF, images) and dimension callouts as **one link or one HTML file**. The machinist measures the part in the browser, including on a phone at the machine.
+Portable Parts (free forever) was called **PartView** until 2026-12-14 and **CAD Share Viewer** before that. The npm package name `cad-share-viewer` and code names `__csvViewer` and `__csvStore` still use the original name. Its open format is the **Portable Part Format** (`.ppart.html`). A CAD designer can send a machinist a STEP model, PDF or DXF prints, images, and dimension callouts in one link or HTML file. The machinist measures the part in the browser, including on a phone at the machine.
 
-- **Deployed as one HTML file** (`PortableParts.ppart.html`, about 12.9 MB; `site/PartView.PartView.html` is a redirect so links from before the rename still open) on a static file server. The product owner's first deployment is GitHub Pages, built by GitHub Actions from this repo (see §6).
-- **No backend.** Shares put the whole package (Brotli-compressed, base64url) in the URL fragment, or in an exported HTML file.
+- **portable.parts** hosts the home page, format docs, and the one-file viewer on Cloudflare Pages. GitHub Pages redirects legacy URLs. Standard shares carry the Brotli-compressed package in the URL fragment or in an exported HTML file. Exports include the viewer and work offline when linked files are packed inside.
+- **cloud.portable.parts** hosts the invite-only Cloud preview. The viewer, sign-in, and My parts are on Cloudflare Pages. A Worker serves the API, D1 stores accounts and metadata, and private R2 stores part packages. The preview uses temporary username/password sign-in and an invitation code. The old `cloud-staging.portable.parts` hostname is retired. Replace the hostname on an old link and keep its path and fragment.
 - **Spec:** `spec/CAD Share Viewer - Spec.md`.
 - **Development plan:** `plan/CAD Share Viewer - Development Plan.md`, with milestones M0–M13.
 - **Implementation log:** `docs/IMPLEMENTED.md` has a detailed per-milestone record of what was built and why. Read it before changing a feature.
@@ -21,7 +21,7 @@ Portable Parts (free forever) was called **PartView** until 2026-12-14 (renamed 
 ## 2. Working with the product owner (standing rules: follow these)
 
 **Delivering work**
-- After every milestone or fix, deliver a **single HTML file** for manual testing, with the test parts working. The owner won't unzip or upload files to test.
+- For viewer milestones and fixes, deliver a **single HTML file** for manual testing, with the test parts working. For Cloud changes, test the hosted My parts and viewer screens with a local Worker or the deployed preview.
 - Along with it, give a short **test list** (numbered steps) and **QA questions**, asked as tap-to-answer choices if your interface has them, otherwise as a short list.
 - Keep summaries short.
 - **Every HTML file you deliver, and every HTML export the app makes, must end in `.ppart.html`** (it was `.PartView.html` before the rename; the app strips either ending from export names).
@@ -31,13 +31,11 @@ Portable Parts (free forever) was called **PartView** until 2026-12-14 (renamed 
 - **Do not run the full e2e suite before delivering.** Run only the tests for the features you changed, unless the owner asks for more. The full desktop suite is about 6.5 minutes and the phone suite about 4 minutes on 2 cores, which the owner considers far too long.
 - **Never run two Playwright runs at the same time** on this kind of machine. They fight over the CPU, slow both down, and cause flaky failures.
 - Run unit tests by file (`npx vitest run tests/unit/<file>`), not the whole suite, when only one area changed.
-- **No tests for the "hosted" build.** Portable Parts ships as the single file only, so `E2E_TARGET=hosted` stays off.
+- Keep `E2E_TARGET=hosted` off. Use the single-file build for viewer tests and the Cloud Pages build for Cloud screen tests.
 
 **Git**
 - Commit locally; **don't push** unless asked.
-- Commit as `git -c user.name="Claude" -c user.email="noreply@anthropic.com" commit`.
-- End every commit message with the attribution trailer your environment provides. If it provides none, use `Co-Authored-By: Claude <noreply@anthropic.com>`.
-- The previous trailers were `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` and `Claude-Session: https://claude.ai/code/session_01UL5SMiiwzEmNtE2oLVG86Y`.
+- Use the current agent's identity. For Codex, use `git -c user.name=Codex -c user.email=codex@openai.com commit`. Set the identity for the command so the user's Git settings stay intact. Add the environment's attribution trailer when it provides one.
 
 **Product decisions to respect**
 - **Large models:** always show the **real model and only the real model**. No decimation and no bounding-box preview; a longer load is fine.
@@ -64,11 +62,20 @@ Portable Parts (free forever) was called **PartView** until 2026-12-14 (renamed 
 | M0 spikes, M1 skeleton, M2 STEP, M3 picking, M4 measuring, M5 package/links | done |
 | M7 HTML export, M8 callouts/notes, M9 prints | done (M9 passed QA) |
 | M11 shop-floor UX (without large-model work) | done |
-| M13 files by URL | done, delivered 2026-12-11. The owner tested the section plane and approved; M13 is being tested on GitHub Pages. |
+| M13 files by URL | done. GitHub Pages URLs passed Android QA. The current viewer is served from portable.parts. |
 | M12: section plane only | done and tested by the owner |
-| **M6 password encryption** | **next** |
+| **M6 password encryption** | planned |
 | M10 machinist replies | after M6 |
 | M12 rest: embed view (`?embed`) and Copy embed code | done 2026-12-13, built before M6/M10 on request. QR stays out (owner); data-URI embeds dropped in M0. |
+| Portable Parts Cloud preview | uploads, sharing, offline downloads, project folders and thumbnails built |
+
+### Cloud behavior
+
+- **My parts** accepts an exported `.ppart.html` or loose STEP and print files via Upload or drag-and-drop. The importer reads the real package block in a full export and enforces the plan's file limits inside the package. The main app offers **Upload to Cloud** when signed in and **In your Cloud** for already uploaded content.
+- **Project folders** are optional and expand or collapse. Create one with **New folder**, choose a folder when uploading, or move a part with its edit icon. Each folder and part has an editor for its name and privacy. A private folder restricts all parts inside it. A public folder respects each part's own setting. Renaming or moving a part preserves its link.
+- **Part row actions** are Edit, Share, and Download icons. Share copies the part URL. Visibility is edited in the dialog. The direct Delete button has been removed from My parts.
+- **Thumbnails** are generated in the browser during upload from the STEP model or an available supported print. The Worker validates JPEGs up to 512 × 512 pixels and 48 KiB and stores them in D1 for the owner. My parts enlarges the thumbnail on hover or keyboard focus. Older uploads and files without a renderable source show a placeholder. For encrypted parts, defer thumbnails until encryption supports explicit opt-in.
+- **Cloud downloads** from My parts or the Cloud viewer use the same self-contained viewer as regular exports. The Share panel shares the edited copy under `/viewer#1.…`. A plain `/p/<id>` link opens the stored part. Older `/p/<id>#1.…` Share links open the fragment.
 
 Built on request outside the plan:
 - branding: icon, title, themes (dark, light, shop, blueprint, mono, hacker, custom)
@@ -81,7 +88,7 @@ Built on request outside the plan:
 - download any file, plus pictures of the 3D view and drawings as PNG or PDF
 - the home page and GitHub Pages setup
 
-**Open QA (not answered yet):** the M11 "Keep screen on" and "Shop theme / Big buttons" settings; S Pen on a real phone; whether M13 works on GitHub Pages.
+**Open QA:** the M11 Keep screen on and Shop theme / Big buttons settings, S Pen on a real phone, and the Add by URL flow with files hosted on Cloudflare Pages.
 
 ### M6: what the plan asks for
 - AES-256-GCM with PBKDF2-HMAC-SHA256 (600,000 iterations); the salt and IV go in the package header (`src/codec/header.ts`, `container.ts`).
@@ -109,6 +116,7 @@ npm install
 npm run dev                 # dev server; serves test-parts/ from test-files/
 npm run typecheck
 npm run build:single        # dist-single/cad-share-viewer.html + site/ (what GitHub Actions runs)
+npm run build:cloud         # dist-cloud-site/, including the offline viewer template
 npm run build               # also builds the hosted dist/ (not deployed)
 npx vitest run tests/unit/measure.test.ts             # one unit file
 PW_CHROME_PATH=/usr/bin/google-chrome npx playwright test --project=chromium tests/e2e/section.spec.ts
@@ -118,6 +126,8 @@ node scripts/serve-static.mjs site 4174                # serve site/ locally
 ```
 
 **Build before running e2e:** the tests load `site/PortableParts.ppart.html`, so run `npm run build:single` after changing source.
+
+For Cloud browser tests, also run `npm run build:cloud` and use `tests/e2e/cloud.spec.ts` on Chromium and then mobile Chromium. Use Node 24 for the Cloud Worker and run `npm test -- --run` in `cloud/` for the D1 and R2 tests. The Worker tests apply the migrations in order to isolated storage.
 
 E2E runs against `site/`, served at `http://127.0.0.1:4174` (Playwright starts `scripts/serve-static.mjs`). Any other host is blocked by the `blocked` fixture.
 
@@ -152,7 +162,7 @@ Test hooks on `window`: `__csvViewer` (the main Viewer) and `__csvStore` (the st
 | Share and export | `src/ui/SharePanel.tsx` (tiles, **Pack linked files inside** with its explanation), `src/share/htmlExport.ts`, `tiers.ts`. `src/share/exportView.ts` rasterizes the DOM, WebGL canvases and SVG into PNG or a one-page Flate PDF. `fingerprint.ts` holds `fingerprint` (size plus cyrb53, since there's no `crypto.subtle` on http), `linkOk` and `nameOfLink`. |
 | UI | `src/ui/components.tsx` (App, TopBar, file card, ViewerPane, Test parts menu, effect hooks such as `useZeroPoint`/`useKeptPoints`/`useBrandEffects`/`useDeviceEffects`). `MeasurePanel.tsx` (result card), `Callouts.tsx` (strip, author panel, editor, Outdated badge, Mark correct), `FilesPanel.tsx` (Files panel, Add by URL, downloads, changed banner), `Section.tsx`, `DrawingPane.tsx`, `PrintArea.tsx`/`PrintPane.tsx`, `DisplayMenu.tsx` (with device settings), `device.ts` (wake lock, gloves, S Pen), `loupe.ts`, `theme.ts`/`brand.ts`, `styles.css` (one large stylesheet with many phone `@media` overrides; check them all when moving a control). |
 | Home page | `site-src/index.html` (static, inline CSS, system fonts, black/white/blue). Screenshots: `tools/site-shots.mjs` writes `site-src/assets/*.jpg`. |
-| Cloud (Portable Parts Cloud) | **Screens on Pages, API in a Worker, packages in R2** (owner). `cloud-web/` (sign-in `login.tsx`, My parts `parts.tsx` with Upload and drag-and-drop) plus the app as the viewer are built by `npm run build:cloud` (`vite --mode cloud` + `scripts/make-cloud-site.mjs` → `dist-cloud-site/`, `/p/*` rewritten to `viewer`) and deployed to the Pages project `portableparts-cloud-staging`. `cloud/` is the Worker on the route `cloud-staging.portable.parts/api/*` only (JSON and package bytes, never HTML; tests `npx vp test` in `cloud/`). The app's cloud code is `src/cloud/` (config: only talks to the cloud from portable.parts and the cloud hosts; `?cloudapi=` for tests) and `src/ui/Cloud.tsx` (header **Upload to Cloud** / **In your Cloud**, Share-panel advert when signed out). R2 stores **package bytes only**; a content key (SHA-256 of file names and bytes) finds parts already uploaded. `.github/workflows/cloud.yml` deploys both. D1 `portableparts-cloud` (migrations in `cloud/migrations/`), R2 `portableparts-cloud-files`, temporary username/password with sign-up code, 9.5 GB R2 cap, daily alert emails. Plan: `plan/Portable Parts Cloud - Plan.md`. |
+| Cloud (Portable Parts Cloud) | `cloud-web/login.tsx` handles sign-in. `cloud-web/parts.tsx` and `parts-list.tsx` handle My parts, uploads, folders and edit dialogs. `src/cloud/` contains the API client, package handling, and browser thumbnail rendering. `src/ui/Cloud.tsx` integrates the viewer. `scripts/make-cloud-site.mjs` builds Pages routing, serves the viewer at `/p/*`, and publishes the self-contained export template as `/viewer-template.bin`. `cloud/src/index.ts` serves `cloud.portable.parts/api/*`. D1 `portableparts-cloud` stores accounts, parts, folders and thumbnails. Migrations 0004 and 0005 add project folders and thumbnails. R2 `portableparts-cloud-files` stores packages with a 9.5 GB cap and daily alerts. `.github/workflows/cloud.yml` applies migrations and deploys the Worker before publishing the Pages project `portableparts-cloud`. Plan: `plan/Portable Parts Cloud - Plan.md`. |
 | CI and deploy | `.github/workflows/deploy.yml`: on push to `main`, runs `npm ci`, typecheck, `build:single`, then deploys `site/` to **Cloudflare Pages** (project `portableparts`, served at **https://portable.parts** and `www.`; DNS CNAMEs in the Cloudflare zone) with `cloudflare/wrangler-action` (needs secret `CLOUDFLARE_API_TOKEN`, a Pages-Write-only account token, and variable `CLOUDFLARE_ACCOUNT_ID`). It also publishes `scripts/make-redirect-site.mjs`'s small forwarding pages to GitHub Pages, so old `airfield20.github.io/PortableParts/…` links go to the same page on portable.parts with their `#1.…` intact. `.github/workflows/ci.yml` runs typecheck, build and the URL check. Local Cloudflare work uses the global `cf` CLI (logged in by the owner). |
 
 **Package/manifest fields added after M5:** `brand`, `origin`, `defaultView`; files carry `url` and `fp`; callouts carry `pin`, `on3d`, `balloon`, `name`, `outdated`; plus `replies` and `notepad`.
@@ -168,7 +178,7 @@ Test hooks on `window`: `__csvViewer` (the main Viewer) and `__csvStore` (the st
 - `Mesh.raycast` with a FrontSide material ignores back faces. The section's cap test uses the BackSide stencil meshes.
 - On a pen `pointerup`, `button` names the button that was **released** (2 for the S Pen). Don't treat it as a press.
 - `crypto.subtle` doesn't exist on plain-http pages.
-- **No analytics on anything that shows a part** (owner, 2026-12-14). Cloudflare injects its Web Analytics script into proxied HTML; that's fine on the home page and the cloud's service pages, but the app, every `.ppart.html`, and the cloud's `/p/` and file responses must send `Cache-Control: no-transform` (`site-src/_headers` on Pages, `viewerHtml()` in `cloud/src/index.ts`).
+- **No analytics on the part viewer** (owner, 2026-12-14). The public app, exported files served by Pages, the Cloud viewer, and Cloud packages use `Cache-Control: no-transform` where they are served by Cloudflare. Check `site-src/_headers`, `scripts/make-cloud-site.mjs`, and the package response in `cloud/src/index.ts`. Analytics are allowed on the home page and Cloud service screens.
 - **Abuse protection for portable.parts** (owner, 2026-12-14):
   - The cloud Worker answers only on its custom domain (`workersDev: false`, `previewUrls: false`).
   - Worker rate limits: sign-in and sign-up 10 a minute per IP (`AUTH_LIMIT`), part links 120 a minute per IP (`VIEW_LIMIT`).
@@ -192,7 +202,7 @@ Test hooks on `window`: `__csvViewer` (the main Viewer) and `__csvStore` (the st
 
 1. Implement, then `npm run typecheck`.
 2. Run unit tests for the touched area only.
-3. `npm run build:single`, then the e2e specs for the touched features, on `chromium` and then `mobile-chromium` (never at the same time).
+3. Build the affected output and run the relevant e2e specs on `chromium` and then `mobile-chromium`.
 4. Update `docs/IMPLEMENTED.md` with a short section.
 5. Commit (see §2).
-6. Deliver `site/PortableParts.ppart.html` renamed to `PortableParts-<what>.ppart.html`, with a numbered test list and QA questions.
+6. For viewer changes, deliver `site/PortableParts.ppart.html` renamed to `PortableParts-<what>.ppart.html`, with a numbered test list and QA questions. For Cloud deployment requests, watch the workflow through completion, confirm the production migrations and deployment, and exercise the changed screens.
