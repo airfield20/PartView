@@ -33,11 +33,7 @@ export function PartsIcon({ name }: { name: keyof typeof icons }) {
   );
 }
 
-function partPrivacy(visibility: CloudFolder['visibility'], folder?: CloudFolder) {
-  return folder?.visibility === 'private' ? 'private' : visibility;
-}
-
-function AccessTag({ visibility }: { visibility: CloudFolder['visibility'] }) {
+function AccessTag({ visibility }: { visibility: CloudPart['visibility'] }) {
   return <span class={'tag ' + visibility}>{visibility === 'public' ? 'Public' : 'Private'}</span>;
 }
 
@@ -95,7 +91,7 @@ export function PartsTable({ parts, folders, plan, onEdit }: {
   }
 
   function partRow(part: CloudPart, folder?: CloudFolder) {
-    const visibility = partPrivacy(part.visibility, folder);
+    const visibility = part.visibility;
     return (
       <tr key={part.id} class={folder ? 'folder-part' : undefined} data-testid="part-row">
         <td class="title">
@@ -156,7 +152,9 @@ export function PartsTable({ parts, folders, plan, onEdit }: {
                       <span class="folder-name">{folder.title}</span>
                       <span class="folder-count">{group.length} {group.length === 1 ? 'part' : 'parts'}</span>
                     </button>
-                    <AccessTag visibility={folder.visibility} />
+                    {group.some((part) => part.visibility === 'public') && (
+                      <span class="tag public">{group.filter((part) => part.visibility === 'public').length} public</span>
+                    )}
                     <a class="btn icon" href={makeCloudPartUrl(folder.id)} title="Make a Portable Part in this folder" aria-label={'Make a Portable Part in ' + folder.title}>
                       <PartsIcon name="newPart" />
                     </a>
@@ -263,16 +261,16 @@ export function EntryEditor({ editing, folders, accountBrand, onClose, onSaved }
 }) {
   const entry = editing.kind === 'part' ? editing.part : editing.folder;
   const [title, setTitle] = useState(entry?.title ?? '');
-  const [visibility, setVisibility] = useState(entry?.visibility ?? 'private');
+  const [visibility, setVisibility] = useState(editing.kind === 'part' ? editing.part.visibility : 'private');
   const [folderId, setFolderId] = useState(editing.kind === 'part' ? editing.part.folderId ?? '' : '');
   const [brand, setBrand] = useState<Brand | null>(editing.kind === 'folder' ? editing.folder?.brand ?? null : null);
   const [brandingBusy, setBrandingBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [confirmation, setConfirmation] = useState<'delete' | 'public' | 'private' | null>(null);
+  // 'all-public' / 'all-private': the project's Make all buttons (projects have no privacy of their own).
+  const [confirmation, setConfirmation] = useState<'delete' | 'public' | 'private' | 'all-public' | 'all-private' | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
-  const selectedFolder = folders.find((folder) => folder.id === folderId);
   const heading = editing.kind === 'part' ? 'Edit part' : entry ? 'Edit project folder' : 'New project folder';
 
   useEffect(() => {
@@ -291,18 +289,8 @@ export function EntryEditor({ editing, folders, accountBrand, onClose, onSaved }
   }
 
   function confirmSave() {
-    const changedSetting = entry && entry.visibility !== visibility ? visibility : null;
-    if (editing.kind === 'part') {
-      const initialFolder = folders.find((folder) => folder.id === editing.part.folderId);
-      const before = partPrivacy(editing.part.visibility, initialFolder);
-      const after = partPrivacy(visibility, selectedFolder);
-      const change = before !== after ? after : changedSetting;
-      if (change) {
-        setError('');
-        setConfirmation(change);
-        return;
-      }
-    } else if (changedSetting) {
+    const changedSetting = editing.kind === 'part' && editing.part.visibility !== visibility ? visibility : null;
+    if (changedSetting) {
       setError('');
       setConfirmation(changedSetting);
       return;
@@ -310,14 +298,26 @@ export function EntryEditor({ editing, folders, accountBrand, onClose, onSaved }
     void save();
   }
 
+  async function setAll(privacy: CloudPart['visibility']) {
+    if (editing.kind !== 'folder' || !editing.folder) return;
+    setSaving(true);
+    setError('');
+    try {
+      await editFolder(editing.folder.id, { allParts: privacy });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setSaving(false);
+    }
+  }
+
   async function save() {
     setSaving(true);
     setError('');
-    const settings = { title: title.trim(), visibility };
     try {
-      if (editing.kind === 'part') await editPart(editing.part.id, { ...settings, folderId: folderId || null });
-      else if (editing.folder) await editFolder(editing.folder.id, { ...settings, brand });
-      else await createFolder({ ...settings, brand });
+      if (editing.kind === 'part') await editPart(editing.part.id, { title: title.trim(), visibility, folderId: folderId || null });
+      else if (editing.folder) await editFolder(editing.folder.id, { title: title.trim(), brand });
+      else await createFolder({ title: title.trim(), brand });
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -347,15 +347,10 @@ export function EntryEditor({ editing, folders, accountBrand, onClose, onSaved }
         : 'Its parts will move out of the folder and keep their current access.';
       return 'Deleting the ' + label + ' “' + entry?.title + '” is permanent. ' + detail;
     }
-    if (confirmation === 'private') {
-      return editing.kind === 'part'
-        ? 'Existing links to this part will no longer work for other people.'
-        : 'Existing links to parts in this folder will no longer work for other people.';
-    }
-    if (editing.kind === 'folder') return 'Anyone with a link will be able to view parts marked Public in this folder.';
-    return selectedFolder?.visibility === 'private'
-      ? 'Anyone with the link will be able to view this part if it moves out of the private folder or the folder becomes public.'
-      : 'Anyone with the link will be able to view this part.';
+    if (confirmation === 'all-public') return `Anyone with a link will be able to view every part in “${entry?.title}”. Parts you add later keep the privacy you choose for them.`;
+    if (confirmation === 'all-private') return `Links to the parts in “${entry?.title}” will stop working for other people.`;
+    if (confirmation === 'private') return 'Existing links to this part will no longer work for other people.';
+    return 'Anyone with the link will be able to view this part.';
   }
 
   return (
@@ -374,7 +369,9 @@ export function EntryEditor({ editing, folders, accountBrand, onClose, onSaved }
             <button ref={cancelButton} class="btn" type="button" disabled={saving} onClick={cancelConfirmation}>Cancel</button>
             {confirmation === 'delete'
               ? <button class="btn danger filled" type="button" disabled={saving} onClick={() => void remove()}>{saving ? 'Deleting…' : 'Delete permanently'}</button>
-              : <button class="btn primary" type="button" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : confirmation === 'public' ? 'Make public' : 'Make private'}</button>}
+              : confirmation === 'all-public' || confirmation === 'all-private'
+                ? <button class="btn primary" type="button" disabled={saving} onClick={() => void setAll(confirmation === 'all-public' ? 'public' : 'private')}>{saving ? 'Saving…' : confirmation === 'all-public' ? 'Make all public' : 'Make all private'}</button>
+                : <button class="btn primary" type="button" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : confirmation === 'public' ? 'Make public' : 'Make private'}</button>}
           </div>
         </div>
       ) : (
@@ -388,20 +385,25 @@ export function EntryEditor({ editing, folders, accountBrand, onClose, onSaved }
             <input value={title} required maxLength={120} disabled={saving} onInput={(event) => setTitle(event.currentTarget.value)} />
           </label>
           {editing.kind === 'part' && folders.length > 0 && <FolderPicker folders={folders} value={folderId} onChange={setFolderId} disabled={saving} />}
-          <label>
-            Privacy
-            <select value={visibility} disabled={saving} onChange={(event) => setVisibility(event.currentTarget.value === 'public' ? 'public' : 'private')}>
-              <option value="private">Private</option>
-              <option value="public">Public</option>
-            </select>
-            {editing.kind === 'folder' ? (
-              <small>{visibility === 'private' ? 'Only you can open parts in this folder.' : 'Anyone with a link can open parts set to Public. Private parts stay private.'}</small>
-            ) : (
-              <small>{selectedFolder?.visibility === 'private'
-                ? 'This folder is private. Only you can open parts inside it.'
-                : visibility === 'public' ? 'Anyone with the link can open this part.' : 'Only you can open this part.'}</small>
-            )}
-          </label>
+          {editing.kind === 'part' ? (
+            <label>
+              Privacy
+              <select value={visibility} disabled={saving} onChange={(event) => setVisibility(event.currentTarget.value === 'public' ? 'public' : 'private')}>
+                <option value="private">Private</option>
+                <option value="public">Public</option>
+              </select>
+              <small>{visibility === 'public' ? 'Anyone with the link can open this part.' : 'Only you can open this part.'}</small>
+            </label>
+          ) : entry ? (
+            <div class="make-all">
+              <span>Privacy of every part in this project</span>
+              <div class="make-all-buttons">
+                <button class="btn" type="button" disabled={saving || brandingBusy} onClick={() => { setError(''); setConfirmation('all-public'); }}>Make all public</button>
+                <button class="btn" type="button" disabled={saving || brandingBusy} onClick={() => { setError(''); setConfirmation('all-private'); }}>Make all private</button>
+              </div>
+              <small>Each part keeps its own privacy. These set them all at once.</small>
+            </div>
+          ) : null}
           {editing.kind === 'folder' && (
             <details class="folder-branding">
               <summary>Project branding</summary>

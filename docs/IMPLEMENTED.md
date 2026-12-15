@@ -1113,3 +1113,11 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - **My parts layout:** on screens 1,200 px and wider the page is up to 1,680 px wide with the parts list on the left and a sticky sidebar of cards (Storage, an Add parts drop box that also opens the file picker, Branding). Narrower screens show the cards above the list; phones hide the drop box. Dates, sizes, access and headings stay on one line; the part name takes the remaining width.
 - **Thumbnail hover:** the thumbnail now floats larger (scaled, over the page) instead of growing inside the table, so columns and the action buttons no longer move under the pointer; the action buttons never wrap on desktop.
 - Tests: Worker test for project branding and the "Project - Part" preview (16 Worker tests); Cloud e2e on desktop and phone (5 each).
+
+## Projects have no privacy setting (owner, 2026-12-15)
+
+- The owner found that a part set to Public inside a private project still showed (and acted) as private. Decision: projects have no privacy of their own; each part's setting decides who can open it.
+- Worker: `visiblePart` checks only the part's own visibility; folder JSON no longer carries `visibility` (the D1 column stays, unused); `PATCH /api/folders/:id` with `allParts: "public" | "private"` sets every part in the project at once; deleting a project unfiles its parts without changing their privacy.
+- My parts: the project dialog replaces its Privacy menu with **Make all public** and **Make all private** (each confirmed); the project row shows how many of its parts are public; the upload form's private-folder hint is gone.
+- Existing data: parts already set to Public inside a private project (Panel, Cartridge Panels - Aluminum Support2) become openable by link once this deploys.
+- Tests: the Worker project test was rewritten for the new rules (16 Worker tests); Cloud e2e desktop 5/5, phone 5/5 (one phone run stalled in the share/export test and passed alone in 9 s; it has stalled once before).

@@ -8,7 +8,7 @@
  *   GET    /api/parts                   my parts
  *   POST   /api/parts                   upload package bytes and an optional thumbnail
  *   POST   /api/folders                 create an owner-only folder record
- *   PATCH  /api/folders/:id             change folder title or visibility
+ *   PATCH  /api/folders/:id             change folder title or branding, or set every part in it public or private (allParts)
  *   DELETE /api/folders/:id             remove the folder and keep its parts
  *   GET    /api/parts/lookup?key=…      is this content already in my cloud?
  *   GET    /api/parts/:id               a part's details (public, or the owner's)
@@ -117,7 +117,8 @@ function savedBrand(value: string | null | undefined): Brand | null {
 }
 
 function folderJson(folder: Folder) {
-	return { id: folder.id, title: folder.title, visibility: folder.visibility, brand: savedBrand(folder.brand_json) };
+	// Projects have no privacy of their own (owner, 2026-12-15); the stored column is unused.
+	return { id: folder.id, title: folder.title, brand: savedBrand(folder.brand_json) };
 }
 
 function isBrandInput(value: unknown): boolean {
@@ -176,13 +177,12 @@ async function visiblePart(id: string, user: User | null): Promise<PartRow | nul
 		SELECT p.*, pf.title AS folder_title, pf.brand_json AS folder_brand FROM parts p
 		LEFT JOIN folders pf ON pf.id = p.folder_id AND pf.owner_id = p.owner_id
 		WHERE p.id = ? AND p.deleted_at IS NULL AND (p.expires_at IS NULL OR p.expires_at > ?)
-		AND (p.owner_id = ? OR (p.visibility = 'public' AND (p.folder_id IS NULL OR EXISTS (
-			SELECT 1 FROM folders f WHERE f.id = p.folder_id AND f.owner_id = p.owner_id AND f.visibility = 'public'
-		))))
+		AND (p.owner_id = ? OR p.visibility = 'public')
 	`).bind(id, Date.now(), user?.id ?? null).first<PartRow>();
 }
 
-/** Is this part visible to anyone (public, in no folder or a public one, not expired or deleted)? */
+/** Is this part visible to anyone (public, not expired or deleted)? A part's own privacy decides; a project's
+ *  privacy is only the default for new parts in it (owner, 2026-12-15). */
 async function isPubliclyVisible(id: string): Promise<boolean> {
 	return (await visiblePart(id, null)) !== null;
 }
@@ -281,15 +281,13 @@ async function handle(request: Request): Promise<Response> {
 	if (method === "DELETE" && folderMatch) {
 		if (!user) return fail(request, 401, "Sign in first.");
 		const id = folderMatch[1];
-		// Unfile the parts and preserve their effective privacy in the same transaction.
+		// Unfile the parts; each keeps its own privacy.
 		const [, removed] = await env.DB.batch([
 			env.DB.prepare(`
-				UPDATE parts SET folder_id = NULL, visibility = CASE
-					WHEN (SELECT visibility FROM folders WHERE id = ?) = 'private' THEN 'private'
-					ELSE visibility END
+				UPDATE parts SET folder_id = NULL
 				WHERE folder_id = ? AND owner_id = ?
 				AND EXISTS (SELECT 1 FROM folders WHERE id = ? AND owner_id = ?)
-			`).bind(id, id, user.id, id, user.id),
+			`).bind(id, user.id, id, user.id),
 			env.DB.prepare("DELETE FROM folders WHERE id = ? AND owner_id = ?").bind(id, user.id),
 		]);
 		return removed.meta.changes ? json(request, { ok: true }) : fail(request, 404, "Folder not found.");
@@ -297,8 +295,8 @@ async function handle(request: Request): Promise<Response> {
 	const creatingFolder = method === "POST" && path === "/api/folders";
 	if (creatingFolder || (method === "PATCH" && folderMatch)) {
 		if (!user) return fail(request, 401, "Sign in first.");
-		const b = await body<{ visibility: Folder["visibility"]; title: string; brand: unknown }>(request);
-		if (b.visibility !== undefined && b.visibility !== "public" && b.visibility !== "private") return fail(request, 400, "Visibility is public or private.");
+		const b = await body<{ allParts: Folder["visibility"]; title: string; brand: unknown }>(request);
+		if (b.allParts !== undefined && b.allParts !== "public" && b.allParts !== "private") return fail(request, 400, "Privacy is public or private.");
 		if (b.brand !== undefined && !isBrandInput(b.brand)) return fail(request, 400, "Invalid branding.");
 		const existing = folderMatch ? await ownedFolder(folderMatch[1], user) : null;
 		if (folderMatch && !existing) return fail(request, 404, "Folder not found.");
@@ -306,16 +304,18 @@ async function handle(request: Request): Promise<Response> {
 		if (title === "") return fail(request, 400, "Enter a folder name.");
 		const brand = b.brand === undefined ? null : brandSetting(b.brand);
 		if (existing) {
+			// Make all public / Make all private: every part in the project at once.
+			if (b.allParts) await env.DB.prepare("UPDATE parts SET visibility = ?, updated_at = ? WHERE folder_id = ? AND owner_id = ? AND deleted_at IS NULL").bind(b.allParts, Date.now(), existing.id, user.id).run();
 			const updated = await env.DB.prepare(`
-				UPDATE folders SET title = COALESCE(?, title), visibility = COALESCE(?, visibility),
+				UPDATE folders SET title = COALESCE(?, title),
 				brand_json = CASE WHEN ? THEN ? ELSE brand_json END
 				WHERE id = ? AND owner_id = ? RETURNING id, title, visibility, brand_json
-			`).bind(title, b.visibility ?? null, Number(b.brand !== undefined), brand, existing.id, user.id).first<Folder>();
+			`).bind(title, Number(b.brand !== undefined), brand, existing.id, user.id).first<Folder>();
 			return updated ? json(request, folderJson(updated)) : fail(request, 404, "Folder not found.");
 		}
 		if (!title) return fail(request, 400, "Enter a folder name.");
 		const id = randomId();
-		const visibility = b.visibility ?? "private";
+		const visibility = "private"; // unused column kept for the schema
 		await env.DB.prepare("INSERT INTO folders (id, owner_id, title, visibility, brand_json) VALUES (?, ?, ?, ?, ?)").bind(id, user.id, title, visibility, brand).run();
 		return json(request, folderJson({ id, title, visibility, brand_json: brand }), 201);
 	}

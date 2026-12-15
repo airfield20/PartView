@@ -325,9 +325,6 @@ function UploadCard({ files, user, folders, onClose, onDone }: { files: File[]; 
                 </label>
               ))}
             </div>
-            {visibility === 'public' && folders.find((folder) => folder.id === folderId)?.visibility === 'private' && (
-              <p class="hint">This folder is private. Only you can open parts inside it.</p>
-            )}
             {user.plan === 'free' && <p class="hint">Free plan: this part is deleted 90 days after upload.</p>}
           </>
         )}

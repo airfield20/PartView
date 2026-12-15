@@ -248,3 +248,8 @@ table.parts{width:100%;border-collapse:collapse}
 @media (max-width: 760px) {
   .parts td:not(.title):not(.folder-heading) { white-space: normal; }
 }
+
+.make-all { display: grid; gap: 8px; }
+.make-all > span { font-weight: 600; }
+.make-all-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.make-all-buttons .btn { white-space: nowrap; }

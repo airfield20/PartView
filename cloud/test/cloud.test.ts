@@ -48,55 +48,52 @@ describe("project folders", () => {
 	const patch = (path: string, data: unknown, cookie: string) =>
 		call(path, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), cookie });
 
-	it("keeps project folders owner-only and enforces folder and part privacy on the same links", async () => {
+	it("keeps project folders owner-only; each part's own privacy decides, and Make all sets every part", async () => {
 		const owner = await signup("folderowner");
 		const other = await signup("folderother");
 		const created = await post("/api/folders", { title: "  Gearbox  " }, owner);
 		expect(created.status).toBe(201);
-		const folder = await created.json<{ id: string; title: string; visibility: string }>();
-		expect(folder).toMatchObject({ title: "Gearbox", visibility: "private" });
+		const folder = await created.json<{ id: string; title: string }>();
+		expect(folder).toMatchObject({ title: "Gearbox" });
+		expect(folder).not.toHaveProperty("visibility");
 		const folderPath = `/api/folders/${folder.id}`;
-		const oldUpload = await upload(owner, fakePackage(500), { "X-Visibility": "public" });
-		const part = await oldUpload.json<{ id: string }>();
+		const part = await (await upload(owner, fakePackage(500), { "X-Visibility": "public" })).json<{ id: string }>();
 		const partPath = `/api/parts/${part.id}`;
-		expect((await call(partPath)).status).toBe(200);
-		expect((await call(partPath + "/package")).status).toBe(200);
-		expect((await patch(folderPath, { visibility: "public" }, other)).status).toBe(404);
+		expect((await patch(folderPath, { title: "Mine" }, other)).status).toBe(404);
+		expect((await patch(folderPath, { allParts: "private" }, other)).status).toBe(404);
 		expect((await upload(other, fakePackage(500), { "X-Folder-Id": folder.id })).status).toBe(404);
 		const otherPart = await (await upload(other, fakePackage(500))).json<{ id: string }>();
 		expect((await patch(`/api/parts/${otherPart.id}`, { folderId: folder.id }, other)).status).toBe(404);
 
+		// A public part stays public inside a project: the project has no privacy of its own.
 		const moved = await patch(partPath, { title: "Drive gear", folderId: folder.id }, owner);
 		expect(await moved.json()).toMatchObject({ title: "Drive gear", visibility: "public", folderId: folder.id });
-		expect((await call(partPath, { cookie: other })).status).toBe(404);
-		expect((await call(partPath + "/package")).status).toBe(404);
-		expect((await call(partPath + "/package", { cookie: owner })).status).toBe(200);
+		expect((await call(partPath + "/package")).status).toBe(200);
+		const visible = await call(partPath, { cookie: other });
+		expect(visible.status).toBe(200);
+		expect(await visible.json()).not.toHaveProperty("folderId");
 		expect(await (await call("/api/parts", { cookie: owner })).json()).toMatchObject({ folders: [folder] });
 		expect(await (await call("/api/parts", { cookie: other })).json()).toMatchObject({ folders: [] });
 
-		const renamed = await patch(folderPath, { title: "Transmission", visibility: "public" }, owner);
-		expect(await renamed.json()).toMatchObject({ title: "Transmission", visibility: "public" });
-		const visible = await call(partPath);
-		expect(visible.status).toBe(200);
-		expect(await visible.json()).not.toHaveProperty("folderId");
-		await patch(partPath, { visibility: "private" }, owner);
+		// Make all private / Make all public change every part in the project, and only those.
+		const nested = await (await upload(owner, fakePackage(600), { "X-Folder-Id": folder.id, "X-Visibility": "public" })).json<{ id: string }>();
+		const loose = await (await upload(owner, fakePackage(700), { "X-Visibility": "public" })).json<{ id: string }>();
+		expect((await patch(folderPath, { allParts: "sideways" }, owner)).status).toBe(400);
+		expect((await patch(folderPath, { allParts: "private" }, owner)).status).toBe(200);
 		expect((await call(partPath + "/package")).status).toBe(404);
-
-		const inside = await upload(owner, fakePackage(600), { "X-Folder-Id": folder.id, "X-Visibility": "public" });
-		expect(inside.status).toBe(201);
-		const nested = await inside.json<{ id: string }>();
-		await patch(folderPath, { visibility: "private" }, owner);
 		expect((await call(`/api/parts/${nested.id}/package`)).status).toBe(404);
-		const unfiled = await patch(`/api/parts/${nested.id}`, { folderId: null }, owner);
-		expect(await unfiled.json()).toMatchObject({ folderId: null, visibility: "public" });
+		expect((await call(`/api/parts/${loose.id}/package`)).status).toBe(200);
+		await patch(folderPath, { allParts: "public" }, owner);
 		expect((await call(`/api/parts/${nested.id}/package`)).status).toBe(200);
-		await patch(`/api/parts/${nested.id}`, { folderId: folder.id }, owner);
+		await patch(`/api/parts/${nested.id}`, { visibility: "private" }, owner);
+		expect((await call(`/api/parts/${nested.id}/package`)).status).toBe(404);
+
+		// Deleting the project unfiles its parts; each keeps its own privacy.
 		expect((await call(folderPath, { method: "DELETE", cookie: other })).status).toBe(404);
 		expect((await call(folderPath, { method: "DELETE", cookie: owner })).status).toBe(200);
 		expect(await (await call("/api/parts", { cookie: owner })).json()).toMatchObject({ folders: [] });
+		expect(await (await call(partPath, { cookie: owner })).json()).toMatchObject({ folderId: null, visibility: "public" });
 		expect(await (await call(`/api/parts/${nested.id}`, { cookie: owner })).json()).toMatchObject({ folderId: null, visibility: "private" });
-		expect((await call(`/api/parts/${nested.id}/package`)).status).toBe(404);
-		expect((await call(`/api/parts/${nested.id}/package`, { cookie: owner })).status).toBe(200);
 	});
 
 	it("uses project branding when set and otherwise returns the account defaults", async () => {
@@ -330,7 +327,7 @@ it("gives a part in a branded project that project's branding and name, and prev
 	vi.restoreAllMocks();
 	const owner = await signup("projbrand");
 	const brand = { title: "Acme Machining", theme: { id: "light" } };
-	const folder = await (await post("/api/folders", { title: "Gearbox", visibility: "public", brand }, owner)).json<{ id: string }>();
+	const folder = await (await post("/api/folders", { title: "Gearbox", brand }, owner)).json<{ id: string }>();
 	const { id } = await (await upload(owner, fakePackage(600), { "X-Visibility": "public", "X-Title": "Housing" })).json<{ id: string }>();
 	await call(`/api/parts/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folderId: folder.id }), cookie: owner });
 	const info = await (await call(`/api/parts/${id}`)).json<{ brand: unknown; folderTitle: string }>();

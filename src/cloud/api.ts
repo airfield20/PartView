@@ -16,14 +16,15 @@ export interface CloudMe {
 interface CloudEntry {
   id: string;
   title: string;
-  visibility: 'public' | 'private';
 }
 
+/** A project. It has no privacy of its own: each part's decides (owner, 2026-12-15). */
 export interface CloudFolder extends CloudEntry {
   brand?: Brand | null;
 }
 
 export interface CloudPart extends CloudEntry {
+  visibility: 'public' | 'private';
   folderId?: string | null;
   hasThumbnail?: boolean;
   encrypted: boolean;
@@ -93,12 +94,11 @@ export const cloudBranding = (folderId: string | null) =>
   call<{ brand: Brand | null }>('/api/branding' + (folderId ? '?folder=' + encodeURIComponent(folderId) : ''));
 export const saveAccountBranding = (brand: Brand | null) => call<{ brand: Brand | null }>('/api/branding', jsonInit('PATCH', { brand }));
 
-type EntrySettings = Pick<CloudEntry, 'title' | 'visibility'>;
-type FolderSettings = EntrySettings & { brand?: Brand | null };
+type FolderSettings = { title?: string; brand?: Brand | null; allParts?: CloudPart['visibility'] };
 export const createFolder = (settings: FolderSettings) => call<CloudFolder>('/api/folders', jsonInit('POST', settings));
 export const editFolder = (id: string, settings: FolderSettings) => call<CloudFolder>(`/api/folders/${id}`, jsonInit('PATCH', settings));
 export const deleteFolder = (id: string) => call<{ ok: true }>(`/api/folders/${id}`, { method: 'DELETE' });
-export const editPart = (id: string, settings: EntrySettings & { folderId: string | null }) =>
+export const editPart = (id: string, settings: Pick<CloudPart, 'title' | 'visibility'> & { folderId: string | null }) =>
   call<CloudPart>(`/api/parts/${id}`, jsonInit('PATCH', settings));
 export const deletePart = (id: string) => call<{ ok: true }>(`/api/parts/${id}`, { method: 'DELETE' });
 export const partInfo = (id: string) => call<CloudPart>(`/api/parts/${id}`);
