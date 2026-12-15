@@ -18,8 +18,8 @@ describe('cloud packing', () => {
   });
 
   it('checks loose files against the plan', () => {
-    const f = (name: string, size: number) => new File([new Uint8Array(1)], name) as File & { size: number };
-    const sized = (name: string, size: number) => Object.defineProperty(f(name, size), 'size', { value: size });
+    const f = (name: string) => new File([new Uint8Array(1)], name);
+    const sized = (name: string, size: number) => Object.defineProperty(f(name), "size", { value: size });
     const limits = { step: 50e6, pdf: 25e6, dxf: 25e6, image: 10e6 };
     expect(checkLooseFiles([sized('a.step', 1e6), sized('a.pdf', 1e6)], limits)).toEqual([]);
     expect(checkLooseFiles([sized('a.step', 1e6), sized('b.step', 1e6)], limits)[0]).toContain('one STEP model');
