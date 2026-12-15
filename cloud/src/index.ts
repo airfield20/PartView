@@ -36,7 +36,6 @@ export const ALLOWED_ORIGINS = new Set([
 	"https://portable.parts",
 	"https://www.portable.parts",
 	"https://cloud.portable.parts",
-	"https://cloud-staging.portable.parts",
 ]);
 
 /** The owner's alert address; the send-email binding can only reach this one verified address. */

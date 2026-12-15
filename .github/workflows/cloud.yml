@@ -1,6 +1,6 @@
-# Portable Parts Cloud on cloud.portable.parts and cloud-staging.portable.parts (plan §3):
+# Portable Parts Cloud on cloud.portable.parts (plan §3):
 #   site: the screens and the viewer (cloud-web/ + the app, `npm run build:cloud`) → Pages project
-#         portableparts-cloud and portableparts-cloud-staging (secret CLOUDFLARE_API_TOKEN: Pages Write only)
+#         portableparts-cloud (secret CLOUDFLARE_API_TOKEN: Pages Write only)
 #   api:  the Worker in cloud/ on /api/* → type check, test, D1 migrations, deploy (secret
 #         CLOUDFLARE_WORKERS_TOKEN: Workers, D1, R2, email-address read; routes, zone read, DNS
 #         on portable.parts), with the sign-up code secret CLOUD_SIGNUP_CODE.
@@ -41,17 +41,11 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy dist-cloud-site --project-name=portableparts-cloud --branch=main --commit-hash=${{ github.sha }}
-      - name: Deploy to cloud-staging.portable.parts
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist-cloud-site --project-name=portableparts-cloud-staging --branch=main --commit-hash=${{ github.sha }}
 
   deploy:
     runs-on: ubuntu-latest
     environment:
-      name: cloud-staging
+      name: cloud
       url: https://cloud.portable.parts
     defaults:
       run:

@@ -5,11 +5,11 @@
  * someone's server) the app never contacts the cloud.
  */
 export const CLOUD_URL = 'https://cloud.portable.parts';
-const CLOUD_HOSTS = [new URL(CLOUD_URL).hostname, 'cloud-staging.portable.parts'];
+const CLOUD_HOST = new URL(CLOUD_URL).hostname;
 export const APP_HOSTS = ['portable.parts', 'www.portable.parts'];
 
 export function onCloudSite(loc: Location = location): boolean {
-  return CLOUD_HOSTS.includes(loc.hostname);
+  return loc.hostname === CLOUD_HOST;
 }
 
 /** The cloud API's origin for this page, or null when this page mustn't contact the cloud. */

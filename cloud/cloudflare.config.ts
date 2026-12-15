@@ -3,22 +3,20 @@ import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 /**
  * Portable Parts Cloud API (plan/Portable Parts Cloud - Plan.md §3). The screens are a Pages site
- * on cloud.portable.parts and cloud-staging.portable.parts. This Worker serves /api/* on both
- * hosts using the same accounts and parts.
+ * on cloud.portable.parts. This Worker serves /api/* on the same hostname.
  */
 export default defineConfig({
 	worker: {
 		name: "portableparts-cloud",
 		compatibilityDate: "2026-12-08",
 		entrypoint,
-		// Only routes on portable.parts answer, so the zone's protections (DDoS, rate limiting,
+		// The route stays in the portable.parts zone so its protections (DDoS, rate limiting,
 		// Bot Fight Mode) always apply: no <name>.workers.dev address and no preview addresses.
 		workersDev: false,
 		previewUrls: false,
 		/** Daily at 07:00 UTC: measure R2 and email the owner when storage nears the free 10 GB. */
 		triggers: [
 			triggers.fetch({ pattern: "cloud.portable.parts/api/*", zone: "portable.parts" }),
-			triggers.fetch({ pattern: "cloud-staging.portable.parts/api/*", zone: "portable.parts" }),
 			triggers.scheduled({ schedule: "0 7 * * *" }),
 		],
 		env: {

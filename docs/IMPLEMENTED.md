@@ -1077,3 +1077,5 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 
 - The invite-only preview uses `cloud.portable.parts`. The Cloud workflow deploys the Worker route first, then publishes the same Pages build on the primary and staging hostnames. The main site workflow no longer publishes the placeholder page.
 - Both hostnames use the existing D1 database and R2 bucket. Account credentials, part IDs, and old staging links continue to work. Sign in again on the primary hostname because session cookies are scoped to the hostname.
+
+- Staging was subsequently retired. The Worker route, Pages deployment workflow, and app now use only `cloud.portable.parts`. For an old staging part URL, use the same path on the primary hostname.

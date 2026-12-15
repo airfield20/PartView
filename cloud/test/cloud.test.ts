@@ -7,12 +7,12 @@ import m3 from "../migrations/0003_content_key.sql?raw";
 const ORIGIN = "https://cloud.portable.parts";
 const STAGING = "https://cloud-staging.portable.parts";
 const APP = "https://portable.parts";
-const call = (path: string, init: RequestInit & { cookie?: string; origin?: string | null } = {}, host = ORIGIN) => {
+const call = (path: string, init: RequestInit & { cookie?: string; origin?: string | null } = {}) => {
 	const headers = new Headers(init.headers);
 	if (init.cookie) headers.set("Cookie", init.cookie);
 	const origin = init.origin === undefined ? ORIGIN : init.origin;
 	if (origin) headers.set("Origin", origin);
-	return exports.default.fetch(new Request(host + path, { ...init, headers }));
+	return exports.default.fetch(new Request(ORIGIN + path, { ...init, headers }));
 };
 const post = (path: string, data: unknown, cookie = "", origin?: string | null) =>
 	call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), cookie, origin });
@@ -66,6 +66,8 @@ describe("sign-in", () => {
 		expect(fromApp.headers.get("Access-Control-Allow-Credentials")).toBe("true");
 		const fromElsewhere = await call("/api/me", { origin: "https://evil.example" });
 		expect(fromElsewhere.headers.get("Access-Control-Allow-Origin")).toBeNull();
+		expect((await call("/api/me", { origin: STAGING })).headers.get("Access-Control-Allow-Origin")).toBeNull();
+		expect((await post("/api/auth/login", { username: "ana", password: "password123" }, "", STAGING)).status).toBe(403);
 	});
 
 	it("slows down repeated sign-in attempts from one IP", async () => {
@@ -108,10 +110,6 @@ describe("parts", () => {
 		expect(pkg.headers.get("Content-Type")).toBe("application/octet-stream");
 		expect(pkg.headers.get("Cache-Control")).toContain("no-transform");
 		expect(new Uint8Array(await pkg.arrayBuffer()).length).toBe(48_312);
-		const legacy = await call(`/api/parts/${id}/package`, { cookie: owner, origin: STAGING }, STAGING);
-		expect(legacy.status).toBe(200);
-		expect(legacy.headers.get("Access-Control-Allow-Origin")).toBe(STAGING);
-		expect(new Uint8Array(await legacy.arrayBuffer()).length).toBe(48_312);
 
 		// Private: only the owner.
 		expect((await call(`/api/parts/${id}/package`, { cookie: other })).status).toBe(404);
