@@ -146,7 +146,7 @@ test('My parts opens the author view and shares a complete viewer file from a le
   await page.goto(origin);
   await page.getByRole('button', { name: 'Share ' + part.title }).click();
   const link = await page.getByLabel('Viewer link').inputValue();
-  expect(link).toBe(`${origin}/p/${PART_ID}`);
+  expect(link).toBe(`${origin}/p/${PART_ID}?v=0`); // tagged with updatedAt (1 ms here)
   const waiting = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Complete file' }).click();
   const filename = testInfo.outputPath('Shared cube.ppart.html');

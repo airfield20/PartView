@@ -212,7 +212,8 @@ describe("parts", () => {
 		expect(res.headers.get("Access-Control-Allow-Origin")).toBe(APP);
 		const { id, link } = (await res.json()) as { id: string; link: string };
 		expect(id).toMatch(/^[0-9A-Za-z]{22}$/);
-		expect(link).toBe(`${ORIGIN}/p/${id}`);
+		// Tagged with the part's last change, so messaging apps refresh their preview after a change.
+		expect(link).toMatch(new RegExp(`^${ORIGIN}/p/${id}\\?v=[0-9a-z]+$`));
 
 		const list = (await (await call("/api/parts", { cookie: owner })).json()) as { parts: { id: string; title: string; visibility: string; expiresAt: number }[]; used: number };
 		expect(list.parts).toHaveLength(1);
@@ -343,4 +344,15 @@ it("gives a part in a branded project that project's branding and name, and prev
 	const loose = await (await call(`/api/parts/${id}`)).json<Record<string, unknown>>();
 	expect(loose.brand).toBeUndefined();
 	expect(loose.folderTitle).toBeUndefined();
+});
+
+it("previews a tagged share link like the plain one", async () => {
+	vi.restoreAllMocks();
+	const owner = await signup("taglink");
+	const { id, link } = await (await upload(owner, fakePackage(600), { "X-Visibility": "public", "X-Title": "Bracket" })).json<{ id: string; link: string }>();
+	vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("<html><head><title>x</title></head><body></body></html>", { headers: { "Content-Type": "text/html" } }));
+	const html = await (await exports.default.fetch(new Request(link))).text();
+	expect(link).toContain(`/p/${id}?v=`);
+	expect(html).toContain('<meta property="og:title" content="Bracket">');
+	vi.restoreAllMocks();
 });

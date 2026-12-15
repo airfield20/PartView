@@ -1121,3 +1121,10 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - My parts: the project dialog replaces its Privacy menu with **Make all public** and **Make all private** (each confirmed); the project row shows how many of its parts are public; the upload form's private-folder hint is gone.
 - Existing data: parts already set to Public inside a private project (Panel, Cartridge Panels - Aluminum Support2) become openable by link once this deploys.
 - Tests: the Worker project test was rewritten for the new rules (16 Worker tests); Cloud e2e desktop 5/5, phone 5/5 (one phone run stalled in the share/export test and passed alone in 9 s; it has stalled once before).
+
+## Share links carry a version tag (owner, 2026-12-15)
+
+- WhatsApp and Slack cache a link's preview by its exact text. Links first posted while a part was private (or while Bot Fight Mode blocked the fetchers) kept a blank preview; adding `?1` worked. Now every Cloud part link is `/p/<id>?v=<tag>`, where the tag is the part's last change (`updated_at` in seconds, base 36). Renaming, a privacy change, moving to another project, or a new file gives a new link and a fresh preview. The tag is ignored when the link opens; plain `/p/<id>` links keep working.
+- Built in the Worker (`shareLink`, used for upload and lookup results) and My parts (`viewerLink`, used by Share and complete downloads).
+- Not covered: renaming a project changes its parts' preview title ("Project - Part") without changing their links.
+- Tests: Worker 17 (tagged link format, tagged link previews); Cloud e2e desktop and phone 5/5.

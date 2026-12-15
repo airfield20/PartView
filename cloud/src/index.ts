@@ -380,17 +380,17 @@ async function handle(request: Request): Promise<Response> {
 			await env.FILES.delete(r2Key).catch(() => undefined);
 			throw err;
 		}
-		return json(request, { id, link: `${url.origin}/p/${id}` }, 201);
+		return json(request, { id, link: shareLink(url.origin, id, now) }, 201);
 	}
 
 	if (method === "GET" && path === "/api/parts/lookup") {
 		if (!user) return fail(request, 401, "Sign in first.");
 		const key = url.searchParams.get("key") ?? "";
 		if (!/^[0-9a-f]{64}$/.test(key)) return fail(request, 400, "Bad key.");
-		const row = await env.DB.prepare("SELECT id FROM parts WHERE owner_id = ? AND content_key = ? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1")
+		const row = await env.DB.prepare("SELECT id, updated_at FROM parts WHERE owner_id = ? AND content_key = ? AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1")
 			.bind(user.id, key)
-			.first<{ id: string }>();
-		return row ? json(request, { id: row.id, link: `${url.origin}/p/${row.id}` }) : fail(request, 404, "Not in your cloud.");
+			.first<{ id: string; updated_at: number }>();
+		return row ? json(request, { id: row.id, link: shareLink(url.origin, row.id, row.updated_at) }) : fail(request, 404, "Not in your cloud.");
 	}
 
 	const m = /^\/api\/parts\/([0-9A-Za-z]{22})(?:\/(package|thumbnail))?$/.exec(path);
@@ -448,6 +448,15 @@ async function handle(request: Request): Promise<Response> {
 	}
 
 	return fail(request, 404, "Not found.");
+}
+
+/**
+ * A part's link with a version tag from its last change (owner, 2026-12-15). Messaging apps cache a link's
+ * preview by its exact text, so a rename, a privacy change or a new file gives a new link and a fresh
+ * preview. The tag is ignored when the link opens; links without it keep working.
+ */
+export function shareLink(origin: string, id: string, updatedAt: number): string {
+	return `${origin}/p/${id}?v=${Math.floor(updatedAt / 1000).toString(36)}`;
 }
 
 /**

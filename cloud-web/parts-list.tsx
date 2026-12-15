@@ -39,8 +39,10 @@ function AccessTag({ visibility }: { visibility: CloudPart['visibility'] }) {
 
 export type Editing = { kind: 'folder'; folder?: CloudFolder } | { kind: 'part'; part: CloudPart };
 
+/** The part's link, tagged with its last change so messaging apps fetch a fresh preview after a rename,
+ *  a privacy change or a new file (cloud/src/index.ts shareLink). The tag is ignored when it opens. */
 function viewerLink(part: CloudPart) {
-  return new URL('/p/' + part.id, location.origin).href;
+  return new URL('/p/' + part.id + '?v=' + Math.floor(part.updatedAt / 1000).toString(36), location.origin).href;
 }
 
 async function downloadPartFile(part: CloudPart, complete: boolean) {
