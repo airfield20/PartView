@@ -196,6 +196,7 @@ Test hooks on `window`: `__csvViewer` (the main Viewer) and `__csvStore` (the st
 - **DNSSEC is on for portable.parts** (2026-12-14, Cloudflare Registrar adds the DS record). Before moving the domain's DNS away from Cloudflare, turn DNSSEC off and wait for the DS record to clear, or the domain stops resolving for validating resolvers.
 - The app code contains the string `ISO-10303-21` (STEP detection), so don't search the HTML for it to prove no STEP data is embedded.
 - dxf-parser's logger writes to localStorage; `src/shims/loglevel.ts` replaces it.
+- Chrome applies CSP `form-action` to every redirect after a form submit. The Cloud screens' CSP (`scripts/make-cloud-site.mjs`) allows `https://api.workos.com https://*.authkit.app` so the sign-in form can reach WorkOS; a WorkOS custom domain would need adding there too.
 - Playwright doesn't intercept the request that follows a redirect fulfilled by `route.fulfill` (it goes to the real network). Cloud e2e stand-ins forward with a meta refresh instead. In the Worker tests, `exports.default.fetch` follows redirects unless the request has `redirect: "manual"`.
 - Phone layout:
   - The result card sits at the top as a slim bar.

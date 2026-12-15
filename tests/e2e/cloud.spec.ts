@@ -271,6 +271,12 @@ test('sign-in goes through WorkOS; a new account asks for the invitation code', 
     return route.fulfill({ path: resolve(site, file) });
   });
 
+  // The real page's CSP must let the form's redirect reach WorkOS: Chrome applies form-action to every
+  // redirect after a submit (the stand-in below forwards with a refresh, which form-action doesn't cover).
+  const headers = readFileSync(resolve(site, '_headers'), 'utf8');
+  const loginCsp = headers.split(/\n(?=\S)/).find((block) => block.startsWith('/login'))!;
+  expect(loginCsp).toMatch(/form-action 'self' https:\/\/api\.workos\.com https:\/\/\*\.authkit\.app;/);
+
   await page.goto(origin + '/login');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
   await expect(page.getByTestId('signin-form')).toContainText('Google, Microsoft, GitHub');
