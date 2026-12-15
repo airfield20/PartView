@@ -67,9 +67,9 @@ export async function makeIcon(file: File): Promise<string> {
   }
 }
 
-/** The default tab icon (the Portable Parts cube), as in index.html. */
-export const DEFAULT_FAVICON =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2 3 7v10l9 5 9-5V7l-9-5Zm0 0v10m0 0 9-5m-9 5-9-5' fill='none' stroke='%234ea1ff' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E";
+/** The default tab icon (the Portable Parts logo), as in index.html. Made by tools/logo/make_logo.py. */
+export { DEFAULT_FAVICON } from './logoData';
+import { DEFAULT_FAVICON } from './logoData';
 
 export function applyFavicon(icon: string | undefined): void {
   const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');

@@ -4,6 +4,7 @@
  * always shown. Everything set here travels in the package, so the machinist sees it too.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { LOGO_ICON } from './logoData';
 import { store, useStore } from '../store/store';
 import { APP_NAME, APP_TAGLINE, BRAND_TITLE_MAX, applyFavicon, makeIcon, type Brand } from './brand';
 import { DEFAULT_CUSTOM, THEMES, applyPalette, paletteFor, type CustomColours, type ThemeId } from './theme';
@@ -22,12 +23,9 @@ export function useBrandEffects(): void {
   useEffect(() => applyFavicon(icon), [icon]);
 }
 
-function CubeIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-      <path d="M12 2 3 7v10l9 5 9-5V7l-9-5Zm0 0v10m0 0 9-5m-9 5-9-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
-    </svg>
-  );
+/** The Portable Parts logo, shown when the part has no branding of its own. */
+function LogoIcon() {
+  return <img class="brand-icon brand-logo" src={LOGO_ICON} alt="" width={24} height={24} />;
 }
 
 export function BrandArea() {
@@ -37,7 +35,7 @@ export function BrandArea() {
   const name = brand?.title || APP_NAME;
   return (
     <div class={`brand${mode === 'author' ? ' editable' : ''}`} data-testid="brand">
-      {brand?.icon ? <img class="brand-icon" src={brand.icon} alt="" width={22} height={22} data-testid="brand-icon" /> : <CubeIcon />}
+      {brand?.icon ? <img class="brand-icon" src={brand.icon} alt="" width={22} height={22} data-testid="brand-icon" /> : <LogoIcon />}
       <span class="brand-name" data-testid="brand-name">
         {name}
         {!brand?.title && <span class="brand-tag"> {APP_TAGLINE}</span>}
@@ -97,7 +95,7 @@ function BrandDialog({ onClose }: { onClose: () => void }) {
 
         <div class="bd-row">
           <div class="bd-icon-box">
-            {brand.icon ? <img src={brand.icon} alt="Your icon" width={64} height={64} data-testid="bd-icon-preview" /> : <CubeIcon />}
+            {brand.icon ? <img src={brand.icon} alt="Your icon" width={64} height={64} data-testid="bd-icon-preview" /> : <LogoIcon />}
           </div>
           <div class="bd-icon-actions">
             <div class="display-label">Icon</div>

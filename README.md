@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="site-src/assets/icon.svg" width="64" alt="Portable Parts logo">
+  <img src="site-src/assets/logo.png" width="64" alt="Portable Parts logo">
 </p>
 
 <h1 align="center">Portable Parts</h1>

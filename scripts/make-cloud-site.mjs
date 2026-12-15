@@ -21,6 +21,10 @@ mkdirSync(out, { recursive: true });
 cpSync(built, out, { recursive: true });
 // Serve the single-file viewer as data, outside the /p/* page rewrite.
 cpSync(join(root, 'dist/viewer-template.html'), join(out, 'viewer-template.bin'));
+// The Portable Parts logo for the Cloud screens (made by tools/logo/make_logo.py), and /favicon.ico.
+mkdirSync(join(out, 'brand'), { recursive: true });
+for (const f of ['logo.webp', 'favicon.ico', 'icon-192.png', 'apple-touch-icon.png']) cpSync(join(root, 'site-src/assets', f), join(out, 'brand', f));
+cpSync(join(root, 'site-src/assets/favicon.ico'), join(out, 'favicon.ico'));
 renameSync(join(out, 'index.html'), join(out, 'viewer.html'));
 renameSync(join(out, 'cloud-web', 'index.html'), join(out, 'index.html'));
 renameSync(join(out, 'cloud-web', 'login.html'), join(out, 'login.html'));

@@ -16,6 +16,10 @@ export interface ThumbnailSource {
 
 const EDGE = Math.min(384, MAX_THUMBNAIL_EDGE);
 
+/** Model thumbnails: white background with a blue grid, like the Portable Parts pages (owner, 2026-12-15),
+ *  whatever theme the uploader's viewer uses. */
+const THUMBNAIL_PALETTE = { bg: '#ffffff', model: '#a7b6c7', edge: '#1d2530', wire: '#3b4a5c', grid1: '#9db3ff', grid2: '#dfe7ff' };
+
 function sizedCanvas(width: number, height: number, edge = EDGE) {
   const canvas = document.createElement('canvas');
   const scale = Math.min(1, edge / Math.max(width, height));
@@ -33,6 +37,10 @@ function modelCanvas(model: StepModel): HTMLCanvasElement {
   Object.assign(host.style, { position: 'fixed', left: '-10000px', top: '0', width: EDGE + 'px', height: EDGE + 'px' });
   document.body.appendChild(host);
   let viewer: Viewer | undefined;
+  // The palette is shared by every viewer on the page. This all runs in one task, so the open part
+  // never paints in the thumbnail's colours before the palette is restored.
+  const saved = Viewer.currentPalette();
+  Viewer.setPalette(THUMBNAIL_PALETTE);
   try {
     viewer = new Viewer(host);
     viewer.renderer.setPixelRatio(1);
@@ -47,6 +55,7 @@ function modelCanvas(model: StepModel): HTMLCanvasElement {
     viewer?.dispose();
     viewer?.renderer.forceContextLoss();
     host.remove();
+    Viewer.setPalette(saved);
   }
 }
 

@@ -1557,6 +1557,12 @@ export class Viewer {
   private gridSpec: { half: number; step: number; z: number; x: number; y: number } | null = null;
 
   /** Theme colours for every 3D view (drawing views keep their paper look). Colours as '#rrggbb'. */
+  /** The palette in use, as setPalette takes it (so a caller can restore it). */
+  static currentPalette(): { bg: string; model: string; edge: string; wire: string; grid1: string; grid2: string } {
+    const h = (n: number) => '#' + n.toString(16).padStart(6, '0');
+    return { bg: h(pal.bg), model: h(pal.model), edge: h(pal.edge), wire: h(pal.wire), grid1: h(pal.grid1), grid2: h(pal.grid2) };
+  }
+
   static setPalette(p: { bg: string; model: string; edge: string; wire: string; grid1: string; grid2: string }): void {
     const n = (h: string) => parseInt(h.slice(1), 16);
     Object.assign(pal, { bg: n(p.bg), model: n(p.model), edge: n(p.edge), wire: n(p.wire), grid1: n(p.grid1), grid2: n(p.grid2) });

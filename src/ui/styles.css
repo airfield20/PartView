@@ -2449,6 +2449,12 @@ button {
   border-radius: 4px;
   object-fit: cover;
 }
+.brand-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 0;
+  object-fit: contain;
+}
 .brand-tag {
   color: var(--muted);
   font-weight: 500;

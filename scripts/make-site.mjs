@@ -23,6 +23,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 copyFileSync(app, join(out, 'PortableParts.ppart.html'));
 cpSync(join(root, 'site-src'), out, { recursive: true });
+copyFileSync(join(root, 'site-src/assets/favicon.ico'), join(out, 'favicon.ico')); // browsers ask for /favicon.ico
 // Licence texts for the open-source page: ours, then each bundled library's.
 mkdirSync(join(out, 'licenses'), { recursive: true });
 copyFileSync(join(root, 'LICENSE'), join(out, 'licenses/LICENSE.txt'));

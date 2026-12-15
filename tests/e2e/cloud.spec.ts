@@ -5,7 +5,7 @@
  * - signed out: the Share panel ends with the cloud advert (free and Pro);
  * - off our sites the app never contacts the cloud.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { brotliDecompressSync, deflateRawSync } from 'node:zlib';
@@ -171,6 +171,8 @@ test.describe('Portable Parts Cloud in the app', () => {
     const cloud = await mockCloud(page, true);
     await openApp(page, withCloud);
     await openStep(page, 'cube_hole_AP214IS.step');
+    const background = () => page.evaluate(() => (window as any).__csvViewer.scene.background.getHexString());
+    const before = await background();
     await page.getByTestId('cloud-upload').click();
     await expect(page.getByTestId('cloud-dialog')).toContainText('Free plan');
     await page.getByTestId('cloud-title').fill('Cube with hole');
@@ -201,12 +203,16 @@ test.describe('Portable Parts Cloud in the app', () => {
       const ctx = canvas.getContext('2d')!;
       ctx.drawImage(img, 0, 0);
       const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
-      const result = { width: img.width, height: img.height, rendered: pixels.some((channel, i) => i % 4 !== 3 && Math.abs(channel - pixels[i % 4]) > 20) };
+      const result = { width: img.width, height: img.height, corner: [pixels[0], pixels[1], pixels[2]], rendered: pixels.some((channel, i) => i % 4 !== 3 && Math.abs(channel - pixels[i % 4]) > 20) };
       img.close();
       return result;
     }, Array.from(new Uint8Array(await thumb.arrayBuffer())));
     expect(Math.max(dimensions.width, dimensions.height)).toBeLessThanOrEqual(512);
     expect(dimensions.rendered).toBe(true);
+    // White background with a blue grid (owner); the open part keeps its own colours.
+    for (const channel of dimensions.corner) expect(channel).toBeGreaterThan(235);
+    expect(await background()).toBe(before);
+    if (process.env.THUMB_OUT) writeFileSync(process.env.THUMB_OUT, new Uint8Array(await thumb.arrayBuffer()));
     expect(up.headers['x-visibility']).toBe('public');
     expect(decodeURIComponent(up.headers['x-title'])).toBe('Cube with hole');
     expect(up.headers['x-content-key']).toMatch(/^[0-9a-f]{64}$/);

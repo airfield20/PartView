@@ -1128,3 +1128,10 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - Built in the Worker (`shareLink`, used for upload and lookup results) and My parts (`viewerLink`, used by Share and complete downloads).
 - Not covered: renaming a project changes its parts' preview title ("Project - Part") without changing their links.
 - Tests: Worker 17 (tagged link format, tagged link previews); Cloud e2e desktop and phone 5/5.
+
+## New Portable Parts logo; white thumbnails; leftward hover preview (owner, 2026-12-15)
+
+- **Logo:** the owner's render (`tools/logo/portable-parts-logo-source.png`) replaces the cube everywhere. `tools/logo/make_logo.py` cuts it out of its grid background (border flood fill, keep the piece connected to the centre, an opening to drop grid lines touching the edge, a 1 px trim for the light rim, a soft edge) and writes `site-src/assets/` `logo.webp` (page headers), `logo.png` (README), `icon-192.png`, `icon-512.png`, `apple-touch-icon.png` (white tile, iOS), `favicon.ico` (16/32/48), and `src/ui/logoData.ts` (inline WebP for the app's top bar and PNG tab icon, so the one-file app and exports stay offline). `/favicon.ico` is at the root of both sites; the Cloud site serves its copies under `/brand/`. `icon.svg` is gone.
+- **Thumbnails:** model thumbnails render on white with a blue grid whatever the uploader's theme (`THUMBNAIL_PALETTE` in `src/cloud/thumbnail.tsx`); the shared viewer palette is saved and restored in the same task (`Viewer.currentPalette`), and the upload e2e checks both.
+- **Hover preview:** My parts' thumbnail preview grows to the left from the thumbnail (scale 2.2) so it never covers the part's name; the part column has 36 px of left padding on desktop to keep it on screen.
+- Tests: Cloud and brand e2e on desktop and phone. The Cloud share/export test stalls now and then in a full-file run on this machine and passes alone.

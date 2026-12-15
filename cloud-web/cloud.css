@@ -11,7 +11,7 @@ a{color:var(--blue)}
 .top{border-bottom:1px solid var(--tint);background:#fff}
 .top .wrap{display:flex;align-items:center;gap:16px;height:68px}
 .logo{display:flex;align-items:center;gap:10px;color:var(--black);text-decoration:none;font:700 21px/1 var(--din);white-space:nowrap;margin-right:auto}
-.logo svg{width:26px;height:26px;color:var(--blue)}
+.logo img{width:30px;height:30px;flex:none}
 .logo em{font-style:normal;color:var(--blue)}
 .account{display:flex;align-items:center;gap:12px}
 .account form{margin:0}
@@ -157,10 +157,11 @@ table.parts{width:100%;border-collapse:collapse}
    the table's layout, so columns and buttons never move under the pointer. */
 .part-thumb { position: relative; }
 @media (hover: hover) and (pointer: fine) {
-  .part-thumb.has-image { transform-origin: left center; }
+  /* Grows to the left, over the page margin, so it never covers the part's name (owner). */
+  .part-thumb.has-image { transform-origin: right center; }
   .parts tr:is(:hover, :focus-within) .part-thumb.has-image {
     z-index: 5;
-    transform: scale(2.5);
+    transform: scale(2.2);
     background: var(--white);
     box-shadow: 0 12px 32px rgba(10, 14, 20, .22);
     pointer-events: none;
@@ -253,3 +254,7 @@ table.parts{width:100%;border-collapse:collapse}
 .make-all > span { font-weight: 600; }
 .make-all-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .make-all-buttons .btn { white-space: nowrap; }
+/* Room on the left for the hover preview, which grows leftward from the thumbnail. */
+@media (min-width: 761px) {
+  .parts th:first-child, .parts td.title { padding-left: 36px; }
+}
