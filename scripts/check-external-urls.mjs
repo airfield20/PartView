@@ -20,6 +20,11 @@ const ALLOWED = [
   /^https:\/\/portable\.parts\/test-parts\/flange_mm_AP242\.step$/,
   // First-party Cloud API and sign-in. The viewer only connects from Portable Parts sites.
   /^https:\/\/cloud\.portable\.parts$/,
+  // The web file (.web.ppart.html, src/share/smallExport.ts): written into files the user saves, never
+  // fetched by the app itself. The viewer address is the frame those files open (owner, 2026-12-15).
+  /^https:\/\/portable\.parts\/PortableParts\.ppart\.html$/,
+  // <link rel="alternate"> to the notes for AI assistants: metadata, never fetched by browsers.
+  /^https:\/\/portable\.parts\/llms\.txt$/,
   // The licence comment at the top of the app's HTML (Apache-2.0 notice), never fetched.
   /^https:\/\/github\.com\/airfield20\/PortableParts$/,
 ];
