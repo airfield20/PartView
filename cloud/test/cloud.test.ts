@@ -47,14 +47,14 @@ function fakeWorkos() {
 	});
 }
 
-/** Starts a sign-in (optionally with an invitation code), as the sign-in page's form does. */
-const startSignIn = (invite: string, ip: string) =>
-	call("/api/auth/start", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "CF-Connecting-IP": ip }, body: new URLSearchParams(invite ? { invite } : {}).toString() });
+/** Starts a sign-in, as the sign-in page's form does (Create account sends signup=1). */
+const startSignIn = (ip: string, signUp = false) =>
+	call("/api/auth/start", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "CF-Connecting-IP": ip }, body: signUp ? "signup=1" : "" });
 
 /** The whole round trip through (fake) WorkOS; returns the callback's response. */
-async function signIn(name: string, invite: string = env.SIGNUP_CODE, workosId = `user_${name}`): Promise<Response> {
+async function signIn(name: string, workosId = `user_${name}`): Promise<Response> {
 	fakeWorkos();
-	const start = await startSignIn(invite, name);
+	const start = await startSignIn(name);
 	const location = start.headers.get("Location") ?? "";
 	if (!location.startsWith("https://api.workos.com/")) return start;
 	const state = new URL(location).searchParams.get("state") ?? "";
@@ -196,18 +196,14 @@ it("stores small upload thumbnails for the owner and skips them for encrypted pa
 });
 
 describe("sign-in", () => {
-	it("goes to WorkOS AuthKit with a one-time state, and creates an account only with the invitation code", async () => {
+	it("goes to WorkOS AuthKit with a one-time state, creates an account on first sign-in, and emails the owner", async () => {
 		const me = await call("/api/me");
 		expect(me.status).toBe(401);
 		expect(me.headers.get("X-Robots-Tag")).toContain("noindex");
-
-		// A wrong invitation code goes back to the sign-in page before WorkOS.
-		const wrong = await startSignIn("nope", "198.51.100.1");
-		expect(wrong.status).toBe(303);
-		expect(wrong.headers.get("Location")).toBe("/login?error=invite");
+		const mail = vi.spyOn(env.ALERTS, "send").mockResolvedValue(undefined as never);
 
 		// The start page sends the browser to AuthKit with our callback and a random state in an HttpOnly cookie.
-		const start = await startSignIn(env.SIGNUP_CODE, "198.51.100.1");
+		const start = await startSignIn("198.51.100.1", true);
 		expect(start.status).toBe(303);
 		const to = new URL(start.headers.get("Location")!);
 		expect(to.origin + to.pathname).toBe("https://api.workos.com/user_management/authorize");
@@ -215,8 +211,9 @@ describe("sign-in", () => {
 		expect(to.searchParams.get("state")).toMatch(/^[0-9a-f]{64}$/);
 		expect(start.headers.get("Set-Cookie")).toMatch(/^pp_auth_state=[0-9a-f]{64}; Path=\/api\/auth; HttpOnly; Secure; SameSite=Lax/);
 		expect(to.toString()).not.toContain(env.WORKOS_API_KEY);
+		expect(new URL((await startSignIn("198.51.100.1")).headers.get("Location")!).searchParams.get("screen_hint")).toBe("sign-in");
 
-		// Back from WorkOS: a new account, a 90-day session, and on to My parts.
+		// Back from WorkOS: a new account, a 90-day session, on to My parts, and one email to the owner.
 		const back = await signIn("ana");
 		expect(back.status).toBe(303);
 		expect(back.headers.get("Location")).toBe("/");
@@ -228,26 +225,28 @@ describe("sign-in", () => {
 		expect(info).toMatchObject({ username: "ana", email: "ana@example.com", plan: "free", limit: 1_000_000_000 });
 		const row = await env.DB.prepare("SELECT workos_id, email FROM users WHERE workos_id = 'user_ana'").first();
 		expect(row).toEqual({ workos_id: "user_ana", email: "ana@example.com" });
+		expect(mail).toHaveBeenCalledTimes(1);
+		const sent = mail.mock.calls[0][0] as unknown as { from: string; to: string };
+		expect(sent.from).toBe("alerts@portable.parts");
 
 		await post("/api/auth/logout", {}, cookie);
 		expect((await call("/api/me", { cookie })).status).toBe(401);
 
-		// Signing in again needs no code and reuses the account.
-		const again = await signIn("ana", "");
+		// Signing in again reuses the account and sends no email.
+		const again = await signIn("ana");
 		expect(sessionOf(again)).toMatch(/^pp_session=/);
 		expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE workos_id = 'user_ana'").first<{ n: number }>())!.n).toBe(1);
+		expect(mail).toHaveBeenCalledTimes(1);
 
-		// Someone WorkOS knows but who has no account and no code is sent back to enter one.
-		const stranger = await signIn("stranger", "");
-		expect(stranger.headers.get("Location")).toBe("/login?error=invite-needed");
-		expect(sessionOf(stranger)).toBe("");
-		expect(await env.DB.prepare("SELECT 1 FROM users WHERE workos_id = 'user_stranger'").first()).toBeNull();
+		// A failed email never blocks a sign-up.
+		mail.mockRejectedValueOnce(new Error("mail down"));
+		expect(sessionOf(await signIn("bea"))).toMatch(/^pp_session=/);
 	});
 
 	it("refuses a callback with a missing, mismatched, reused or expired state, or a code WorkOS rejects", async () => {
 		fakeWorkos();
 		const begin = async () => {
-			const start = await startSignIn(env.SIGNUP_CODE, "198.51.100.2");
+			const start = await startSignIn("198.51.100.2");
 			return { cookie: cookieOf(start), state: new URL(start.headers.get("Location")!).searchParams.get("state")! };
 		};
 		const back = (state: string, cookie: string, code = "code_x") => call(`/api/auth/callback?code=${code}&state=${state}`, { cookie, origin: null, headers: { "CF-Connecting-IP": "198.51.100.2" } });
@@ -297,12 +296,13 @@ describe("sign-in", () => {
 		expect((await call("/api/me", { origin: STAGING })).headers.get("Access-Control-Allow-Origin")).toBeNull();
 	});
 
-	it("slows down repeated invitation-code tries from one IP", async () => {
+	it("slows down repeated sign-in starts from one IP", async () => {
 		const places: (string | null)[] = [];
-		for (let i = 0; i < 12; i++) places.push((await startSignIn("guess" + i, "203.0.113.9")).headers.get("Location"));
-		expect(places.slice(0, 10).every((l) => l === "/login?error=invite")).toBe(true);
+		for (let i = 0; i < 12; i++) places.push((await startSignIn("203.0.113.9")).headers.get("Location"));
+		expect(places.slice(0, 10).every((l) => l?.startsWith("https://api.workos.com/"))).toBe(true);
 		expect(places.at(-1)).toBe("/login?error=busy");
 	});
+
 });
 
 describe("parts", () => {

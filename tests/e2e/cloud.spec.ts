@@ -235,7 +235,7 @@ test('My parts searches and sorts, downloads all parts as a zip, and deletes the
   expect(deleted).toBe(true);
 });
 
-test('sign-in goes through WorkOS; a new account asks for the invitation code', async ({ page, context }) => {
+test('sign-in and Create account go through WorkOS', async ({ page, context }) => {
   const site = resolve('dist-cloud-site');
   test.skip(!existsSync(resolve(site, 'login.html')), 'Build the Cloud screens with npm run build:cloud first.');
   const origin = 'https://cloud.portable.parts';
@@ -247,14 +247,10 @@ test('sign-in goes through WorkOS; a new account asks for the invitation code', 
   await context.route(`${origin}/**`, (route) => {
     const req = route.request();
     const url = new URL(req.url());
-    // The Worker's side, simulated: start → (WorkOS) → callback.
+    // The Worker's side, simulated: start → (WorkOS) → callback. The first attempt comes back expired.
     if (url.pathname === '/api/auth/start' && req.method() === 'POST') {
-      const body = req.postData() ?? '';
-      starts.push({ body, origin: req.headers()['origin'] });
-      const invite = new URLSearchParams(body).get('invite');
-      if (invite === null) return go(route, '/login?error=invite-needed');
-      if (invite !== 'letmein') return go(route, '/login?error=invite');
-      return go(route, '/api/auth/callback?code=c&state=s');
+      starts.push({ body: req.postData() ?? '', origin: req.headers()['origin'] });
+      return go(route, starts.length === 1 ? '/login?error=expired' : '/api/auth/callback?code=c&state=s');
     }
     if (url.pathname === '/api/auth/callback') {
       signedIn = true;
@@ -272,33 +268,27 @@ test('sign-in goes through WorkOS; a new account asks for the invitation code', 
   });
 
   // The real page's CSP must let the form's redirect reach WorkOS: Chrome applies form-action to every
-  // redirect after a submit (the stand-in below forwards with a refresh, which form-action doesn't cover).
+  // redirect after a submit (the stand-in above forwards with a refresh, which form-action doesn't cover).
   const headers = readFileSync(resolve(site, '_headers'), 'utf8');
   const loginCsp = headers.split(/\n(?=\S)/).find((block) => block.startsWith('/login'))!;
   expect(loginCsp).toMatch(/form-action 'self' https:\/\/api\.workos\.com https:\/\/portable-parts\.authkit\.app;/);
 
   await page.goto(origin + '/login');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
-  await expect(page.getByTestId('signin-form')).toContainText('Google, Microsoft, GitHub');
-  await expect(page.getByTestId('invite-code')).toHaveCount(0);
-  await expect(page.locator('input[type=password]')).toHaveCount(0);
+  await expect(page.locator('input')).toHaveCount(0); // no password, no invitation code
+  await expect(page.getByTestId('signin-continue')).toBeVisible();
+  await expect(page.getByTestId('signup-continue')).toBeVisible();
 
-  // Someone without an account comes back asking for a code.
+  // A problem comes back to this page with a plain message.
   await page.getByTestId('signin-continue').click();
-  await page.waitForURL(origin + '/login?error=invite-needed');
-  await expect(page.getByTestId('auth-error')).toContainText('Enter your invitation code');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create an account');
+  await page.waitForURL(origin + '/login?error=expired');
+  await expect(page.getByTestId('auth-error')).toContainText('took too long');
   expect(starts[0]).toEqual({ body: '', origin });
 
-  await page.getByTestId('invite-code').fill('wrong');
-  await page.getByTestId('signin-continue').click();
-  await page.waitForURL(origin + '/login?error=invite');
-  await expect(page.getByTestId('auth-error')).toContainText('That invitation code isn’t right.');
-
-  await page.getByTestId('invite-code').fill('letmein');
-  await page.getByTestId('signin-continue').click();
+  // Create account asks WorkOS for its sign-up screen, then lands in My parts.
+  await page.getByTestId('signup-continue').click();
   await page.waitForURL(origin + '/');
-  expect(starts.at(-1)!.body).toBe('invite=letmein');
+  expect(starts[1].body).toBe('signup=1');
   await expect(page.locator('.who')).toHaveText('Ana Lima');
 });
 

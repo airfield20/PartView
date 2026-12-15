@@ -26,14 +26,12 @@ export default defineConfig({
 			DB: bindings.d1({ name: "portableparts-cloud" }),
 			/** The stored .ppart.html files. Private: only this Worker reads them. Kept under 10 GB (src/storage.ts). */
 			FILES: bindings.r2({ name: "portableparts-cloud-files" }),
-			/** Storage warnings to the owner (src/storage.ts): can only send from alerts@ to the owner's verified address. */
+			/** Storage warnings and new sign-ups to the owner: can only send from alerts@ to the owner's verified address. */
 			ALERTS: bindings.sendEmail({ destinationAddress: "asquaredfc@gmail.com", allowedSenderAddresses: ["alerts@portable.parts"] }),
-			/** The invitation code a new account needs until launch (owner, 2026-12-15). */
-			SIGNUP_CODE: bindings.secret(),
 			/** WorkOS AuthKit (plan §6): the application's client ID and API key, set by the owner as secrets. */
 			WORKOS_CLIENT_ID: bindings.secret(),
 			WORKOS_API_KEY: bindings.secret(),
-			/** Sign-in steps and invitation-code tries per IP: 10 a minute (stops code guessing). */
+			/** Sign-in steps per IP: 10 a minute. */
 			AUTH_LIMIT: bindings.rateLimit({ namespace: "1001", simple: { limit: 10, period: 60 } }),
 			/** Part-link views per IP: 120 a minute (stops one machine draining the free daily limits). */
 			VIEW_LIMIT: bindings.rateLimit({ namespace: "1002", simple: { limit: 120, period: 60 } }),

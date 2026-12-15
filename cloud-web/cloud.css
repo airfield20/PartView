@@ -90,8 +90,8 @@ table.parts{width:100%;border-collapse:collapse}
 .tabs button{flex:1}
 .tabs button.on{border-color:var(--blue);color:var(--blue-deep)}
 .signin-methods{margin:0 0 14px;color:#3a3f47}
-.switch{margin-top:18px;color:#3a3f47}
-button.link{background:none;border:0;padding:0;font:inherit;color:var(--blue-deep);text-decoration:underline;cursor:pointer}
+.signin-buttons{display:flex;flex-direction:column;gap:10px}
+.signin-buttons .btn{width:100%;margin:0;white-space:nowrap;min-height:var(--button-size);font-family:var(--din);font-size:17px}
 .problems{margin:0;padding:12px 14px 12px 30px;border-radius:6px;background:#fdecea;color:var(--red);font-size:14px}
 .heading .head-actions{display:flex;gap:10px;flex-wrap:wrap}
 @media (max-width:440px){

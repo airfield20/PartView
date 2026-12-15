@@ -4,7 +4,7 @@
  * never HTML. R2 holds only package bytes.
  *
  *   GET    /api/me                      who is signed in, plan, storage used
- *   POST   /api/auth/start              go to the WorkOS sign-in page (with an invitation code for a new account)
+ *   POST   /api/auth/start              go to the WorkOS sign-in page (signup=1: its sign-up screen)
  *   GET    /api/auth/callback           back from WorkOS: start a session
  *   POST   /api/auth/logout
  *   DELETE /api/me                      delete my account (confirmed with its email)
@@ -220,37 +220,51 @@ function redirect(request: Request, location: string, cookies: string[] = []): R
 const backToLogin = (request: Request, reason: string, cookies: string[] = []) => redirect(request, `/login?error=${reason}`, cookies);
 
 /**
- * The sign-in page's form posts here. A new account needs the invitation code until launch (owner,
- * 2026-12-15): it's checked now and remembered with the random state that WorkOS hands back.
+ * The sign-in page's form posts here (`signup=1` from Create account opens WorkOS's sign-up screen).
+ * Anyone may sign up (owner, 2026-12-15: the invitation code is gone). A random state is stored for
+ * the callback and set in a cookie for this browser.
  */
 async function startSignIn(request: Request, url: URL): Promise<Response> {
 	const config = workosConfig();
 	if (!config) return backToLogin(request, "unavailable");
 	if (!(await env.AUTH_LIMIT.limit({ key: clientIp(request) })).success) return backToLogin(request, "busy");
-	let invite = "";
 	const type = request.headers.get("Content-Type") ?? "";
-	if (type.startsWith("application/x-www-form-urlencoded") || type.startsWith("multipart/form-data")) {
-		invite = String((await request.formData().catch(() => null))?.get("invite") ?? "");
-	} else {
-		invite = String((await body<{ invite: string }>(request)).invite ?? "");
-	}
-	invite = invite.trim();
-	const code = env.SIGNUP_CODE ?? "";
-	if (invite && (!code || !sameHex(await sha256(invite), await sha256(code)))) return backToLogin(request, "invite");
+	const form = type.startsWith("application/x-www-form-urlencoded") || type.startsWith("multipart/form-data") ? await request.formData().catch(() => null) : null;
+	const signUp = form?.get("signup") === "1";
 	const state = randomHex(32);
 	const now = Date.now();
 	await env.DB.batch([
 		env.DB.prepare("DELETE FROM auth_states WHERE expires_at < ?").bind(now),
-		env.DB.prepare("INSERT INTO auth_states (state_hash, invite, expires_at) VALUES (?, ?, ?)").bind(await sha256(state), invite ? 1 : 0, now + AUTH_STATE_MINUTES * 60_000),
+		env.DB.prepare("INSERT INTO auth_states (state_hash, expires_at) VALUES (?, ?)").bind(await sha256(state), now + AUTH_STATE_MINUTES * 60_000),
 	]);
 	const cookie = `${AUTH_STATE_COOKIE}=${state}; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=${AUTH_STATE_MINUTES * 60}`;
-	return redirect(request, authorizeUrl(config, `${url.origin}/api/auth/callback`, state, !!invite), [cookie]);
+	return redirect(request, authorizeUrl(config, `${url.origin}/api/auth/callback`, state, signUp), [cookie]);
+}
+
+/** Tells the owner about every new account (owner, 2026-12-15). A failed email never blocks the sign-in. */
+async function announceSignUp(user: User): Promise<void> {
+	try {
+		const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM users").first<{ n: number }>();
+		await ownerMailer(env.ALERTS, OWNER_EMAIL).send(
+			`New Portable Parts sign-up: ${user.email}`,
+			[
+				"Someone created a Portable Parts Cloud account.",
+				"",
+				`Email: ${user.email}`,
+				`Name: ${user.name ?? "(not given)"}`,
+				`When: ${new Date().toUTCString()}`,
+				`Accounts now: ${count?.n ?? "?"}`,
+			].join("\n"),
+		);
+	} catch (err) {
+		console.error("sign-up email failed", err);
+	}
 }
 
 /**
  * WorkOS sends the browser back here with a code and our state. The state must match this browser's
  * cookie and be unused and fresh; the code is exchanged server-side with the API key. An existing
- * account signs in; a new one is created only if the sign-in started with a valid invitation code.
+ * account signs in; a new WorkOS user gets an account, and the owner an email.
  */
 async function finishSignIn(request: Request, url: URL): Promise<Response> {
 	const config = workosConfig();
@@ -259,16 +273,16 @@ async function finishSignIn(request: Request, url: URL): Promise<Response> {
 	const code = url.searchParams.get("code") ?? "";
 	const cookieState = cookieValue(request, AUTH_STATE_COOKIE) ?? "";
 	if (!/^[0-9a-f]{64}$/.test(state) || !sameHex(state, cookieState)) return backToLogin(request, "expired", [clearAuthState]);
-	const pending = await env.DB.prepare("DELETE FROM auth_states WHERE state_hash = ? AND expires_at > ? RETURNING invite")
+	const pending = await env.DB.prepare("DELETE FROM auth_states WHERE state_hash = ? AND expires_at > ? RETURNING state_hash")
 		.bind(await sha256(state), Date.now())
-		.first<{ invite: number }>();
+		.first();
 	if (!pending) return backToLogin(request, "expired", [clearAuthState]);
 	if (!code || url.searchParams.has("error")) return backToLogin(request, "signin", [clearAuthState]);
 	if (!(await env.AUTH_LIMIT.limit({ key: clientIp(request) })).success) return backToLogin(request, "busy", [clearAuthState]);
 	const who = await exchangeCode(config, code, clientIp(request), request.headers.get("User-Agent") ?? "").catch(() => null);
 	if (!who) return backToLogin(request, "signin", [clearAuthState]);
-	const user = await accountFor(env.DB, who, pending.invite === 1);
-	if (!user) return backToLogin(request, "invite-needed", [clearAuthState]);
+	const { user, created } = await accountFor(env.DB, who);
+	if (created) await announceSignUp(user);
 	return redirect(request, "/", [clearAuthState, await startSession(env.DB, user.id)]);
 }
 

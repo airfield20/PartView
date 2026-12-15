@@ -65,26 +65,26 @@ export function displayName(user: Pick<User, "name" | "email">): string {
 	return user.name || user.email;
 }
 
-/** The account for a WorkOS user: updated if it exists, created only when allowed (an invitation). */
+/** The account for a WorkOS user: updated if it exists, else created (sign-ups are open, owner 2026-12-15). */
 export async function accountFor(
 	db: D1Database,
 	who: { workosId: string; email: string; name: string | null },
-	mayCreate: boolean,
-): Promise<User | null> {
+): Promise<{ user: User; created: boolean }> {
 	const found = await db.prepare("SELECT id, email, name, plan, brand_json FROM users WHERE workos_id = ?").bind(who.workosId).first<User>();
 	if (found) {
 		if (found.email !== who.email || found.name !== who.name) {
 			await db.prepare("UPDATE users SET email = ?, name = ? WHERE id = ?").bind(who.email, who.name, found.id).run();
 		}
-		return { ...found, email: who.email, name: who.name };
+		return { user: { ...found, email: who.email, name: who.name }, created: false };
 	}
-	if (!mayCreate) return null;
 	const id = randomId();
-	await db
-		.prepare("INSERT INTO users (id, workos_id, email, name, created_at) VALUES (?, ?, ?, ?, ?)")
+	// Two first sign-ins racing for the same WorkOS user: the second keeps the first one's account.
+	const inserted = await db
+		.prepare("INSERT INTO users (id, workos_id, email, name, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(workos_id) DO NOTHING")
 		.bind(id, who.workosId, who.email, who.name, Date.now())
 		.run();
-	return { id, email: who.email, name: who.name, plan: "free", brand_json: null };
+	if (!inserted.meta.changes) return accountFor(db, who);
+	return { user: { id, email: who.email, name: who.name, plan: "free", brand_json: null }, created: true };
 }
 
 /** Starts a session; returns the Set-Cookie header value. */
