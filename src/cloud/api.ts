@@ -135,6 +135,26 @@ export function uploadPackage(bytes: Uint8Array, title: string, visibility: 'pub
   });
 }
 
+/** Save edits under the same link: a new version becomes current (owner, 2026-12-15). */
+export function savePartVersion(id: string, bytes: Uint8Array, contentKey: string, thumbnail?: Blob | null): Promise<{ id: string; version: number; link: string }> {
+  const headers = new Headers({ 'X-Content-Key': contentKey });
+  let body: BodyInit = bytes as BodyInit;
+  if (thumbnail) {
+    const form = new FormData();
+    form.set('package', new Blob([bytes as BlobPart]), 'part.ppart');
+    form.set('thumbnail', thumbnail, 'thumbnail.jpg');
+    body = form;
+  } else {
+    headers.set('Content-Type', 'application/octet-stream');
+  }
+  return call(`/api/parts/${id}`, { method: 'PUT', headers, body });
+}
+
+export interface CloudVersion { n: number; bytes: number; kept: boolean; createdAt: number; current: boolean }
+export const partVersions = (id: string) => call<{ current: number; keeps: number; versions: CloudVersion[] }>(`/api/parts/${id}/versions`);
+export const restoreVersion = (id: string, n: number) => call<{ id: string; version: number; link: string }>(`/api/parts/${id}/versions/${n}/restore`, { method: 'POST' });
+export const keepVersion = (id: string, n: number, keep: boolean) => call<{ ok: true }>(`/api/parts/${id}/versions/${n}/keep`, jsonInit('POST', { keep }));
+
 export async function fetchPackage(id: string): Promise<Uint8Array> {
   let r: Response;
   try {

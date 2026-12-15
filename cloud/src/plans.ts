@@ -9,11 +9,13 @@ export interface Plan {
 	storage: number;
 	maxPart: number;
 	perType: { step: number; pdf: number; dxf: number; image: number };
+	/** Saved versions kept per part, counting the current one; versions kept permanently are extra (plan §9). */
+	versions: number;
 }
 
 export const PLANS: Record<"free" | "pro", Plan> = {
-	free: { storage: 1_000_000_000, maxPart: 50_000_000, perType: { step: 50_000_000, pdf: 25_000_000, dxf: 25_000_000, image: 10_000_000 } },
-	pro: { storage: 25_000_000_000, maxPart: 250_000_000, perType: { step: 250_000_000, pdf: 100_000_000, dxf: 100_000_000, image: 25_000_000 } },
+	free: { storage: 1_000_000_000, maxPart: 50_000_000, perType: { step: 50_000_000, pdf: 25_000_000, dxf: 25_000_000, image: 10_000_000 }, versions: 1 },
+	pro: { storage: 25_000_000_000, maxPart: 250_000_000, perType: { step: 250_000_000, pdf: 100_000_000, dxf: 100_000_000, image: 25_000_000 }, versions: 10 },
 };
 
 /** Is this a Portable Part package (docs/ppf-spec.md §3) within the plan's size? */

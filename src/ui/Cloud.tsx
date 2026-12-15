@@ -11,7 +11,10 @@ import { fileContent, modelContent } from '../store/content';
 import type { StepModel } from '../importers/stepModel';
 import type { ThumbnailSource } from '../cloud/thumbnail';
 import { cloudDraft, cloudOrigin, CLOUD_URL } from '../cloud/config';
-import { cloudBranding, me, lookup, uploadPackage, CloudError, type CloudMe } from '../cloud/api';
+import { cloudBranding, me, lookup, uploadPackage, savePartVersion, CloudError, type CloudMe } from '../cloud/api';
+import { openCloudPart } from '../cloud/current';
+import { manifestJson } from '../codec/codec';
+import type { State } from '../store/state';
 import { keyOfOpenPart, packOpenPart, fileSizeProblem } from '../cloud/pack';
 import { copyText } from '../share/clipboard';
 import { viewerRef } from './viewerRef';
@@ -53,9 +56,80 @@ export function useCloud(): CloudStatus {
 
 const mb = (n: number) => `${Math.round(n / 1_000_000)} MB`;
 
+/** The open part's thumbnail (model first, then a print), for an upload or a saved version. */
+async function thumbnailOf(state: State): Promise<Blob | null> {
+  const sources: ThumbnailSource[] = [];
+  let model: StepModel | undefined;
+  for (const file of state.manifest.files) {
+    const data = fileContent.get(file.id);
+    if (!data || state.loaded[file.id]?.status === 'error') continue;
+    sources.push({ name: file.name, type: file.type, data });
+    if (file.type === 'step') model ??= modelContent.get<StepModel>(file.id);
+  }
+  const { partThumbnail } = await import('../cloud/thumbnail');
+  return partThumbnail(sources, model);
+}
+
+/** What a save would store, to tell whether there are unsaved edits. */
+const signature = (state: State) => manifestJson(state.manifest);
+
+/**
+ * Save to Cloud (owner, 2026-12-15): the owner's Cloud part, open in Author mode, saves its edits as a
+ * new version under the same link. Enabled once something changed; leaving with unsaved edits asks first.
+ * A project's branding shown over the part isn't saved into it, so moving the part out of the project
+ * still brings back its own.
+ */
+function SaveToCloud({ id }: { id: string }) {
+  const manifest = useStore((s) => s.manifest);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  // The first fully loaded state is what's stored.
+  useEffect(() => {
+    if (saved === null) setSaved(signature(store.getState()));
+  }, [saved]);
+  const dirty = saved !== null && signature(store.getState()) !== saved;
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const save = async () => {
+    setBusy(true);
+    setMessage('');
+    try {
+      let state = store.getState();
+      const open = openCloudPart();
+      if (open?.projectBrand && state.manifest.brand === open.projectBrand) state = { ...state, manifest: { ...state.manifest, brand: open.ownBrand } };
+      const packed = await packOpenPart(state, state.manifest.title, viewerRef.current?.savedView() ?? null, null);
+      const thumbnail = await thumbnailOf(state);
+      await savePartVersion(id, packed.bytes, packed.key, thumbnail);
+      setSaved(signature(store.getState()));
+      setMessage('Saved');
+      void refreshCloud();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  void manifest; // re-render on every edit, so dirty stays current
+  const label = busy ? 'Saving…' : dirty ? 'Save to Cloud' : 'Saved';
+  return (
+    <button type="button" class="btn cloud-btn" disabled={busy || !dirty} onClick={() => void save()} data-testid="cloud-save"
+      title={message && message !== 'Saved' ? message : dirty ? 'Save your edits to this part, under the same link' : 'All edits are saved to your Cloud'}>
+      <CloudIcon done={!dirty && !busy} /> <span class="btn-label">{label}</span>
+    </button>
+  );
+}
+
 /** Header button: Upload to Cloud, or In your Cloud when this part is already there. */
 export function CloudButton() {
   const cloud = useCloud();
+  const mode = useStore((s) => s.mode);
+  const cloudPart = openCloudPart();
   const files = useStore((s) => s.manifest.files);
   const loaded = useStore((s) => s.loaded);
   const ready = files.length > 0 && files.every((f) => loaded[f.id]?.status === 'ready' || loaded[f.id]?.status === 'error') && files.some((f) => loaded[f.id]?.status === 'ready');
@@ -95,6 +169,8 @@ export function CloudButton() {
         }}
       />
     ) : null;
+  // The owner's own Cloud part in Author mode saves back to the same link.
+  if (signedIn && ready && cloudPart?.mine && mode === 'author') return <SaveToCloud id={cloudPart.id} />;
   if (!signedIn || !ready || found === 'checking') return dialog;
   if (found) {
     return (
@@ -157,16 +233,7 @@ function CloudUploadDialog({ me: user, onClose, onDone }: { me: CloudMe; onClose
       if (packed.bytes.length > user.maxPart) throw new CloudError(`This part packs to ${formatBytes(packed.bytes.length)}; parts can be up to ${mb(user.maxPart)} on your plan.`, 413);
       if (user.used + packed.bytes.length > user.limit) throw new CloudError(`This part (${formatBytes(packed.bytes.length)}) would pass your ${formatBytes(user.limit)} of storage.`, 413);
       setState({ kind: 'busy', stage: 'Making thumbnail…' });
-      const sources: ThumbnailSource[] = [];
-      let model: StepModel | undefined;
-      for (const file of current.manifest.files) {
-        const data = fileContent.get(file.id);
-        if (!data || current.loaded[file.id]?.status === 'error') continue;
-        sources.push({ name: file.name, type: file.type, data });
-        if (file.type === 'step') model ??= modelContent.get<StepModel>(file.id);
-      }
-      const { partThumbnail } = await import('../cloud/thumbnail');
-      const thumbnail = await partThumbnail(sources, model);
+      const thumbnail = await thumbnailOf(current);
       setState({ kind: 'busy', stage: 'Uploading…' });
       const hit = await uploadPackage(packed.bytes, packed.title, visibility, packed.key, { thumbnail, folderId });
       setState({ kind: 'done', link: hit.link });

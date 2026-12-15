@@ -1,4 +1,5 @@
 import { render } from 'preact';
+import { cloudTabTitle, openCloudPart as openCloudPartInfo, setOpenCloudPart } from './cloud/current';
 import './ui/styles.css';
 import { App } from './ui/components';
 import { store } from './store/store';
@@ -47,12 +48,19 @@ async function openCloudPart(id: string): Promise<void> {
       fetchPackage(id),
       partInfo(id).catch(() => undefined),
     ]);
+    if (part) setOpenCloudPart({ id, title: part.title, folderTitle: part.folderTitle, mine: part.mine });
     await openPackage(fragmentFor(bytes), { store, importers }, {
       mode: part?.mine && params.has('author') && !embed ? 'author' : 'view',
       title: part?.title,
     });
+    const open = openCloudPartInfo();
+    if (open) open.ownBrand = store.getState().manifest.brand;
     // The project's branding wins over the part's own (owner, 2026-12-15).
-    if (part?.brand != null) store.dispatch({ type: 'brand/set', brand: Object.keys(part.brand).length ? part.brand : undefined });
+    if (part?.brand != null) {
+      store.dispatch({ type: 'brand/set', brand: Object.keys(part.brand).length ? part.brand : undefined });
+      if (open) open.projectBrand = store.getState().manifest.brand;
+    }
+    document.title = cloudTabTitle() ?? document.title;
   } catch (err) {
     const text = err instanceof Error ? err.message : String(err);
     store.dispatch({ type: 'notice/shown', notice: { id: 'cloud-part', level: 'error', text: `${text} If it's yours, sign in at ${location.origin}/login and open it again.` } });

@@ -104,6 +104,51 @@ test('a Cloud part shares its edits and exports a self-contained offline viewer'
   }
 });
 
+test('the owner saves edits to a Cloud part under the same link; the tab reads Project - Part', async ({ page, context }) => {
+  const site = resolve('dist-cloud-site');
+  test.skip(!existsSync(resolve(site, 'viewer.html')), 'Build the Cloud screens with npm run build:cloud first.');
+  test.setTimeout(90_000);
+  const origin = 'https://cloud.portable.parts';
+  const cube = readFileSync(resolve(TEST_FILES, 'golden/v1-brotli-cube.txt'), 'utf8').trim();
+  const info = { id: PART_ID, title: 'Housing', visibility: 'private', mine: true, bytes: 1000, updatedAt: 1, folderTitle: 'Gearbox', brand: { title: 'Gearbox Co' } };
+  const saves: { body: Buffer; headers: Record<string, string> }[] = [];
+  await context.route(`${origin}/**`, (route) => {
+    const req = route.request();
+    const { pathname } = new URL(req.url());
+    if (pathname === '/api/me') return route.fulfill({ json: { signedIn: true, username: 'ana', plan: 'free', used: 1000, limit: 1e9, maxPart: 5e7, limits: { step: 5e7, pdf: 2.5e7, dxf: 2.5e7, image: 1e7 }, brand: null } });
+    if (pathname === `/api/parts/${PART_ID}` && req.method() === 'PUT') {
+      saves.push({ body: req.postDataBuffer() ?? Buffer.alloc(0), headers: req.headers() });
+      return route.fulfill({ json: { id: PART_ID, version: 2, link: `${origin}/p/${PART_ID}?v=1` } });
+    }
+    if (pathname === `/api/parts/${PART_ID}`) return route.fulfill({ json: info });
+    if (pathname === `/api/parts/${PART_ID}/package`) return route.fulfill({ body: Buffer.from(cube.slice(2), 'base64url') });
+    if (pathname === '/api/parts/lookup') return route.fulfill({ json: { id: PART_ID, link: `${origin}/p/${PART_ID}` } });
+    if (pathname.startsWith('/api/')) return route.fulfill({ status: 404, json: { error: 'Not found.' } });
+    const file = pathname.startsWith('/p/') || pathname === '/viewer' ? 'viewer.html' : pathname.slice(1);
+    return route.fulfill({ path: resolve(site, file) });
+  });
+
+  await openApp(page, `${origin}/p/${PART_ID}?author`);
+  await expect(page.getByTestId('file-detected')).toBeVisible();
+  await expect(page).toHaveTitle('Gearbox - Housing');
+  const save = page.getByTestId('cloud-save');
+  await expect(save).toHaveText(/Saved/);
+  await expect(save).toBeDisabled();
+  await page.evaluate(() => (window as any).__csvStore.dispatch({ type: 'notepad/set', text: 'Deburr all edges.' }));
+  await expect(save).toHaveText(/Save to Cloud/);
+  await save.click();
+  await expect(save).toHaveText(/Saved/);
+  expect(saves).toHaveLength(1);
+  const form = await new Response(new Uint8Array(saves[0].body), { headers: { 'Content-Type': saves[0].headers['content-type'] } }).formData();
+  const bytes = new Uint8Array(await (form.get('package') as File).arrayBuffer());
+  const container = brotliDecompressSync(bytes.subarray(2));
+  const manifest = JSON.parse(container.subarray(4, 4 + container.readUInt32LE()).toString('utf8'));
+  expect(manifest.notepad).toBe('Deburr all edges.');
+  // The project's branding is shown, not saved into the part.
+  expect(manifest.brand?.title).not.toBe('Gearbox Co');
+  expect((form.get('thumbnail') as File).type).toBe('image/jpeg');
+});
+
 test('My parts opens the author view and shares a complete viewer file from a legacy package', async ({ page, context, browser }, testInfo) => {
   const site = resolve('dist-cloud-site');
   test.skip(!existsSync(resolve(site, 'viewer.html')), 'Build the Cloud screens with npm run build:cloud first.');

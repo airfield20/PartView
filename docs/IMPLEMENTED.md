@@ -1135,3 +1135,13 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - **Thumbnails:** model thumbnails render on white with a blue grid whatever the uploader's theme (`THUMBNAIL_PALETTE` in `src/cloud/thumbnail.tsx`); the shared viewer palette is saved and restored in the same task (`Viewer.currentPalette`), and the upload e2e checks both.
 - **Hover preview:** My parts' thumbnail preview grows to the left from the thumbnail (scale 2.2) so it never covers the part's name; the part column has 36 px of left padding on desktop to keep it on screen.
 - Tests: Cloud and brand e2e on desktop and phone. The Cloud share/export test stalls now and then in a full-file run on this machine and passes alone.
+
+## Saved versions, daily cleanup, Cloud tab title (owner, 2026-12-15)
+
+- **Cleanup:** deleted and expired parts used to keep their files in R2 forever, counting toward the 9.5 GB cap. The daily cron now runs `purgeParts` (`cloud/src/versions.ts`) before the storage check: expired parts, and parts deleted more than 30 days ago (plan §4), lose their R2 objects (one bulk delete per 1,000 keys), versions, thumbnails and rows, 200 parts per run. Files go first, so a stopped run is retried the next day.
+- **Phase 3, saving edits:** `PUT /api/parts/<id>` (owner, same checks as an upload) stores a new version `parts/<id>/v<n>.ppart`, makes it current, and replaces the thumbnail. Link, privacy, project and expiry are unchanged. `pruneVersions` keeps the current version, versions kept permanently, and the newest others up to the plan's `versions` (free 1, Pro 10). `GET /api/parts/<id>/versions` lists them; `POST …/versions/<n>/restore` makes one current; `POST …/versions/<n>/keep {keep}` (Pro) keeps one permanently. Storage use (`usedBytes`) now sums kept versions.
+- **Viewer:** for the owner's Cloud part in Author mode, the header shows **Save to Cloud** (`SaveToCloud` in `src/ui/Cloud.tsx`), enabled once the manifest differs from what was loaded; leaving with unsaved edits asks first. When the project's branding is shown, the part's own branding is what gets saved (`src/cloud/current.ts` keeps both).
+- **My parts:** the part's edit dialog has a **Versions** section with Restore and, on Pro, Keep permanently.
+- **Tab title:** a Cloud part names the tab "Project - Part", or the part's name outside a project (`cloudTabTitle`). The standalone app keeps "3D Model … View - <name>".
+- Not covered yet: a restored version keeps the latest thumbnail; renaming a project doesn't change its parts' links (previews).
+- Tests: Worker 20 (save, free/Pro retention, keep, restore, storage use, cleanup); Cloud e2e on desktop and phone, including the save flow and tab title; app title tests.

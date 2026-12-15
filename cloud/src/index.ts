@@ -32,6 +32,7 @@ import {
 	type User,
 } from "./auth.ts";
 import { canStore, dailyStorageCheck } from "./storage.ts";
+import { pruneVersions, purgeParts } from "./versions.ts";
 import { ownerMailer } from "./mail.ts";
 import { PLANS, checkPackage } from "./plans.ts";
 import { MAX_THUMBNAIL_BYTES } from "../../src/cloud/thumbnailLimits.ts";
@@ -91,7 +92,8 @@ async function body<T>(request: Request): Promise<Partial<T>> {
 }
 
 async function usedBytes(user: User): Promise<number> {
-	const row = await env.DB.prepare("SELECT COALESCE(SUM(bytes), 0) AS n FROM parts WHERE owner_id = ? AND deleted_at IS NULL").bind(user.id).first<{ n: number }>();
+	// Every kept version counts (Pro keeps up to 10 per part, plus versions kept permanently).
+	const row = await env.DB.prepare("SELECT COALESCE(SUM(v.bytes), 0) AS n FROM versions v JOIN parts p ON p.id = v.part_id WHERE p.owner_id = ? AND p.deleted_at IS NULL").bind(user.id).first<{ n: number }>();
 	return row?.n ?? 0;
 }
 
@@ -326,31 +328,9 @@ async function handle(request: Request): Promise<Response> {
 		const folderId = request.headers.get("X-Folder-Id");
 		if (folderId !== null && !await ownedFolder(folderId, user)) return fail(request, 404, "Folder not found.");
 		const plan = PLANS[user.plan];
-		const declared = Number(request.headers.get("Content-Length") ?? "0");
-		const multipart = request.headers.get("Content-Type")?.startsWith("multipart/form-data");
-		const overhead = multipart ? MAX_THUMBNAIL_BYTES + 4096 : 0;
-		if (declared > plan.maxPart + overhead) return fail(request, 413, `Parts can be up to ${plan.maxPart / 1_000_000} MB on your plan.`);
-		let bytes: Uint8Array;
-		let thumbnail: ArrayBuffer | null = null;
-		if (multipart) {
-			const form = await request.formData().catch(() => null);
-			const pkg = form?.get("package");
-			const image = form?.get("thumbnail");
-			if (!(pkg instanceof File)) return fail(request, 400, "The upload is missing its part package.");
-			if (pkg.size > plan.maxPart) return fail(request, 413, `Parts can be up to ${plan.maxPart / 1_000_000} MB on your plan.`);
-			bytes = new Uint8Array(await pkg.arrayBuffer());
-			if (!(bytes[1] & 0x10) && image != null) {
-				if (!(image instanceof File) || image.type !== "image/jpeg" || image.size > MAX_THUMBNAIL_BYTES) return fail(request, 400, "The thumbnail must be a small JPEG.");
-				thumbnail = await image.arrayBuffer();
-				if (!validThumbnail(new Uint8Array(thumbnail))) return fail(request, 400, "The thumbnail must fit within 512 × 512 pixels.");
-			}
-		} else {
-			bytes = new Uint8Array(await request.arrayBuffer());
-		}
-		const problem = checkPackage(bytes, plan);
-		if (problem) return fail(request, problem.status, problem.error);
-		if ((await usedBytes(user)) + bytes.length > plan.storage) return fail(request, 413, `That would pass your ${plan.storage / 1_000_000_000} GB of storage.`);
-		if (!(await canStore(env.DB, bytes.length))) return fail(request, 507, "Cloud storage is full right now. Try again later.");
+		const read = await readUpload(request, user);
+		if (read instanceof Response) return read;
+		const { bytes, thumbnail } = read;
 		let title = "";
 		try {
 			title = decodeURIComponent(request.headers.get("X-Title") ?? "");
@@ -364,8 +344,7 @@ async function handle(request: Request): Promise<Response> {
 		const id = randomId();
 		const now = Date.now();
 		const r2Key = `parts/${id}/v1.ppart`;
-		const digest = await crypto.subtle.digest("SHA-256", bytes);
-		const shaHex = [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, "0")).join("");
+		const shaHex = await sha256Hex(bytes);
 		await env.FILES.put(r2Key, bytes, { httpMetadata: { contentType: "application/octet-stream" } });
 		const inserts = [
 			env.DB.prepare(
@@ -392,6 +371,9 @@ async function handle(request: Request): Promise<Response> {
 			.first<{ id: string; updated_at: number }>();
 		return row ? json(request, { id: row.id, link: shareLink(url.origin, row.id, row.updated_at) }) : fail(request, 404, "Not in your cloud.");
 	}
+
+	const vm = /^\/api\/parts\/([0-9A-Za-z]{22})\/versions(?:\/(\d{1,6})\/(restore|keep))?$/.exec(path);
+	if (vm) return versionRoute(request, user, vm[1], vm[2] ? Number(vm[2]) : null, vm[3] as "restore" | "keep" | undefined);
 
 	const m = /^\/api\/parts\/([0-9A-Za-z]{22})(?:\/(package|thumbnail))?$/.exec(path);
 	if (m) {
@@ -440,14 +422,119 @@ async function handle(request: Request): Promise<Response> {
 			`).bind(b.visibility ?? null, cleanTitle(b.title) || null, Number(b.folderId !== undefined), b.folderId ?? null, now, id, user.id).first<PartRow>();
 			return updated ? json(request, partJson(updated, user)) : fail(request, 404, "This part doesn't exist, or it's private.");
 		}
+		if (method === "PUT") return saveVersion(request, url, own, user);
 		if (method === "DELETE") {
-			// The link stops working at once; the files are removed after 30 days (plan §4).
+			// The link stops working at once; the daily cleanup removes the files after 30 days (plan §4).
 			await env.DB.prepare("UPDATE parts SET deleted_at = ? WHERE id = ? AND owner_id = ? AND deleted_at IS NULL").bind(Date.now(), id, user.id).run();
 			return json(request, { ok: true });
 		}
 	}
 
 	return fail(request, 404, "Not found.");
+}
+
+/** A package upload (POST /api/parts, PUT /api/parts/:id): the package, an optional thumbnail, and the plan's checks. */
+async function readUpload(request: Request, user: User): Promise<{ bytes: Uint8Array; thumbnail: ArrayBuffer | null } | Response> {
+	const plan = PLANS[user.plan];
+	const declared = Number(request.headers.get("Content-Length") ?? "0");
+	const multipart = request.headers.get("Content-Type")?.startsWith("multipart/form-data");
+	const overhead = multipart ? MAX_THUMBNAIL_BYTES + 4096 : 0;
+	if (declared > plan.maxPart + overhead) return fail(request, 413, `Parts can be up to ${plan.maxPart / 1_000_000} MB on your plan.`);
+	let bytes: Uint8Array;
+	let thumbnail: ArrayBuffer | null = null;
+	if (multipart) {
+		const form = await request.formData().catch(() => null);
+		const pkg = form?.get("package");
+		const image = form?.get("thumbnail");
+		if (!(pkg instanceof File)) return fail(request, 400, "The upload is missing its part package.");
+		if (pkg.size > plan.maxPart) return fail(request, 413, `Parts can be up to ${plan.maxPart / 1_000_000} MB on your plan.`);
+		bytes = new Uint8Array(await pkg.arrayBuffer());
+		if (!(bytes[1] & 0x10) && image != null) {
+			if (!(image instanceof File) || image.type !== "image/jpeg" || image.size > MAX_THUMBNAIL_BYTES) return fail(request, 400, "The thumbnail must be a small JPEG.");
+			thumbnail = await image.arrayBuffer();
+			if (!validThumbnail(new Uint8Array(thumbnail))) return fail(request, 400, "The thumbnail must fit within 512 × 512 pixels.");
+		}
+	} else {
+		bytes = new Uint8Array(await request.arrayBuffer());
+	}
+	const problem = checkPackage(bytes, plan);
+	if (problem) return fail(request, problem.status, problem.error);
+	if ((await usedBytes(user)) + bytes.length > plan.storage) return fail(request, 413, `That would pass your ${plan.storage / 1_000_000_000} GB of storage.`);
+	if (!(await canStore(env.DB, bytes.length))) return fail(request, 507, "Cloud storage is full right now. Try again later.");
+	return { bytes, thumbnail };
+}
+
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+	const digest = await crypto.subtle.digest("SHA-256", bytes);
+	return [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Save edits under the same link (owner, 2026-12-15): a new version becomes current, older ones are
+ * kept as the plan allows. The link, privacy, project and expiry date stay as they are.
+ */
+async function saveVersion(request: Request, url: URL, part: PartRow, user: User): Promise<Response> {
+	if (!(await env.UPLOAD_LIMIT.limit({ key: user.id })).success) return fail(request, 429, "Too many uploads. Wait a minute and try again.", { "Retry-After": "60" });
+	const read = await readUpload(request, user);
+	if (read instanceof Response) return read;
+	const { bytes, thumbnail } = read;
+	const last = await env.DB.prepare("SELECT COALESCE(MAX(n), 0) AS n FROM versions WHERE part_id = ?").bind(part.id).first<{ n: number }>();
+	const n = (last?.n ?? 0) + 1;
+	const now = Date.now();
+	const r2Key = `parts/${part.id}/v${n}.ppart`;
+	const encrypted = bytes[1] & 0x10 ? 1 : 0;
+	const keyHeader = request.headers.get("X-Content-Key") ?? "";
+	const contentKey = /^[0-9a-f]{64}$/.test(keyHeader) ? keyHeader : null;
+	await env.FILES.put(r2Key, bytes, { httpMetadata: { contentType: "application/octet-stream" } });
+	const writes = [
+		env.DB.prepare("INSERT INTO versions (part_id, n, r2_key, bytes, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(part.id, n, r2Key, bytes.length, await sha256Hex(bytes), now),
+		env.DB.prepare("UPDATE parts SET current_version = ?, bytes = ?, encrypted = ?, content_key = COALESCE(?, content_key), updated_at = ? WHERE id = ? AND owner_id = ?")
+			.bind(n, bytes.length, encrypted, contentKey, now, part.id, user.id),
+	];
+	// The thumbnail follows the saved version; an encrypted part never keeps one.
+	if (thumbnail) writes.push(env.DB.prepare("INSERT INTO part_thumbnails (part_id, jpeg) VALUES (?, ?) ON CONFLICT(part_id) DO UPDATE SET jpeg = excluded.jpeg").bind(part.id, thumbnail));
+	else if (encrypted) writes.push(env.DB.prepare("DELETE FROM part_thumbnails WHERE part_id = ?").bind(part.id));
+	try {
+		await env.DB.batch(writes);
+	} catch (err) {
+		await env.FILES.delete(r2Key).catch(() => undefined);
+		throw err;
+	}
+	await pruneVersions(env.DB, env.FILES, part.id, PLANS[user.plan].versions);
+	return json(request, { id: part.id, version: n, link: shareLink(url.origin, part.id, now) });
+}
+
+/**
+ * GET /api/parts/:id/versions: the owner's saved versions, newest first.
+ * POST /api/parts/:id/versions/:n/restore: make an older version current again (same link).
+ * POST /api/parts/:id/versions/:n/keep {keep}: Pro: keep a version permanently, or stop.
+ */
+async function versionRoute(request: Request, user: User | null, id: string, n: number | null, action: "restore" | "keep" | undefined): Promise<Response> {
+	if (!user) return fail(request, 401, "Sign in first.");
+	const part = await env.DB.prepare("SELECT * FROM parts WHERE id = ? AND owner_id = ? AND deleted_at IS NULL").bind(id, user.id).first<PartRow>();
+	if (!part) return fail(request, 404, "This part doesn't exist, or it's private.");
+	const plan = PLANS[user.plan];
+	if (request.method === "GET" && n === null) {
+		const { results } = await env.DB.prepare("SELECT n, bytes, pinned, created_at FROM versions WHERE part_id = ? ORDER BY n DESC").bind(id).all<{ n: number; bytes: number; pinned: number; created_at: number }>();
+		return json(request, {
+			current: part.current_version,
+			keeps: plan.versions,
+			versions: results.map((v) => ({ n: v.n, bytes: v.bytes, kept: !!v.pinned, createdAt: v.created_at, current: v.n === part.current_version })),
+		});
+	}
+	if (request.method !== "POST" || n === null || !action) return fail(request, 405, "Method not allowed.");
+	const version = await env.DB.prepare("SELECT n, bytes FROM versions WHERE part_id = ? AND n = ?").bind(id, n).first<{ n: number; bytes: number }>();
+	if (!version) return fail(request, 404, "That version isn't kept any more.");
+	if (action === "restore") {
+		const now = Date.now();
+		await env.DB.prepare("UPDATE parts SET current_version = ?, bytes = ?, updated_at = ? WHERE id = ? AND owner_id = ?").bind(n, version.bytes, now, id, user.id).run();
+		return json(request, { id, version: n, link: shareLink(new URL(request.url).origin, id, now) });
+	}
+	if (user.plan !== "pro") return fail(request, 403, "Keeping versions permanently is part of Pro.");
+	const { keep } = await body<{ keep: boolean }>(request);
+	await env.DB.prepare("UPDATE versions SET pinned = ? WHERE part_id = ? AND n = ?").bind(keep ? 1 : 0, id, n).run();
+	if (!keep) await pruneVersions(env.DB, env.FILES, id, plan.versions);
+	return json(request, { ok: true });
 }
 
 /**
@@ -515,6 +602,8 @@ export function withPreviewTags(page: Response, preview: { pageTitle: string; ta
 
 export default {
 	async scheduled(): Promise<void> {
+		// Remove deleted and expired parts' files first, so the storage check measures what's left.
+		console.log("purge", await purgeParts(env.DB, env.FILES));
 		const result = await dailyStorageCheck(env.DB, env.FILES, ownerMailer(env.ALERTS, OWNER_EMAIL));
 		console.log("storage check", result);
 	},

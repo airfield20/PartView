@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { previewTags } from "../src/index.ts";
+import { purgeParts, DAY } from "../src/versions.ts";
 import m1 from "../migrations/0001_init.sql?raw";
 import m2 from "../migrations/0002_meta.sql?raw";
 import m3 from "../migrations/0003_content_key.sql?raw";
@@ -258,6 +259,7 @@ describe("parts", () => {
 		expect((await call("/api/parts", { method: "POST", body: fakePackage(100) })).status).toBe(401);
 		// Pretend 999.99 MB is already stored: the next upload would pass the free 1 GB.
 		await env.DB.prepare("INSERT INTO parts (id, owner_id, title, bytes, created_at, updated_at) SELECT 'Fill000000000000000000', id, 'fill', 999990000, 0, 0 FROM users WHERE username = 'limits1'").run();
+		await env.DB.prepare("INSERT INTO versions (part_id, n, r2_key, bytes, sha256, created_at) VALUES ('Fill000000000000000000', 1, 'none', 999990000, '', 0)").run();
 		const over = await upload(c, fakePackage(20_000));
 		expect(over.status).toBe(413);
 		expect(((await over.json()) as { error: string }).error).toContain("1 GB");
@@ -355,4 +357,73 @@ it("previews a tagged share link like the plain one", async () => {
 	expect(link).toContain(`/p/${id}?v=`);
 	expect(html).toContain('<meta property="og:title" content="Bracket">');
 	vi.restoreAllMocks();
+});
+
+describe("saved versions and cleanup", () => {
+	const put = (id: string, cookie: string, bytes: Uint8Array) =>
+		call(`/api/parts/${id}`, { method: "PUT", body: bytes, cookie, headers: { "Content-Type": "application/octet-stream" } });
+	const versions = async (id: string, cookie: string) =>
+		(await (await call(`/api/parts/${id}/versions`, { cookie })).json()) as { current: number; keeps: number; versions: { n: number; current: boolean; kept: boolean }[] };
+	const objects = async (id: string) => (await env.FILES.list({ prefix: `parts/${id}/` })).objects.map((o) => o.key).sort();
+
+	it("saves edits under the same link; the free plan keeps only the current version", async () => {
+		const owner = await signup("saver1");
+		const other = await signup("saver2");
+		const { id } = await (await upload(owner, fakePackage(500), { "X-Visibility": "public" })).json<{ id: string }>();
+		expect((await put(id, other, fakePackage(600))).status).toBe(404);
+		expect((await put(id, "", fakePackage(600))).status).toBe(401);
+		const saved = await put(id, owner, fakePackage(700));
+		expect(saved.status).toBe(200);
+		expect(await saved.json()).toMatchObject({ id, version: 2 });
+		// The same link opens the new version; the old file is gone.
+		expect((await (await call(`/api/parts/${id}/package`)).arrayBuffer()).byteLength).toBe(700);
+		expect(await objects(id)).toEqual([`parts/${id}/v2.ppart`]);
+		expect(await versions(id, owner)).toMatchObject({ current: 2, keeps: 1, versions: [{ n: 2, current: true }] });
+		expect((await call(`/api/parts/${id}/versions`, { cookie: other })).status).toBe(404);
+		expect((await call(`/api/parts/${id}/versions/2/keep`, { method: "POST", cookie: owner, headers: { "Content-Type": "application/json" }, body: '{"keep":true}' })).status).toBe(403);
+	});
+
+	it("Pro keeps the last 10, plus versions kept permanently, and can restore one", async () => {
+		// 13 saves in a row would trip the upload rate limit, which isn't under test here.
+		vi.spyOn(env.UPLOAD_LIMIT, "limit").mockResolvedValue({ success: true });
+		const owner = await signup("saverpro");
+		await env.DB.prepare("UPDATE users SET plan = 'pro' WHERE username = 'saverpro'").run();
+		const { id } = await (await upload(owner, fakePackage(100))).json<{ id: string }>();
+		const keep = (n: number, on: boolean) => call(`/api/parts/${id}/versions/${n}/keep`, { method: "POST", cookie: owner, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keep: on }) });
+		expect((await keep(1, true)).status).toBe(200);
+		for (let i = 2; i <= 13; i++) expect((await put(id, owner, fakePackage(100 + i))).status).toBe(200);
+		const list = await versions(id, owner);
+		// Version 1 (kept permanently) plus the newest 10: 4..13.
+		expect(list.versions.map((v) => v.n)).toEqual([13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 1]);
+		expect(list.versions.find((v) => v.n === 1)?.kept).toBe(true);
+		expect((await objects(id)).length).toBe(11);
+		// Restore version 1: same link, its bytes again.
+		const restored = await call(`/api/parts/${id}/versions/1/restore`, { method: "POST", cookie: owner });
+		expect(restored.status).toBe(200);
+		expect((await (await call(`/api/parts/${id}/package`, { cookie: owner })).arrayBuffer()).byteLength).toBe(100);
+		expect((await versions(id, owner)).current).toBe(1);
+		expect((await call(`/api/parts/${id}/versions/2/restore`, { method: "POST", cookie: owner })).status).toBe(404);
+		// Storage counts every kept version.
+		const me = (await (await call("/api/me", { cookie: owner })).json()) as { used: number };
+		expect(me.used).toBe(100 + [4, 5, 6, 7, 8, 9, 10, 11, 12, 13].reduce((a, i) => a + 100 + i, 0));
+		vi.restoreAllMocks();
+	});
+
+	it("the daily cleanup removes expired parts and parts deleted over 30 days ago", async () => {
+		const owner = await signup("purger");
+		const make = async () => (await (await upload(owner, fakePackage(300))).json<{ id: string }>()).id;
+		const [expired, oldDeleted, newDeleted, live] = [await make(), await make(), await make(), await make()];
+		const now = Date.now();
+		await env.DB.prepare("UPDATE parts SET expires_at = ? WHERE id = ?").bind(now - 1000, expired).run();
+		await env.DB.prepare("UPDATE parts SET deleted_at = ? WHERE id = ?").bind(now - 31 * DAY, oldDeleted).run();
+		await env.DB.prepare("UPDATE parts SET deleted_at = ? WHERE id = ?").bind(now - 2 * DAY, newDeleted).run();
+		const result = await purgeParts(env.DB, env.FILES, now);
+		expect(result.parts).toBeGreaterThanOrEqual(2);
+		for (const id of [expired, oldDeleted]) {
+			expect(await objects(id)).toEqual([]);
+			expect(await env.DB.prepare("SELECT id FROM parts WHERE id = ?").bind(id).first()).toBeNull();
+			expect(await env.DB.prepare("SELECT part_id FROM versions WHERE part_id = ?").bind(id).first()).toBeNull();
+		}
+		for (const id of [newDeleted, live]) expect(await objects(id)).toEqual([`parts/${id}/v1.ppart`]);
+	});
 });

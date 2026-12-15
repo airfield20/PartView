@@ -258,3 +258,11 @@ table.parts{width:100%;border-collapse:collapse}
 @media (min-width: 761px) {
   .parts th:first-child, .parts td.title { padding-left: 36px; }
 }
+/* Versions in the part dialog (owner, 2026-12-15). */
+.version-list { display: grid; gap: 6px; margin: 10px 0; padding: 0; list-style: none; }
+.version-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.version-name { font-weight: 600; }
+.version-meta { color: var(--steel); font-size: 14px; margin-right: auto; }
+.version-list .btn { white-space: nowrap; }
+.version-keep { display: flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
+.version-keep input { width: 16px; height: 16px; }

@@ -2,6 +2,7 @@
  * ui: panels, sheets and dialogs. Components only read the store and dispatch actions
  * (or call boot), never reach into other modules' internals.
  */
+import { cloudTabTitle } from '../cloud/current';
 import { WorkspaceTabs } from './PrintPane';
 import { PrintArea } from './PrintArea';
 import { importersRef } from './importersRef';
@@ -258,7 +259,8 @@ function EmbedBar() {
   const units = useStore((s) => s.sessionUnits.display);
   const [full, setFull] = useState(() => !!document.fullscreenElement);
   useEffect(() => {
-    document.title = brandTitle || title;
+    // A Cloud part names the tab "Project - Part" (owner, 2026-12-15).
+    document.title = cloudTabTitle() ?? (brandTitle || title);
   }, [title, brandTitle]);
   useEffect(() => {
     const on = () => setFull(!!document.fullscreenElement);
@@ -312,7 +314,8 @@ function TopBar({ onPick, onShare }: { onPick: () => void; onShare: () => void }
   const brandTitle = useStore((s) => s.manifest.brand?.title);
   useEffect(() => {
     // The author's page title, when set, names the browser tab (user request).
-    document.title = brandTitle || title;
+    // A Cloud part names the tab "Project - Part" (owner, 2026-12-15).
+    document.title = cloudTabTitle() ?? (brandTitle || title);
   }, [title, brandTitle]);
   return (
     <header class="topbar">

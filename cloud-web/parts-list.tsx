@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { createFolder, deleteFolder, deletePart, editFolder, editPart, fetchPackage, partInfo, type CloudFolder, type CloudPart } from '../src/cloud/api';
+import { createFolder, deleteFolder, deletePart, editFolder, editPart, fetchPackage, keepVersion, partInfo, partVersions, restoreVersion, type CloudFolder, type CloudPart, type CloudVersion } from '../src/cloud/api';
 import { makeCloudPartUrl } from '../src/cloud/config';
 import type { Brand } from '../src/branding/brand';
 import { brandedCloudFragment, completeCloudFragment } from '../src/cloud/completeExport';
@@ -406,6 +406,7 @@ export function EntryEditor({ editing, folders, accountBrand, onClose, onSaved }
               <small>Each part keeps its own privacy. These set them all at once.</small>
             </div>
           ) : null}
+          {editing.kind === 'part' && <PartVersions id={editing.part.id} busy={saving} onRestored={onSaved} />}
           {editing.kind === 'folder' && (
             <details class="folder-branding">
               <summary>Project branding</summary>
@@ -429,5 +430,62 @@ export function EntryEditor({ editing, folders, accountBrand, onClose, onSaved }
         </form>
       )}
     </dialog>
+  );
+}
+
+/**
+ * A part's saved versions (owner, 2026-12-15): Save to Cloud in the viewer adds one under the same link.
+ * The free plan keeps the current version only; Pro keeps the last 10, plus versions kept permanently.
+ */
+function PartVersions({ id, busy, onRestored }: { id: string; busy: boolean; onRestored: () => void }) {
+  const [list, setList] = useState<{ keeps: number; versions: CloudVersion[] } | null>(null);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState('');
+  const load = () => partVersions(id).then(setList, (err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+  async function act(task: () => Promise<unknown>, after: () => void) {
+    setWorking(true);
+    setError('');
+    try {
+      await task();
+      after();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setWorking(false);
+    }
+  }
+  return (
+    <details class="folder-branding part-versions" onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open && !list) void load(); }}>
+      <summary>Versions</summary>
+      {!list && !error && <p class="hint">Loading…</p>}
+      {list && (
+        <>
+          <ul class="version-list">
+            {list.versions.map((v) => (
+              <li key={v.n}>
+                <span class="version-name">Version {v.n}</span>
+                <span class="version-meta">{formatDate(v.createdAt)} · {formatBytes(v.bytes)}</span>
+                {v.current
+                  ? <span class="tag public">Current</span>
+                  : <button class="btn" type="button" disabled={busy || working} onClick={() => void act(() => restoreVersion(id, v.n), onRestored)}>Restore</button>}
+                {list.keeps > 1 && (
+                  <label class="version-keep">
+                    <input type="checkbox" checked={v.kept} disabled={busy || working} onChange={(e) => {
+                      const keep = e.currentTarget.checked;
+                      void act(() => keepVersion(id, v.n, keep), () => void load());
+                    }} />
+                    Keep permanently
+                  </label>
+                )}
+              </li>
+            ))}
+          </ul>
+          <small>{list.keeps > 1
+            ? `Save to Cloud in the viewer adds a version under the same link. The last ${list.keeps} are kept, plus any you keep permanently.`
+            : 'Save to Cloud in the viewer replaces this part under the same link. The free plan keeps the latest version only; Pro keeps the last 10.'}</small>
+        </>
+      )}
+      {error && <p class="error" role="alert">{error}</p>}
+    </details>
   );
 }

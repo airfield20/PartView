@@ -35,6 +35,8 @@ Items marked **Decision** need the owner's answer before or during that phase. E
   - **Viewer:** `/p/<id>` opens the part from its package bytes.
   - **Codec:** stops unpacking past 1 GB (decompression bombs).
 
+- **2026-12-15, Phase 3 built:** Save to Cloud saves edits as a new version under the same link; free keeps 1 version, Pro the last 10 plus versions kept permanently; restore from My parts. The daily cron also removes expired parts and parts deleted over 30 days ago.
+
 ## 1. What it does
 
 | Kind of file | Stored as | Who can open it | Search engines |
