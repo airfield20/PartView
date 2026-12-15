@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
 import { cloudOrigin, CLOUD_URL } from '../cloud/config';
 import { me, lookup, uploadPackage, CloudError, type CloudMe } from '../cloud/api';
-import { keyOfOpenPart, packOpenPart, fileTypeOf } from '../cloud/pack';
+import { keyOfOpenPart, packOpenPart, fileSizeProblem } from '../cloud/pack';
 import { copyText } from '../share/clipboard';
 import { viewerRef } from './viewerRef';
 import { formatBytes } from './format';
@@ -139,10 +139,7 @@ function CloudUploadDialog({ me: user, onClose, onDone }: { me: CloudMe; onClose
   }, []);
 
   // Per-file-type limits of the plan (the cloud checks the total; the app has the files).
-  const tooBig = files.filter((f) => {
-    const t = fileTypeOf(f.name);
-    return t ? f.bytes > user.limits[t] : false;
-  });
+  const tooBig = files.filter((f) => fileSizeProblem(f, user.limits));
 
   const upload = async () => {
     try {

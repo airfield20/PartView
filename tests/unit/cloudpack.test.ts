@@ -1,6 +1,7 @@
 /** Cloud packing helpers: reading a .ppart.html's package, file types, loose-file checks, content keys. */
-import { describe, expect, it } from 'vitest';
-import { checkLooseFiles, contentKey, fileTypeOf, packageFromPpartHtml } from '../../src/cloud/pack';
+import { describe, expect, it, vi } from 'vitest';
+import { checkLooseFiles, contentKey, fileTypeOf, keyOfPackage, packageFromPpartHtml } from '../../src/cloud/pack';
+import * as codecClient from '../../src/codec/client';
 import { fragmentFor } from '../../src/codec/codec';
 
 describe('cloud packing', () => {
@@ -15,6 +16,30 @@ describe('cloud packing', () => {
 
   it('knows the file types it can pack', () => {
     expect(['a.STEP', 'b.stp', 'c.pdf', 'd.dxf', 'e.png', 'f.jpeg', 'g.txt'].map(fileTypeOf)).toEqual(['step', 'step', 'pdf', 'dxf', 'image', 'image', null]);
+  });
+
+  it('ignores the exporter source before the actual package in a single-file app', () => {
+    const viewer = '<script type="module">const block = `<script type="application/octet-stream" id="pkg">${text}<\\/script>`;</script>';
+    const template = viewer + '<!-- Export: <script type="application/octet-stream" id="pkg">…</script> -->';
+    expect(packageFromPpartHtml(template)).toBeNull();
+    const block = '<script type="application/octet-stream" id="pkg">1.AQEJ</script>';
+    expect(packageFromPpartHtml(template + block)?.bytes).toEqual(new Uint8Array([1, 1, 9]));
+  });
+
+  it('applies the plan limit to unpacked files in an HTML upload', async () => {
+    const limits = { step: 50e6, pdf: 25e6, dxf: 25e6, image: 10e6 };
+    const file = { id: 'print', name: 'drawing.dxf', type: 'dxf', bytes: limits.dxf + 1 };
+    const decode = vi.spyOn(codecClient, 'decodeInWorker').mockResolvedValue({
+      manifest: { v: 1, title: 'Flange', units: { display: 'mm', decimals: 3 }, files: [file], callouts: [], views: [], replies: [] },
+      files: [{ id: file.id, bytes: new ArrayBuffer(file.bytes) }],
+      packageBytes: 1000,
+      codec: 1,
+    });
+    try {
+      await expect(keyOfPackage(new Uint8Array([1, 1, 9]), limits)).rejects.toThrow(/drawing.dxf.*25 MB/);
+    } finally {
+      decode.mockRestore();
+    }
   });
 
   it('checks loose files against the plan', () => {

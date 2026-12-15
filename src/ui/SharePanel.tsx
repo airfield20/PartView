@@ -18,9 +18,11 @@ import { buildHtmlExport, download } from '../share/htmlExport';
 import type { Viewer } from '../viewer/viewer';
 import { formatBytes, formatInt } from './format';
 import { CloudAdvert } from './Cloud';
+import { onCloudSite } from '../cloud/config';
 
-/** The page address a link opens: this page, without any fragment. */
+/** A new share carries its own package, independent of the saved Cloud part. */
 export function linkBase(): string {
+  if (onCloudSite()) return `${location.origin}/viewer`;
   return location.href.replace(/#.*$/, '');
 }
 
@@ -74,8 +76,9 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
     if (!file) return;
     const me = ++run.current;
     const ac = new AbortController();
+    // Hide the previous package while the new title or packing choice settles.
+    setStatus({ kind: 'packing' });
     const t = setTimeout(async () => {
-      setStatus({ kind: 'packing' });
       try {
         const manifest: Manifest = {
           v: 1,

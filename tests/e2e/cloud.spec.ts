@@ -5,8 +5,11 @@
  * - signed out: the Share panel ends with the cloud advert (free and Pro);
  * - off our sites the app never contacts the cloud.
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type { Page, Route } from '@playwright/test';
-import { expect, openApp, openStep, SINGLE_FILE_URL, test } from './fixtures';
+import { expect, openApp, openStep, SINGLE_FILE_URL, TEST_FILES, test } from './fixtures';
 
 const CLOUD = 'https://cloud.test';
 const PAGE_ORIGIN = 'http://127.0.0.1:4174';
@@ -51,6 +54,53 @@ async function mockCloud(page: Page, signedIn: boolean): Promise<{ uploads: Uplo
 }
 
 const withCloud = `${SINGLE_FILE_URL}?cloudapi=${encodeURIComponent(CLOUD)}`;
+
+test('a Cloud part shares its edits and exports a self-contained offline viewer', async ({ page, context, browser }, testInfo) => {
+  const site = resolve('dist-cloud-site');
+  test.skip(!existsSync(resolve(site, 'viewer.html')), 'Build the Cloud screens with npm run build:cloud first.');
+  test.setTimeout(90_000);
+  const origin = 'https://cloud-staging.portable.parts';
+  const part = `${origin}/p/${PART_ID}`;
+  const cube = readFileSync(resolve(TEST_FILES, 'golden/v1-brotli-cube.txt'), 'utf8').trim();
+  // Serve the built Pages assets locally, including the /p/* rewrite. Mock only the API.
+  await context.route(`${origin}/**`, (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/api/me') return route.fulfill({ status: 401, json: { signedIn: false } });
+    if (pathname === `/api/parts/${PART_ID}/package`) return route.fulfill({ body: Buffer.from(cube.slice(2), 'base64url') });
+    const file = pathname.startsWith('/p/') || pathname === '/viewer' ? 'viewer.html' : pathname.slice(1);
+    return route.fulfill({ path: resolve(site, file) });
+  });
+
+  await openApp(page, part);
+  await page.getByTestId('author-mode').click();
+  await page.getByTestId('share-open').click();
+  const first = await page.getByTestId('share-link').inputValue();
+  await page.getByTestId('share-title').fill('Revision C');
+  await expect.poll(() => page.getByTestId('share-link').inputValue()).not.toBe(first);
+  const link = new URL(await page.getByTestId('share-link').inputValue());
+  expect(link.pathname).toBe('/viewer');
+  const pending = page.waitForEvent('download');
+  await page.getByTestId('share-html').click();
+  const output = testInfo.outputPath('Revision C.ppart.html');
+  await (await pending).saveAs(output);
+
+  const reader = await context.newPage();
+  for (const url of [link.href, part + link.hash]) {
+    await openApp(reader, url);
+    await expect(reader.getByTestId('file-detected')).toBeVisible();
+    expect(await reader.evaluate(() => (window as any).__csvStore.getState().manifest.title)).toBe('Revision C');
+  }
+  const offline = await browser.newContext({ offline: true });
+  try {
+    const copy = await offline.newPage();
+    await openApp(copy, pathToFileURL(output).href);
+    await expect(copy.getByTestId('file-detected')).toBeVisible();
+    await copy.getByTestId('tool-box').click();
+    await expect(copy.getByTestId('result-value')).toBeVisible();
+  } finally {
+    await offline.close();
+  }
+});
 
 test.describe('Portable Parts Cloud in the app', () => {
   test('signed in: Upload to Cloud uploads the package bytes, then shows In your Cloud', async ({ page }) => {

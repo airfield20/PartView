@@ -10,7 +10,7 @@
  * M7 injects the package into this template as <script type="application/octet-stream" id="pkg">.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -72,17 +72,17 @@ const engines =
   `<script type="application/octet-stream" id="brotli-wasm">${brotliB64}</script>\n`;
 // The export template (M7): the same app without the test parts. HTML exports are this file with a
 // package block added; the hosted site serves it so the app there can export too.
-const template = html.slice(0, bodyEnd) + engines + html.slice(bodyEnd);
+// The codec worker checks this marker before using a response as an offline viewer.
+const template = html.slice(0, bodyEnd) + engines + '<!-- Portable Parts export template -->\n' + html.slice(bodyEnd);
 // The Test parts menu list only; the files load by URL from test-parts/ beside the page.
 html = html.slice(0, bodyEnd) + engines + `<script type="application/json" id="sample-parts">${samplesJson().replace(/</g, '\\u003c')}</script>\n` + html.slice(bodyEnd);
 
 const outPath = join(dir, OUT_NAME);
 writeFileSync(outPath, html);
 const hostedDir = fileURLToPath(new URL('../dist/', import.meta.url));
-if (existsSync(hostedDir)) {
-  writeFileSync(join(hostedDir, 'viewer-template.html'), template);
-  console.log(`finalize-single: wrote dist/viewer-template.html (${(template.length / 1024).toFixed(0)} KB) for exports from the hosted site`);
-}
+mkdirSync(hostedDir, { recursive: true });
+writeFileSync(join(hostedDir, 'viewer-template.html'), template);
+console.log(`finalize-single: wrote dist/viewer-template.html (${(template.length / 1024).toFixed(0)} KB) for exports`);
 rmSync(indexPath);
 if (existsSync(join(dir, 'assets'))) rmSync(join(dir, 'assets'), { recursive: true });
 

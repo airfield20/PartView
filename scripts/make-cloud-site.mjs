@@ -19,6 +19,8 @@ if (!existsSync(join(built, 'cloud-web', 'index.html'))) throw new Error('make-c
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(built, out, { recursive: true });
+// Serve the single-file viewer as data, outside the /p/* page rewrite.
+cpSync(join(root, 'dist/viewer-template.html'), join(out, 'viewer-template.bin'));
 renameSync(join(out, 'index.html'), join(out, 'viewer.html'));
 renameSync(join(out, 'cloud-web', 'index.html'), join(out, 'index.html'));
 renameSync(join(out, 'cloud-web', 'login.html'), join(out, 'login.html'));

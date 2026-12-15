@@ -28,7 +28,8 @@ async function templateParts(): Promise<{ before: BlobPart[]; after: BlobPart[] 
   }
   // Hosted: the codec worker fetches the 11 MB template and hands back a Blob; slicing a Blob costs
   // nothing, while fetching or decoding it here blocked the main thread for 50–200 ms.
-  hostedTemplate ??= templateInWorker(new URL('viewer-template.html', document.baseURI).href);
+  const path = import.meta.env.MODE === 'cloud' ? '/viewer-template.bin' : 'viewer-template.html';
+  hostedTemplate ??= templateInWorker(new URL(path, document.baseURI).href);
   hostedTemplate.catch(() => (hostedTemplate = null));
   const { blob, bodyEnd } = await hostedTemplate;
   return { before: [blob.slice(0, bodyEnd)], after: [blob.slice(bodyEnd)] };

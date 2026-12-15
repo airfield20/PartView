@@ -76,8 +76,10 @@ serve<CodecWorkerOps>(self as unknown as Port, {
     const blob = await r.blob();
     // The last </body>, found in the tail (plain ASCII there, so character and byte offsets agree).
     const tailStart = Math.max(0, blob.size - 4096);
-    const at = (await blob.slice(tailStart).text()).lastIndexOf('</body>');
-    if (at < 0) throw new Error("the app's export template is damaged");
+    const tail = await blob.slice(tailStart).text();
+    const at = tail.lastIndexOf('</body>');
+    // A Pages fallback can return the online viewer with HTTP 200.
+    if (at < 0 || !tail.includes('Portable Parts export template')) throw new Error("the app's offline export template is missing or damaged");
     return { blob, bodyEnd: tailStart + at };
   },
 

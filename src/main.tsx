@@ -39,7 +39,8 @@ if (isEmbedUrl(location.search)) store.dispatch({ type: 'mode/set', mode: 'view'
 render(<App importers={importers} perf={null} />, root);
 
 // Portable Parts Cloud: /p/<id> on the cloud site opens that part's package (bytes from the API).
-const cloudPart = onCloudSite() ? /^\/p\/([0-9A-Za-z]{22})\/?$/.exec(location.pathname)?.[1] : undefined;
+// Older Share links used /p/<id>#1.… . Their fragment holds the edited copy.
+const cloudPart = onCloudSite() && !/^#\d+\./.test(location.hash) ? /^\/p\/([0-9A-Za-z]{22})\/?$/.exec(location.pathname)?.[1] : undefined;
 
 async function openCloudPart(id: string): Promise<void> {
   try {

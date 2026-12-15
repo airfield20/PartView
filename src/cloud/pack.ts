@@ -34,6 +34,13 @@ export function fileTypeOf(name: string): PackedFileType | null {
 const TYPE_NAME: Record<PackedFileType, string> = { step: 'STEP files', pdf: 'PDFs', dxf: 'DXF files', image: 'Images' };
 const mb = (n: number) => `${Math.round(n / 1_000_000)} MB`;
 
+export function fileSizeProblem(file: Pick<ManifestFile, 'name' | 'type' | 'bytes'>, limits: CloudMe['limits']): string | null {
+  const type = fileTypeOf(file.name) ?? file.type;
+  if (type !== 'step' && type !== 'image' && type !== 'pdf' && type !== 'dxf') return null;
+  if (file.bytes <= limits[type]) return null;
+  return `${file.name}: ${TYPE_NAME[type]} can be up to ${mb(limits[type])} on your plan.`;
+}
+
 export interface Packed {
   bytes: Uint8Array;
   title: string;
@@ -51,7 +58,8 @@ export function checkLooseFiles(files: File[], limits: CloudMe['limits'] | null)
       continue;
     }
     if (t === 'step') steps++;
-    if (limits && f.size > limits[t]) problems.push(`${f.name}: ${TYPE_NAME[t]} can be up to ${mb(limits[t])} on your plan.`);
+    const problem = limits && fileSizeProblem({ name: f.name, type: t, bytes: f.size }, limits);
+    if (problem) problems.push(problem);
   }
   if (steps > 1) problems.push('A part has one STEP model. Upload each STEP as its own part.');
   if (files.length === 0) problems.push('Add a STEP model or a print.');
@@ -73,7 +81,9 @@ export async function packLooseFiles(files: File[], title?: string): Promise<Pac
 
 /** The package inside a .ppart.html (or older .PartView.html) file, with its title. */
 export function packageFromPpartHtml(html: string): { bytes: Uint8Array; title: string } | null {
-  const m = /<script[^>]*\bid=["']pkg["'][^>]*>([\s\S]*?)<\/script>/i.exec(html);
+  // Both the inline exporter and a template comment contain example tags.
+  // Match only package text, including legacy bare base64 and mail-wrapped data.
+  const m = /<script\b[^>]*\sid=["']pkg["'][^>]*>((?:\s*\d+\.)?[\w+/=\s-]+)<\/script\s*>/i.exec(html);
   const text = m?.[1].trim();
   if (!text) return null;
   const bytes = bytesFromFragment(/^\d+\./.test(text) ? text : `1.${text}`);
@@ -83,8 +93,13 @@ export function packageFromPpartHtml(html: string): { bytes: Uint8Array; title: 
 }
 
 /** The content key of a package (unpacked in the codec worker). */
-export async function keyOfPackage(bytes: Uint8Array): Promise<{ key: string; title: string }> {
+export async function keyOfPackage(bytes: Uint8Array, limits: CloudMe['limits']): Promise<{ key: string; title: string }> {
   const d = await decodeInWorker(fragmentFor(bytes));
+  // The decoder has verified each embedded file's byte count against its manifest.
+  for (const file of d.manifest.files) {
+    const problem = fileSizeProblem(file, limits);
+    if (problem) throw new Error(problem);
+  }
   const byId = new Map(d.files.map((f) => [f.id, new Uint8Array(f.bytes)]));
   const files = d.manifest.files.filter((f) => byId.has(f.id)).map((f) => ({ name: f.name, bytes: byId.get(f.id)! }));
   return { key: await contentKey(files), title: d.manifest.title };

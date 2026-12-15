@@ -8,8 +8,10 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import './cloud.css';
-import { deletePart, listParts, me, setVisibility, uploadPackage, type CloudMe, type CloudPart } from '../src/cloud/api';
+import { deletePart, fetchPackage, listParts, me, setVisibility, uploadPackage, type CloudMe, type CloudPart } from '../src/cloud/api';
 import { checkLooseFiles, keyOfPackage, packageFromPpartHtml, packLooseFiles } from '../src/cloud/pack';
+import { fragmentFor } from '../src/codec/codec';
+import { buildHtmlExport, download } from '../src/share/htmlExport';
 import { Header } from './shell';
 
 const GB = 1_000_000_000;
@@ -185,8 +187,25 @@ function PartsPage() {
 
 function PartsTable({ parts, plan, onAct }: { parts: CloudPart[]; plan: 'free' | 'pro'; onAct: (fn: () => Promise<unknown>, done?: string) => Promise<void> }) {
   const [copied, setCopied] = useState('');
+  const [downloading, setDownloading] = useState('');
+  const [downloadError, setDownloadError] = useState('');
+
+  const downloadPart = async (part: CloudPart) => {
+    setDownloading(part.id);
+    setDownloadError('');
+    try {
+      const bytes = await fetchPackage(part.id);
+      download(await buildHtmlExport(fragmentFor(bytes), part.title));
+    } catch (err) {
+      setDownloadError(`Couldn't download “${part.title}”. ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setDownloading('');
+    }
+  };
+
   return (
     <table class="parts">
+      {downloadError && <caption class="error" role="alert">{downloadError}</caption>}
       <thead>
         <tr>
           <th>Part</th>
@@ -229,6 +248,9 @@ function PartsTable({ parts, plan, onAct }: { parts: CloudPart[]; plan: 'free' |
                     }}
                   >
                     {copied === p.id ? 'Copied' : 'Copy link'}
+                  </button>
+                  <button class="btn small" type="button" disabled={!!downloading} onClick={() => void downloadPart(p)}>
+                    {downloading === p.id ? 'Downloading…' : 'Download'}
                   </button>
                   <button class="btn small" type="button" onClick={() => void onAct(() => setVisibility(p.id, flip))}>
                     Make {flip}
@@ -283,7 +305,7 @@ function UploadCard({ files, user, onClose, onDone }: { files: File[]; user: Clo
         setStage('Reading the file…');
         const found = packageFromPpartHtml(await pparts[0].text());
         if (!found) throw new Error(`${pparts[0].name} doesn't contain a Portable Part.`);
-        const info = await keyOfPackage(found.bytes);
+        const info = await keyOfPackage(found.bytes, user.limits);
         bytes = found.bytes;
         key = info.key;
         name ||= info.title || found.title || fallbackTitle;

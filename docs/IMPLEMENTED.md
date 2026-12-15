@@ -1064,3 +1064,10 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - **Codec:** decompression stops past 1 GB (`MAX_UNPACKED`), for deflate-raw and Brotli (streaming).
 - **Abuse:** the zone rate-limiting rule now covers `/api/auth/*` and `/api/parts*`.
 - **Tests:** `cloud/test/cloud.test.ts` (9, API), `tests/unit/bomb.test.ts`, `tests/unit/cloudpack.test.ts`, `tests/e2e/cloud.spec.ts` (mocked cloud; desktop and phone). `share.spec.ts` "share the cube" still fails on the old `file://` expectation, as before.
+
+## Cloud Phase 2 follow-up (2026-12-14)
+
+- The Cloud build generates the single-file viewer and serves its export template at `/viewer-template.bin`. Both Share → HTML file and My parts → Download use that template. The codec worker checks for the template marker before saving. My parts preserves the stored package and uses the Cloud title for the filename.
+- New Share links open at `/viewer#1.…`. Older `/p/<id>#1.…` links open the package in the fragment. Plain `/p/<id>` links still load the saved part. Share hides the previous package while edits are being packed.
+- My parts reads the embedded package past the inline exporter and HTML comment. It checks unpacked file sizes against the same plan limits used for loose files and app uploads.
+- Run `npm run build:cloud` before the Cloud browser tests to include the offline export and edited-link regression in `tests/e2e/cloud.spec.ts`. The upload regressions are in `tests/unit/cloudpack.test.ts`.

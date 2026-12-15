@@ -10,7 +10,7 @@ name: Cloud
 on:
   push:
     branches: [main]
-    paths: ['cloud/**', 'cloud-web/**', 'src/**', 'index.html', 'vite.config.ts', 'scripts/make-cloud-site.mjs', 'package.json', 'package-lock.json', '.github/workflows/cloud.yml']
+    paths: ['cloud/**', 'cloud-web/**', 'src/**', 'index.html', 'vite.config.ts', 'scripts/make-cloud-site.mjs', 'scripts/finalize-single.mjs', 'package.json', 'package-lock.json', '.github/workflows/cloud.yml']
   workflow_dispatch:
 
 permissions:
