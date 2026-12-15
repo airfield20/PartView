@@ -170,6 +170,46 @@ for (const target of targets) {
       await expect(page.getByTestId('result-card')).toBeHidden();
     });
 
+    test('an orbit that starts on the model turns around the point under the pointer; off the model, around the target', async ({ page, isMobile }) => {
+      test.skip(isMobile, 'mouse');
+      await openApp(page, target.url());
+      await openStep(page, 'cube_hole_AP214IS.step');
+      await page.evaluate(() => (globalThis as any).__csvViewer.setView('iso'));
+      await settle(page);
+      const at = (await findPick(page, 'face', 'plane'))!;
+      // Where the pivot is on screen now, in page pixels.
+      const pivotOnScreen = () =>
+        page.evaluate(() => {
+          const v = (globalThis as any).__csvViewer;
+          const p = v.pivot.clone().project(v.camera);
+          const r = v.renderer.domElement.getBoundingClientRect();
+          return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
+        });
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      expect(await page.evaluate(() => (globalThis as any).__csvViewer.pivot !== null)).toBe(true);
+      const before = await pivotOnScreen();
+      await page.mouse.move(at.x + 80, at.y + 30, { steps: 10 });
+      await page.mouse.up();
+      await settle(page);
+      const after = await pivotOnScreen();
+      expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(1.5);
+      expect(Math.hypot(before.x - at.x, before.y - at.y)).toBeLessThan(1.5);
+
+      // Off the model: the orbit target stays where it was.
+      const targetNow = () => page.evaluate(() => (globalThis as any).__csvViewer.controls.target.toArray() as number[]);
+      const t0 = await targetNow();
+      const box = (await page.getByTestId('viewer').boundingBox())!;
+      await page.mouse.move(box.x + 40, box.y + box.height - 90);
+      await page.mouse.down();
+      expect(await page.evaluate(() => (globalThis as any).__csvViewer.pivot)).toBeNull();
+      await page.mouse.move(box.x + 120, box.y + box.height - 60, { steps: 10 });
+      await page.mouse.up();
+      await settle(page);
+      const t1 = await targetNow();
+      expect(Math.hypot(t1[0] - t0[0], t1[1] - t0[1], t1[2] - t0[2])).toBeLessThan(1e-6);
+    });
+
     const FEATURES: [string, 'face' | 'edge', string, RegExp | string][] = [
       ['flange_mm_AP242.step', 'face', 'cone', 'cone, included angle 90.000°'],
       ['flange_mm_AP242.step', 'face', 'cylinder', /^cylinder, radius (4|20|50)\.000 mm$/],

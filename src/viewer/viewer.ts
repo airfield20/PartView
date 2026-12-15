@@ -28,6 +28,7 @@ import {
   PerspectiveCamera,
   Points,
   PointsMaterial,
+  Quaternion,
   Raycaster,
   Scene,
   SRGBColorSpace,
@@ -155,6 +156,8 @@ export class Viewer {
   private helpers = new Group();
   private key = new DirectionalLight(0xffffff, 1.6);
   private raycaster = new Raycaster();
+  /** The model point under the pointer when an orbit drag started: the view turns around it (null: around the target). */
+  private pivot: Vector3 | null = null;
   private radius = 43;
   private center = new Vector3();
   private model: StepModel | null = null;
@@ -226,6 +229,18 @@ export class Viewer {
       this.requestRender();
       this.cameraListeners.forEach((l) => l());
     });
+    // Before OrbitControls sees the press (capture phase): an orbit that starts on the model turns
+    // around the point under the pointer; one that starts off the model turns around the target as before.
+    canvas.addEventListener('pointerdown', (e) => this.pickPivot(e), { capture: true });
+    // OrbitControls also updates from its own pointer handlers, so every update gets the pivot correction.
+    const update = this.controls.update.bind(this.controls);
+    this.controls.update = (delta?: number | null) => {
+      const q0 = this.active.quaternion.clone();
+      const t0 = this.controls.target.clone();
+      const changed = update(delta);
+      this.turnAroundPivot(q0, t0);
+      return changed;
+    };
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
@@ -536,6 +551,7 @@ export class Viewer {
   fit(direction?: Vector3): void {
     const dir = direction?.clone().normalize() ?? this.active.position.clone().sub(this.controls.target).normalize();
     const aspect = this.aspect();
+    this.pivot = null;
     this.controls.target.copy(this.center);
 
     const vFov = (this.persp.fov * Math.PI) / 180;
@@ -688,6 +704,7 @@ export class Viewer {
   private placeState(v: ViewState): void {
     const tanHalf = Math.tan((this.persp.fov * Math.PI) / 360);
     const dist = v.h / tanHalf;
+    this.pivot = null;
     this.controls.target.copy(v.t);
     this.persp.position.copy(v.t).addScaledVector(v.d, dist);
     this.persp.near = Math.max(dist / 1000, 1e-3);
@@ -1002,6 +1019,7 @@ export class Viewer {
     const dist = off.length();
     if (!(dist > 0) || !Number.isFinite(dist)) return;
     const dir = off.normalize();
+    this.pivot = null;
     this.controls.target.copy(target);
     const tanHalf = Math.tan((this.persp.fov * Math.PI) / 360);
     this.persp.position.copy(target).addScaledVector(dir, dist);
@@ -1525,6 +1543,36 @@ export class Viewer {
       }
     }
   };
+
+  /** On a press that will orbit, remember the visible model point under the pointer, if any. */
+  private pickPivot(e: PointerEvent): void {
+    this.pivot = null;
+    const c = this.controls;
+    if (!c.enabled || !c.enableRotate || !e.isPrimary) return;
+    if (e.pointerType !== 'touch' && (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey)) return;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    this.active.updateMatrixWorld();
+    this.raycaster.setFromCamera(ndc, this.active);
+    const hit = this.firstHit(Math.max(this.radius * 2e-3, 1e-4));
+    if (hit) this.pivot = hit.point.clone();
+  }
+
+  /**
+   * OrbitControls turned the camera around its target; move camera and target together so the turn
+   * is around the pivot instead. A turn R about the target, then a shift of (P − T) − R(P − T), is the
+   * same turn about P. Pan and zoom don't change the camera's orientation, so they pass through untouched.
+   */
+  private turnAroundPivot(q0: Quaternion, t0: Vector3): void {
+    if (!this.pivot) return;
+    const turn = this.active.quaternion.clone().multiply(q0.invert());
+    if (Math.abs(turn.w) > 1 - 1e-12) return;
+    const v = this.pivot.clone().sub(t0);
+    const shift = v.clone().sub(v.clone().applyQuaternion(turn));
+    this.active.position.add(shift);
+    this.controls.target.add(shift);
+    this.active.updateMatrixWorld();
+  }
 
   dispose(): void {
     this.disposed = true;
