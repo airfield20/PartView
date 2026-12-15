@@ -1193,3 +1193,10 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - Screenshots by `tools/cloud-shots.mjs`: each sample STEP is uploaded through the app to a stand-in Cloud so the thumbnails are the app's own; then My parts (1440 wide) and a shared part on a phone in View mode with a measured radius.
 - The home page's Cloud link and Cloud section point to the page; My parts sends signed-out visitors there instead of to Sign in.
 - Checked: desktop and phone render with no sideways scrolling and no wrapped buttons; local links resolve.
+
+## Warning before free files are deleted (owner, 2026-12-15)
+
+- The plan's reminder email 7 days before deletion needs Cloudflare Email Sending to users' addresses, which requires Workers Paid ($5 a month; the free plan only delivers to verified addresses). The owner chose an in-app warning instead.
+- My parts: a red warning above everything (first on phones too) when any part expires within 7 days: how many, why, each part with its date ("tomorrow", "in 5 days"), and **Download it** (the part's file) or **Download these N** (a zip, "Portable Parts - parts due for deletion.zip"). Those rows' Deleted on dates are red with the countdown on a second line.
+- The landing page's 90-day answer mentions the warning.
+- Tests: Cloud e2e desktop and phone (warning text, red date, the download's file name).

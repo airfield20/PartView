@@ -170,7 +170,7 @@ test('My parts searches and sorts, downloads all parts as a zip, and deletes the
   const parts = [
     { id: id(1), title: 'Housing', visibility: 'private', mine: true, bytes: 3000, updatedAt: 3, folderId: folders[0].id },
     { id: id(2), title: 'Bracket', visibility: 'public', mine: true, bytes: 9000, updatedAt: 2, folderId: null },
-    { id: id(3), title: 'Axle', visibility: 'public', mine: true, bytes: 1000, updatedAt: 1, folderId: null },
+    { id: id(3), title: 'Axle', visibility: 'public', mine: true, bytes: 1000, updatedAt: 1, folderId: null, expiresAt: Date.now() + 2.5 * 86_400_000 },
   ];
   let deleted = false;
   await context.route(`${origin}/**`, (route) => {
@@ -194,6 +194,17 @@ test('My parts searches and sorts, downloads all parts as a zip, and deletes the
   await page.goto(origin + '/');
   const titles = () => page.getByTestId('part-row').locator('.part-title > span:last-child').allTextContents();
   await expect.poll(titles).toEqual(['Housing', 'Bracket', 'Axle']);
+
+  // A free file due for deletion within a week: a warning with its date, and a download (owner: no email).
+  const warning = page.getByTestId('expiry-warning');
+  await expect(warning).toContainText('A part will be deleted within 7 days.');
+  await expect(warning).toContainText('Axle');
+  await expect(warning).toContainText('(in 3 days)');
+  await expect(page.getByTestId('expiring-date')).toHaveCount(1);
+  await expect(page.getByTestId('expiring-date')).toContainText('in 3 days');
+  const saving = page.waitForEvent('download');
+  await page.getByTestId('download-expiring').click();
+  expect((await saving).suggestedFilename()).toBe('Axle.ppart.html');
   // Sort by name (projects stay on top), then by size.
   await page.getByTestId('parts-sort').selectOption('name');
   await expect.poll(titles).toEqual(['Housing', 'Axle', 'Bracket']);

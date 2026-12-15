@@ -278,7 +278,7 @@ The home page's "Coming soon" stays until Phase 5. Until then, cloud.portable.pa
 - **What you keep:** about $3.29 a month on the monthly price (fees ~18%), about $33.70 a year on the yearly price (fees ~6%). Hosting a full Pro account costs about $0.40 a month.
 - **Free-file expiry rules:**
   - The 90 days count from the part's **first upload** (owner, 2026-12-14); saving new versions doesn't extend them.
-  - My parts shows each free file's expiry date, and the owner gets a **reminder email 7 days before** deletion (owner, 2026-12-14), sent with Cloudflare Email Service from `noreply@portable.parts` (SPF, DKIM and DMARC set up for the domain). The email names the part, the date and the Pro option; it goes to the address WorkOS has for the user.
+  - **Changed 2026-12-15 (owner): no reminder email.** Emailing users needs Workers Paid, so My parts shows a warning for files due within 7 days, with their dates and a Download button, and marks those dates in red. The original plan was: My parts shows each free file's expiry date, and the owner gets a **reminder email 7 days before** deletion (owner, 2026-12-14), sent with Cloudflare Email Service from `noreply@portable.parts` (SPF, DKIM and DMARC set up for the domain). The email names the part, the date and the Pro option; it goes to the address WorkOS has for the user.
   - An expired link shows a page explaining that the part was shared on the free plan and has expired, and to ask the sender for a new link.
   - Upgrading removes the expiry from every file; when Pro ends, files return to the free rules with 90 days counted from that day.
   - The rule depends on the plan, not on whether a file is public, private or encrypted.

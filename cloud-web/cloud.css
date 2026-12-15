@@ -281,3 +281,10 @@ table.parts{width:100%;border-collapse:collapse}
 }
 .side-note { color: var(--steel); font-size: 13px; line-height: 1.45; }
 .side-card .btn.danger { margin-top: 4px; }
+/* Free files due for deletion within a week (owner, 2026-12-15) */
+.expiry-warning{display:flex;align-items:flex-start;gap:18px;margin:20px 0 22px;padding:14px 16px;border:1px solid #f3c7c3;border-left:4px solid var(--red);border-radius:8px;background:#fdf2f1;color:#3a1714}
+.expiry-warning ul{margin:8px 0 0;padding-left:20px}
+.expiry-warning .btn{flex:none;white-space:nowrap}
+td.expiring{color:var(--red);font-weight:600}
+td.expiring small{display:block;font-weight:400}
+@media (max-width:760px){.expiry-warning{flex-direction:column}}

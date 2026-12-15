@@ -8,7 +8,21 @@ import { buildHtmlExport, download } from '../src/share/htmlExport';
 import { formatBytes } from '../src/ui/format';
 import { BrandFields } from './branding';
 
-const formatDate = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+export const formatDate = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+/**
+ * Free files are deleted 90 days after upload. My parts warns about the ones due within a week
+ * (owner, 2026-12-15: an in-app warning, no email, since emailing users needs Workers Paid).
+ */
+export const EXPIRY_WARNING_DAYS = 7;
+const DAY = 86_400_000;
+export const expiringSoon = (parts: CloudPart[], now = Date.now()) =>
+  parts.filter((p) => p.expiresAt && p.expiresAt - now <= EXPIRY_WARNING_DAYS * DAY).sort((a, b) => a.expiresAt! - b.expiresAt!);
+/** "today", "tomorrow" or "in 5 days". */
+export function untilDeletion(expiresAt: number, now = Date.now()): string {
+  const days = Math.ceil((expiresAt - now) / DAY);
+  return days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+}
 const icons = {
   edit: 'M12 20h9M16 4l4 4M4 20l4-.8L21 6.2 17.8 3 4.8 16Z',
   download: 'M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4',
@@ -55,7 +69,7 @@ async function partExport(part: CloudPart, complete: boolean) {
   return buildHtmlExport(fragment, part.title);
 }
 
-async function downloadPartFile(part: CloudPart, complete: boolean) {
+export async function downloadPartFile(part: CloudPart, complete: boolean) {
   download(await partExport(part, complete));
 }
 
@@ -66,7 +80,7 @@ export const EXPORT_VIEWER_BYTES = 13_300_000;
  * Download all parts (owner, 2026-12-15): every part as a .ppart.html, in a folder per project, zipped.
  * Linked files stay links (as in a part's plain download).
  */
-export async function exportAllParts(parts: CloudPart[], folders: CloudFolder[], onProgress: (done: number, total: number) => void): Promise<void> {
+export async function exportAllParts(parts: CloudPart[], folders: CloudFolder[], onProgress: (done: number, total: number) => void, zipName = 'Portable Parts - my parts.zip'): Promise<void> {
   const { zipBlobs } = await import('../src/cloud/zip');
   const folderName = new Map(folders.map((f) => [f.id, f.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Project']));
   const used = new Set<string>();
@@ -82,7 +96,7 @@ export async function exportAllParts(parts: CloudPart[], folders: CloudFolder[],
   }
   onProgress(parts.length, parts.length);
   const zip = await zipBlobs(entries);
-  download({ blob: zip, name: 'Portable Parts - my parts.zip' });
+  download({ blob: zip, name: zipName });
 }
 
 export type PartsSort = 'updated' | 'name' | 'size';
@@ -162,7 +176,11 @@ export function PartsTable({ parts, folders, plan, onEdit, query = '', sort = 'u
         </td>
         <td class="num" data-label="Size">{formatBytes(part.bytes)}</td>
         <td data-label="Updated">{formatDate(part.updatedAt)}</td>
-        <td data-label={part.expiresAt ? 'Deleted on' : 'Kept'}>{part.expiresAt ? formatDate(part.expiresAt) : 'While Pro is active'}</td>
+        {part.expiresAt && part.expiresAt - Date.now() <= EXPIRY_WARNING_DAYS * DAY ? (
+          <td data-label="Deleted on" class="expiring" data-testid="expiring-date">{formatDate(part.expiresAt)} <small>({untilDeletion(part.expiresAt)})</small></td>
+        ) : (
+          <td data-label={part.expiresAt ? 'Deleted on' : 'Kept'}>{part.expiresAt ? formatDate(part.expiresAt) : 'While Pro is active'}</td>
+        )}
         <td class="actions">
           <div class="acts">
             <button class="btn icon" type="button" title="Edit part" aria-label={'Edit ' + part.title} onClick={() => onEdit({ kind: 'part', part })}>

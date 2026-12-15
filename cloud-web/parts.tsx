@@ -12,7 +12,7 @@ import { deleteAccount, listParts, me, uploadPackage, type CloudFolder, type Clo
 import { makeCloudPartUrl } from '../src/cloud/config';
 import { checkLooseFiles, fileTypeOf, keyOfPackage, packageFromPpartHtml, packLooseFiles } from '../src/cloud/pack';
 import type { ThumbnailSource } from '../src/cloud/thumbnail';
-import { EntryEditor, EXPORT_VIEWER_BYTES, exportAllParts, FolderPicker, PartsIcon, PartsTable, type Editing, type PartsSort } from './parts-list';
+import { downloadPartFile, EntryEditor, EXPORT_VIEWER_BYTES, exportAllParts, expiringSoon, FolderPicker, formatDate, PartsIcon, PartsTable, untilDeletion, type Editing, type PartsSort } from './parts-list';
 import { Header } from './shell';
 import { AccountBrandingDialog } from './branding';
 
@@ -147,6 +147,7 @@ function PartsPage() {
               {error}
             </p>
           )}
+          {list && <ExpiryWarning parts={list.parts} folders={folders} />}
           <div class="parts-layout">
             <aside class="parts-side" aria-label="Storage and settings">
               <section class="side-card usage" aria-label="Storage">
@@ -374,6 +375,48 @@ function UploadCard({ files, user, folders, onClose, onDone }: { files: File[]; 
 }
 
 render(<PartsPage />, document.getElementById('root')!);
+
+/**
+ * Free files due for deletion within a week (owner, 2026-12-15: shown here instead of emailed). Lists
+ * them with their dates and downloads them: one part as its file, several as a zip.
+ */
+function ExpiryWarning({ parts, folders }: { parts: CloudPart[]; folders: CloudFolder[] }) {
+  const [progress, setProgress] = useState('');
+  const [error, setError] = useState('');
+  const soon = expiringSoon(parts);
+  if (!soon.length) return null;
+  const one = soon.length === 1;
+  async function save() {
+    setError('');
+    try {
+      if (one) {
+        setProgress('Preparing…');
+        await downloadPartFile(soon[0], false);
+      } else {
+        await exportAllParts(soon, folders, (done, total) => setProgress(done < total ? `Packing ${done + 1} of ${total}…` : 'Making the zip…'), 'Portable Parts - parts due for deletion.zip');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setProgress('');
+    }
+  }
+  return (
+    <div class="expiry-warning" role="status" data-testid="expiry-warning">
+      <div>
+        <strong>{one ? 'A part will be deleted' : `${soon.length} parts will be deleted`} within 7 days.</strong>{' '}
+        Free plan files are deleted 90 days after upload, and their links stop working. Download {one ? 'it' : 'them'} to keep a copy that opens offline.
+        <ul>
+          {soon.map((p) => <li key={p.id}>{p.title}: {formatDate(p.expiresAt!)} ({untilDeletion(p.expiresAt!)})</li>)}
+        </ul>
+        {error && <p class="error" role="alert">{error}</p>}
+      </div>
+      <button type="button" class="btn" disabled={!!progress} onClick={() => void save()} data-testid="download-expiring">
+        {progress || (one ? 'Download it' : `Download these ${soon.length}`)}
+      </button>
+    </div>
+  );
+}
 
 /**
  * Account (owner, 2026-12-15): download every part as a zip of .ppart.html files (a folder per project),
