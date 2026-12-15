@@ -117,11 +117,29 @@ test.describe('Portable Parts Cloud in the app', () => {
 
     expect(cloud.uploads).toHaveLength(1);
     const up = cloud.uploads[0];
-    // Package bytes (format 1, Brotli), never HTML.
-    expect(up.body[0]).toBe(1);
-    expect(up.body[1] & 0x0f).toBe(1);
-    expect(up.body.toString('latin1', 0, 64)).not.toMatch(/<html|<script/i);
-    expect(up.headers['content-type']).toBe('application/octet-stream');
+    const form = await new Response(new Uint8Array(up.body), { headers: { 'Content-Type': up.headers['content-type'] } }).formData();
+    const pkg = form.get('package') as File;
+    const thumb = form.get('thumbnail') as File;
+    const bytes = new Uint8Array(await pkg.arrayBuffer());
+    expect(bytes[0]).toBe(1);
+    expect(bytes[1] & 0x0f).toBe(1);
+    expect(thumb.type).toBe('image/jpeg');
+    expect(thumb.size).toBeGreaterThan(100);
+    expect(thumb.size).toBeLessThanOrEqual(48 * 1024);
+    const dimensions = await page.evaluate(async (data) => {
+      const img = await createImageBitmap(new Blob([Uint8Array.from(data)], { type: 'image/jpeg' }));
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(img, 0, 0);
+      const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
+      const result = { width: img.width, height: img.height, rendered: pixels.some((channel, i) => i % 4 !== 3 && Math.abs(channel - pixels[i % 4]) > 20) };
+      img.close();
+      return result;
+    }, Array.from(new Uint8Array(await thumb.arrayBuffer())));
+    expect(Math.max(dimensions.width, dimensions.height)).toBeLessThanOrEqual(512);
+    expect(dimensions.rendered).toBe(true);
     expect(up.headers['x-visibility']).toBe('public');
     expect(decodeURIComponent(up.headers['x-title'])).toBe('Cube with hole');
     expect(up.headers['x-content-key']).toMatch(/^[0-9a-f]{64}$/);

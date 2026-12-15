@@ -1079,3 +1079,9 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - Both hostnames use the existing D1 database and R2 bucket. Account credentials, part IDs, and old staging links continue to work. Sign in again on the primary hostname because session cookies are scoped to the hostname.
 
 - Staging was subsequently retired. The Worker route, Pages deployment workflow, and app now use only `cloud.portable.parts`. For an old staging part URL, use the same path on the primary hostname.
+
+## My parts projects and thumbnails
+
+- Owners can create project folders, expand or collapse them, and move parts into a folder from the part editor or upload dialog. The edit icons open name and privacy settings. Each part row has Share and Download icons.
+- A private folder restricts access to all its parts. A public folder uses each part’s own setting. The Worker checks both settings when serving a part, and moving or renaming a part preserves its link. Migration 0004 leaves existing parts unfiled.
+- The browser renders a thumbnail during upload from the STEP model or a supported print. The Worker validates JPEG dimensions and size and stores the owner-only preview in D1 using migration 0005. Thumbnails are capped at 512 × 512 pixels and 48 KiB. My parts enlarges thumbnails on hover or keyboard focus. Encrypted parts omit thumbnails.

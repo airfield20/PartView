@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it } from "vite-plus/test";
 import m1 from "../migrations/0001_init.sql?raw";
 import m2 from "../migrations/0002_meta.sql?raw";
 import m3 from "../migrations/0003_content_key.sql?raw";
+import m4 from "../migrations/0004_folders.sql?raw";
+import m5 from "../migrations/0005_part_thumbnails.sql?raw";
 
 const ORIGIN = "https://cloud.portable.parts";
 const STAGING = "https://cloud-staging.portable.parts";
@@ -17,7 +19,11 @@ const call = (path: string, init: RequestInit & { cookie?: string; origin?: stri
 const post = (path: string, data: unknown, cookie = "", origin?: string | null) =>
 	call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), cookie, origin });
 const cookieOf = (r: Response) => (r.headers.get("Set-Cookie") ?? "").split(";")[0];
-const signup = async (username: string) => cookieOf(await post("/api/auth/signup", { username, password: "password123", code: env.SIGNUP_CODE }));
+const signup = async (username: string) => cookieOf(await call("/api/auth/signup", {
+	method: "POST",
+	headers: { "Content-Type": "application/json", "CF-Connecting-IP": username },
+	body: JSON.stringify({ username, password: "password123", code: env.SIGNUP_CODE }),
+}));
 
 /** A minimal valid package header (format 1, Brotli) plus payload bytes. */
 const fakePackage = (size: number, flags = 0x01) => {
@@ -30,10 +36,89 @@ const upload = (cookie: string, bytes: Uint8Array, headers: Record<string, strin
 	call("/api/parts", { method: "POST", body: bytes, cookie, origin, headers: { "Content-Type": "application/octet-stream", "X-Title": encodeURIComponent("Flange <rev B>"), ...headers } });
 
 beforeAll(async () => {
-	for (const sql of [m1, m2, m3]) {
+	for (const sql of [m1, m2, m3, m4, m5]) {
 		const statements = sql.replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean);
 		await env.DB.batch(statements.map((s) => env.DB.prepare(s)));
 	}
+});
+
+describe("project folders", () => {
+	const patch = (path: string, data: unknown, cookie: string) =>
+		call(path, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), cookie });
+
+	it("keeps project folders owner-only and enforces folder and part privacy on the same links", async () => {
+		const owner = await signup("folderowner");
+		const other = await signup("folderother");
+		const created = await post("/api/folders", { title: "  Gearbox  " }, owner);
+		expect(created.status).toBe(201);
+		const folder = await created.json<{ id: string; title: string; visibility: string }>();
+		expect(folder).toMatchObject({ title: "Gearbox", visibility: "private" });
+		const folderPath = `/api/folders/${folder.id}`;
+		const oldUpload = await upload(owner, fakePackage(500), { "X-Visibility": "public" });
+		const part = await oldUpload.json<{ id: string }>();
+		const partPath = `/api/parts/${part.id}`;
+		expect((await call(partPath)).status).toBe(200);
+		expect((await call(partPath + "/package")).status).toBe(200);
+		expect((await patch(folderPath, { visibility: "public" }, other)).status).toBe(404);
+		expect((await upload(other, fakePackage(500), { "X-Folder-Id": folder.id })).status).toBe(404);
+		const otherPart = await (await upload(other, fakePackage(500))).json<{ id: string }>();
+		expect((await patch(`/api/parts/${otherPart.id}`, { folderId: folder.id }, other)).status).toBe(404);
+
+		const moved = await patch(partPath, { title: "Drive gear", folderId: folder.id }, owner);
+		expect(await moved.json()).toMatchObject({ title: "Drive gear", visibility: "public", folderId: folder.id });
+		expect((await call(partPath, { cookie: other })).status).toBe(404);
+		expect((await call(partPath + "/package")).status).toBe(404);
+		expect((await call(partPath + "/package", { cookie: owner })).status).toBe(200);
+		expect(await (await call("/api/parts", { cookie: owner })).json()).toMatchObject({ folders: [folder] });
+		expect(await (await call("/api/parts", { cookie: other })).json()).toMatchObject({ folders: [] });
+
+		const renamed = await patch(folderPath, { title: "Transmission", visibility: "public" }, owner);
+		expect(await renamed.json()).toMatchObject({ title: "Transmission", visibility: "public" });
+		const visible = await call(partPath);
+		expect(visible.status).toBe(200);
+		expect(await visible.json()).not.toHaveProperty("folderId");
+		await patch(partPath, { visibility: "private" }, owner);
+		expect((await call(partPath + "/package")).status).toBe(404);
+
+		const inside = await upload(owner, fakePackage(600), { "X-Folder-Id": folder.id, "X-Visibility": "public" });
+		expect(inside.status).toBe(201);
+		const nested = await inside.json<{ id: string }>();
+		await patch(folderPath, { visibility: "private" }, owner);
+		expect((await call(`/api/parts/${nested.id}/package`)).status).toBe(404);
+		const unfiled = await patch(`/api/parts/${nested.id}`, { folderId: null }, owner);
+		expect(await unfiled.json()).toMatchObject({ folderId: null, visibility: "public" });
+		expect((await call(`/api/parts/${nested.id}/package`)).status).toBe(200);
+	});
+});
+
+it("stores small upload thumbnails for the owner and skips them for encrypted parts", async () => {
+	const owner = await signup("previewowner");
+	const other = await signup("previewother");
+	const jpeg = Uint8Array.from(atob("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAAIAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAABf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8ADf/Z"), (c) => c.charCodeAt(0));
+	const submit = (image: Uint8Array<ArrayBuffer>, flags = 1) => {
+		const form = new FormData();
+		form.set("package", new Blob([fakePackage(500, flags)]), "part.ppart");
+		form.set("thumbnail", new Blob([image], { type: "image/jpeg" }), "thumb.jpg");
+		return call("/api/parts", { method: "POST", body: form, cookie: owner, headers: { "X-Visibility": "public" } });
+	};
+	const tooWide = jpeg.slice();
+	const frame = tooWide.findIndex((byte, i) => byte === 0xff && tooWide[i + 1] === 0xc0);
+	new DataView(tooWide.buffer).setUint16(frame + 7, 513);
+	expect((await submit(tooWide)).status).toBe(400);
+	const uploaded = await submit(jpeg);
+	expect(uploaded.status).toBe(201);
+	const { id } = await uploaded.json<{ id: string }>();
+	expect(await (await call("/api/parts", { cookie: owner })).json()).toMatchObject({ parts: [{ id, hasThumbnail: true }] });
+	const path = `/api/parts/${id}/thumbnail`;
+	const img = await call(path, { cookie: owner });
+	expect(img.headers.get("Content-Type")).toBe("image/jpeg");
+	expect(new Uint8Array(await img.arrayBuffer())).toEqual(jpeg);
+	expect((await call(path)).status).toBe(401);
+	expect((await call(path, { cookie: other })).status).toBe(404);
+	const encrypted = await submit(jpeg, 0x11);
+	expect(encrypted.status).toBe(201);
+	const locked = await encrypted.json<{ id: string }>();
+	expect((await call(`/api/parts/${locked.id}/thumbnail`, { cookie: owner })).status).toBe(404);
 });
 
 describe("sign-in", () => {

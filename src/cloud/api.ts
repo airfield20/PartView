@@ -11,10 +11,17 @@ export interface CloudMe {
   limits: { step: number; pdf: number; dxf: number; image: number };
 }
 
-export interface CloudPart {
+interface CloudEntry {
   id: string;
   title: string;
   visibility: 'public' | 'private';
+}
+
+export type CloudFolder = CloudEntry;
+
+export interface CloudPart extends CloudEntry {
+  folderId?: string | null;
+  hasThumbnail?: boolean;
   encrypted: boolean;
   bytes: number;
   createdAt: number;
@@ -73,10 +80,13 @@ export const signup = (username: string, password: string, code: string) => call
 export const logout = () => call<{ ok: true }>('/api/auth/logout', jsonInit('POST', {}));
 
 export const listParts = () =>
-  call<{ parts: CloudPart[]; used: number; limit: number; maxPart: number; limits: CloudMe['limits']; plan: 'free' | 'pro' }>('/api/parts');
+  call<{ parts: CloudPart[]; folders: CloudFolder[]; used: number; limit: number; maxPart: number; limits: CloudMe['limits']; plan: 'free' | 'pro' }>('/api/parts');
 
-export const setVisibility = (id: string, visibility: 'public' | 'private') => call<CloudPart>(`/api/parts/${id}`, jsonInit('PATCH', { visibility }));
-export const deletePart = (id: string) => call<{ ok: true }>(`/api/parts/${id}`, { method: 'DELETE' });
+type FolderSettings = Pick<CloudFolder, 'title' | 'visibility'>;
+export const createFolder = (settings: FolderSettings) => call<CloudFolder>('/api/folders', jsonInit('POST', settings));
+export const editFolder = (id: string, settings: FolderSettings) => call<CloudFolder>(`/api/folders/${id}`, jsonInit('PATCH', settings));
+export const editPart = (id: string, settings: FolderSettings & { folderId: string | null }) =>
+  call<CloudPart>(`/api/parts/${id}`, jsonInit('PATCH', settings));
 export const partInfo = (id: string) => call<CloudPart>(`/api/parts/${id}`);
 
 /** Is content with this key already in my cloud? */
@@ -89,11 +99,25 @@ export async function lookup(key: string): Promise<{ id: string; link: string } 
   }
 }
 
-export function uploadPackage(bytes: Uint8Array, title: string, visibility: 'public' | 'private', contentKey: string): Promise<{ id: string; link: string }> {
+export function uploadPackage(bytes: Uint8Array, title: string, visibility: 'public' | 'private', contentKey: string, options: {
+  folderId?: string | null;
+  thumbnail?: Blob | null;
+} = {}): Promise<{ id: string; link: string }> {
+  const headers = new Headers({ 'X-Title': encodeURIComponent(title), 'X-Visibility': visibility, 'X-Content-Key': contentKey });
+  if (options.folderId) headers.set('X-Folder-Id', options.folderId);
+  let body: BodyInit = bytes as BodyInit;
+  if (options.thumbnail) {
+    const form = new FormData();
+    form.set('package', new Blob([bytes as BlobPart]), 'part.ppart');
+    form.set('thumbnail', options.thumbnail, 'thumbnail.jpg');
+    body = form;
+  } else {
+    headers.set('Content-Type', 'application/octet-stream');
+  }
   return call('/api/parts', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/octet-stream', 'X-Title': encodeURIComponent(title), 'X-Visibility': visibility, 'X-Content-Key': contentKey },
-    body: bytes as BodyInit,
+    headers,
+    body,
   });
 }
 

@@ -11,6 +11,7 @@ import { fileContent } from '../store/content';
 import { decodeInWorker, encodeInWorker } from '../codec/client';
 import { bytesFromFragment, fragmentFor } from '../codec/codec';
 import type { CloudMe } from './api';
+import type { ThumbnailSource } from './thumbnail';
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
@@ -93,16 +94,17 @@ export function packageFromPpartHtml(html: string): { bytes: Uint8Array; title: 
 }
 
 /** The content key of a package (unpacked in the codec worker). */
-export async function keyOfPackage(bytes: Uint8Array, limits: CloudMe['limits']): Promise<{ key: string; title: string }> {
+export async function keyOfPackage(bytes: Uint8Array, limits: CloudMe['limits']): Promise<{ key: string; title: string; sources: ThumbnailSource[] }> {
   const d = await decodeInWorker(fragmentFor(bytes));
   // The decoder has verified each embedded file's byte count against its manifest.
   for (const file of d.manifest.files) {
     const problem = fileSizeProblem(file, limits);
     if (problem) throw new Error(problem);
   }
-  const byId = new Map(d.files.map((f) => [f.id, new Uint8Array(f.bytes)]));
-  const files = d.manifest.files.filter((f) => byId.has(f.id)).map((f) => ({ name: f.name, bytes: byId.get(f.id)! }));
-  return { key: await contentKey(files), title: d.manifest.title };
+  const byId = new Map(d.files.map((f) => [f.id, f.bytes]));
+  const sources = d.manifest.files.filter((f) => byId.has(f.id)).map((f) => ({ name: f.name, type: f.type, data: byId.get(f.id)! }));
+  const files = sources.map((f) => ({ name: f.name, bytes: new Uint8Array(f.data) }));
+  return { key: await contentKey(files), title: d.manifest.title, sources };
 }
 
 /** The content key of the part open in the app. */

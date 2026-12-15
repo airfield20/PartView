@@ -6,12 +6,15 @@
  *   GET    /api/me                      who is signed in, plan, storage used
  *   POST   /api/auth/signup | login | logout
  *   GET    /api/parts                   my parts
- *   POST   /api/parts                   upload package bytes (headers: X-Title, X-Visibility, X-Content-Key)
+ *   POST   /api/parts                   upload package bytes and an optional thumbnail
+ *   POST   /api/folders                 create an owner-only folder record
+ *   PATCH  /api/folders/:id             change folder title or visibility
  *   GET    /api/parts/lookup?key=…      is this content already in my cloud?
  *   GET    /api/parts/:id               a part's details (public, or the owner's)
- *   PATCH  /api/parts/:id               { visibility } or { title }
+ *   PATCH  /api/parts/:id               change part title, visibility, or folder membership
  *   DELETE /api/parts/:id
  *   GET    /api/parts/:id/package       the package bytes (public, or the owner's)
+ *   GET    /api/parts/:id/thumbnail     the owner's My parts preview
  */
 import { env } from "cloudflare:workers";
 import {
@@ -30,6 +33,8 @@ import {
 import { canStore, dailyStorageCheck } from "./storage.ts";
 import { ownerMailer } from "./mail.ts";
 import { PLANS, checkPackage } from "./plans.ts";
+import { MAX_THUMBNAIL_BYTES } from "../../src/cloud/thumbnailLimits.ts";
+import { validThumbnail } from "./thumbnail.ts";
 
 /** Sites allowed to call the API with the visitor's session: the cloud itself and the Portable Parts app. */
 export const ALLOWED_ORIGINS = new Set([
@@ -76,7 +81,8 @@ function clientIp(request: Request): string {
 
 async function body<T>(request: Request): Promise<Partial<T>> {
 	try {
-		return (await request.json()) as Partial<T>;
+		const data = await request.json();
+		return data && typeof data === "object" && !Array.isArray(data) ? data as Partial<T> : {};
 	} catch {
 		return {};
 	}
@@ -87,11 +93,27 @@ async function usedBytes(user: User): Promise<number> {
 	return row?.n ?? 0;
 }
 
+interface Folder {
+	id: string;
+	title: string;
+	visibility: "public" | "private";
+}
+
+async function ownedFolder(id: string, user: User): Promise<Folder | null> {
+	return env.DB.prepare("SELECT id, title, visibility FROM folders WHERE id = ? AND owner_id = ?").bind(id, user.id).first<Folder>();
+}
+
+function cleanTitle(value: unknown): string {
+	return typeof value === "string" ? value.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 120) : "";
+}
+
 interface PartRow {
 	id: string;
 	owner_id: string;
 	title: string;
 	visibility: "public" | "private";
+	folder_id: string | null;
+	has_thumbnail?: number;
 	encrypted: number;
 	bytes: number;
 	current_version: number;
@@ -101,6 +123,7 @@ interface PartRow {
 }
 
 function partJson(p: PartRow, user: User | null) {
+	const mine = user?.id === p.owner_id;
 	return {
 		id: p.id,
 		title: p.title,
@@ -110,17 +133,21 @@ function partJson(p: PartRow, user: User | null) {
 		createdAt: p.created_at,
 		updatedAt: p.updated_at,
 		expiresAt: p.expires_at,
-		mine: !!user && user.id === p.owner_id,
+		mine,
+		...(mine ? { folderId: p.folder_id } : {}),
+		...(mine && p.has_thumbnail !== undefined ? { hasThumbnail: !!p.has_thumbnail } : {}),
 	};
 }
 
 /** A part the visitor may see: public, or their own. Private, expired and missing look the same. */
 async function visiblePart(id: string, user: User | null): Promise<PartRow | null> {
-	const p = await env.DB.prepare("SELECT * FROM parts WHERE id = ? AND deleted_at IS NULL").bind(id).first<PartRow>();
-	if (!p) return null;
-	if (p.visibility !== "public" && p.owner_id !== user?.id) return null;
-	if (p.expires_at !== null && p.expires_at <= Date.now()) return null;
-	return p;
+	return env.DB.prepare(`
+		SELECT p.* FROM parts p
+		WHERE p.id = ? AND p.deleted_at IS NULL AND (p.expires_at IS NULL OR p.expires_at > ?)
+		AND (p.owner_id = ? OR (p.visibility = 'public' AND (p.folder_id IS NULL OR EXISTS (
+			SELECT 1 FROM folders f WHERE f.id = p.folder_id AND f.owner_id = p.owner_id AND f.visibility = 'public'
+		))))
+	`).bind(id, Date.now(), user?.id ?? null).first<PartRow>();
 }
 
 async function handle(request: Request): Promise<Response> {
@@ -132,7 +159,7 @@ async function handle(request: Request): Promise<Response> {
 	if (method === "OPTIONS") {
 		const h = baseHeaders(request, {
 			"Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
-			"Access-Control-Allow-Headers": "Content-Type, X-Title, X-Visibility, X-Content-Key",
+			"Access-Control-Allow-Headers": "Content-Type, X-Title, X-Visibility, X-Content-Key, X-Folder-Id",
 			"Access-Control-Max-Age": "600",
 		});
 		return new Response(null, { status: 204, headers: h });
@@ -177,10 +204,18 @@ async function handle(request: Request): Promise<Response> {
 
 	if (method === "GET" && path === "/api/parts") {
 		if (!user) return fail(request, 401, "Sign in first.");
-		const { results } = await env.DB.prepare("SELECT * FROM parts WHERE owner_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC").bind(user.id).all<PartRow>();
+		const [parts, folders] = await env.DB.batch([
+			env.DB.prepare(`
+				SELECT p.*, EXISTS (SELECT 1 FROM part_thumbnails t WHERE t.part_id = p.id) AS has_thumbnail
+				FROM parts p WHERE p.owner_id = ? AND p.deleted_at IS NULL ORDER BY p.updated_at DESC
+			`).bind(user.id),
+			env.DB.prepare("SELECT id, title, visibility FROM folders WHERE owner_id = ? ORDER BY title COLLATE NOCASE, id").bind(user.id),
+		]);
+		const results = parts.results as PartRow[];
 		const plan = PLANS[user.plan];
 		return json(request, {
 			parts: results.map((p) => partJson(p, user)),
+			folders: folders.results,
 			used: results.reduce((n, p) => n + p.bytes, 0),
 			limit: plan.storage,
 			maxPart: plan.maxPart,
@@ -189,16 +224,60 @@ async function handle(request: Request): Promise<Response> {
 		});
 	}
 
+	const folderMatch = /^\/api\/folders\/([0-9A-Za-z]{22})$/.exec(path);
+	const creatingFolder = method === "POST" && path === "/api/folders";
+	if (creatingFolder || (method === "PATCH" && folderMatch)) {
+		if (!user) return fail(request, 401, "Sign in first.");
+		const b = await body<{ visibility: Folder["visibility"]; title: string }>(request);
+		if (b.visibility !== undefined && b.visibility !== "public" && b.visibility !== "private") return fail(request, 400, "Visibility is public or private.");
+		const existing = folderMatch ? await ownedFolder(folderMatch[1], user) : null;
+		if (folderMatch && !existing) return fail(request, 404, "Folder not found.");
+		const title = b.title === undefined ? null : cleanTitle(b.title);
+		if (title === "") return fail(request, 400, "Enter a folder name.");
+		if (existing) {
+			const updated = await env.DB.prepare(`
+				UPDATE folders SET title = COALESCE(?, title), visibility = COALESCE(?, visibility)
+				WHERE id = ? AND owner_id = ? RETURNING id, title, visibility
+			`).bind(title, b.visibility ?? null, existing.id, user.id).first<Folder>();
+			return updated ? json(request, updated) : fail(request, 404, "Folder not found.");
+		}
+		if (!title) return fail(request, 400, "Enter a folder name.");
+		const id = randomId();
+		const visibility = b.visibility ?? "private";
+		await env.DB.prepare("INSERT INTO folders (id, owner_id, title, visibility) VALUES (?, ?, ?, ?)").bind(id, user.id, title, visibility).run();
+		return json(request, { id, title, visibility }, 201);
+	}
+
 	if (method === "POST" && path === "/api/parts") {
 		if (!user) return fail(request, 401, "Sign in first.");
 		if (!(await env.UPLOAD_LIMIT.limit({ key: user.id })).success) return fail(request, 429, "Too many uploads. Wait a minute and try again.", { "Retry-After": "60" });
+		const folderId = request.headers.get("X-Folder-Id");
+		if (folderId !== null && !await ownedFolder(folderId, user)) return fail(request, 404, "Folder not found.");
 		const plan = PLANS[user.plan];
 		const declared = Number(request.headers.get("Content-Length") ?? "0");
-		if (declared > plan.maxPart) return fail(request, 413, `Parts can be up to ${plan.maxPart / 1_000_000} MB on your plan.`);
-		const bytes = new Uint8Array(await request.arrayBuffer());
+		const multipart = request.headers.get("Content-Type")?.startsWith("multipart/form-data");
+		const overhead = multipart ? MAX_THUMBNAIL_BYTES + 4096 : 0;
+		if (declared > plan.maxPart + overhead) return fail(request, 413, `Parts can be up to ${plan.maxPart / 1_000_000} MB on your plan.`);
+		let bytes: Uint8Array;
+		let thumbnail: ArrayBuffer | null = null;
+		if (multipart) {
+			const form = await request.formData().catch(() => null);
+			const pkg = form?.get("package");
+			const image = form?.get("thumbnail");
+			if (!(pkg instanceof File)) return fail(request, 400, "The upload is missing its part package.");
+			if (pkg.size > plan.maxPart) return fail(request, 413, `Parts can be up to ${plan.maxPart / 1_000_000} MB on your plan.`);
+			bytes = new Uint8Array(await pkg.arrayBuffer());
+			if (!(bytes[1] & 0x10) && image != null) {
+				if (!(image instanceof File) || image.type !== "image/jpeg" || image.size > MAX_THUMBNAIL_BYTES) return fail(request, 400, "The thumbnail must be a small JPEG.");
+				thumbnail = await image.arrayBuffer();
+				if (!validThumbnail(new Uint8Array(thumbnail))) return fail(request, 400, "The thumbnail must fit within 512 × 512 pixels.");
+			}
+		} else {
+			bytes = new Uint8Array(await request.arrayBuffer());
+		}
 		const problem = checkPackage(bytes, plan);
 		if (problem) return fail(request, problem.status, problem.error);
-		if ((await usedBytes(user)) + bytes.length > plan.storage) return fail(request, 413, `That would pass your ${plan.storage / 1_000_000_000} GB of storage. Delete a part first.`);
+		if ((await usedBytes(user)) + bytes.length > plan.storage) return fail(request, 413, `That would pass your ${plan.storage / 1_000_000_000} GB of storage.`);
 		if (!(await canStore(env.DB, bytes.length))) return fail(request, 507, "Cloud storage is full right now. Try again later.");
 		let title = "";
 		try {
@@ -206,7 +285,7 @@ async function handle(request: Request): Promise<Response> {
 		} catch {
 			title = "";
 		}
-		title = title.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 120) || "Untitled part";
+		title = cleanTitle(title) || "Untitled part";
 		const visibility = request.headers.get("X-Visibility") === "public" ? "public" : "private";
 		const keyHeader = request.headers.get("X-Content-Key") ?? "";
 		const contentKey = /^[0-9a-f]{64}$/.test(keyHeader) ? keyHeader : null;
@@ -216,12 +295,19 @@ async function handle(request: Request): Promise<Response> {
 		const digest = await crypto.subtle.digest("SHA-256", bytes);
 		const shaHex = [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, "0")).join("");
 		await env.FILES.put(r2Key, bytes, { httpMetadata: { contentType: "application/octet-stream" } });
-		await env.DB.batch([
+		const inserts = [
 			env.DB.prepare(
-				"INSERT INTO parts (id, owner_id, title, visibility, encrypted, current_version, bytes, created_at, updated_at, expires_at, content_key) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)",
-			).bind(id, user.id, title, visibility, bytes[1] & 0x10 ? 1 : 0, bytes.length, now, now, user.plan === "free" ? now + 90 * DAY : null, contentKey),
+				"INSERT INTO parts (id, owner_id, title, visibility, encrypted, current_version, bytes, created_at, updated_at, expires_at, content_key, folder_id) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)",
+			).bind(id, user.id, title, visibility, bytes[1] & 0x10 ? 1 : 0, bytes.length, now, now, user.plan === "free" ? now + 90 * DAY : null, contentKey, folderId),
 			env.DB.prepare("INSERT INTO versions (part_id, n, r2_key, bytes, sha256, created_at) VALUES (?, 1, ?, ?, ?, ?)").bind(id, r2Key, bytes.length, shaHex, now),
-		]);
+		];
+		if (thumbnail) inserts.push(env.DB.prepare("INSERT INTO part_thumbnails (part_id, jpeg) VALUES (?, ?)").bind(id, thumbnail));
+		try {
+			await env.DB.batch(inserts);
+		} catch (err) {
+			await env.FILES.delete(r2Key).catch(() => undefined);
+			throw err;
+		}
 		return json(request, { id, link: `${url.origin}/p/${id}` }, 201);
 	}
 
@@ -235,14 +321,25 @@ async function handle(request: Request): Promise<Response> {
 		return row ? json(request, { id: row.id, link: `${url.origin}/p/${row.id}` }) : fail(request, 404, "Not in your cloud.");
 	}
 
-	const m = /^\/api\/parts\/([0-9A-Za-z]{22})(\/package)?$/.exec(path);
+	const m = /^\/api\/parts\/([0-9A-Za-z]{22})(?:\/(package|thumbnail))?$/.exec(path);
 	if (m) {
-		const [, id, pkg] = m;
+		const [, id, asset] = m;
 		if (method === "GET") {
+			if (asset === "thumbnail") {
+				if (!user) return fail(request, 401, "Sign in first.");
+				const image = await env.DB.prepare(`
+					SELECT t.jpeg FROM part_thumbnails t JOIN parts p ON p.id = t.part_id
+					WHERE p.id = ? AND p.owner_id = ? AND p.encrypted = 0 AND p.deleted_at IS NULL
+					AND (p.expires_at IS NULL OR p.expires_at > ?)
+				`).bind(id, user.id, Date.now()).first<{ jpeg: number[] }>();
+				return image
+					? new Response(Uint8Array.from(image.jpeg), { headers: baseHeaders(request, { "Content-Type": "image/jpeg" }) })
+					: fail(request, 404, "Thumbnail not found.");
+			}
 			if (!(await env.VIEW_LIMIT.limit({ key: clientIp(request) })).success) return fail(request, 429, "Too many requests. Wait a minute and try again.", { "Retry-After": "60" });
 			const p = await visiblePart(id, user);
 			if (!p) return fail(request, 404, "This part doesn't exist, or it's private.");
-			if (!pkg) return json(request, partJson(p, user));
+			if (!asset) return json(request, partJson(p, user));
 			const v = await env.DB.prepare("SELECT r2_key FROM versions WHERE part_id = ? AND n = ?").bind(id, p.current_version).first<{ r2_key: string }>();
 			const obj = v ? await env.FILES.get(v.r2_key) : null;
 			if (!obj) return fail(request, 404, "This part's file is missing.");
@@ -255,18 +352,21 @@ async function handle(request: Request): Promise<Response> {
 				}),
 			});
 		}
-		if (pkg) return fail(request, 405, "Method not allowed.");
+		if (asset) return fail(request, 405, "Method not allowed.");
 		if (!user) return fail(request, 401, "Sign in first.");
 		const own = await env.DB.prepare("SELECT * FROM parts WHERE id = ? AND owner_id = ? AND deleted_at IS NULL").bind(id, user.id).first<PartRow>();
 		if (!own) return fail(request, 404, "This part doesn't exist, or it's private.");
 		if (method === "PATCH") {
-			const b = await body<{ visibility: string; title: string }>(request);
+			const b = await body<{ visibility: PartRow["visibility"]; title: string; folderId: string | null }>(request);
 			if (b.visibility !== undefined && b.visibility !== "public" && b.visibility !== "private") return fail(request, 400, "Visibility is public or private.");
-			const visibility = (b.visibility as PartRow["visibility"] | undefined) ?? own.visibility;
-			const title = b.title === undefined ? own.title : String(b.title).replace(/[\u0000-\u001f]/g, "").trim().slice(0, 120) || own.title;
+			if (b.folderId != null && (typeof b.folderId !== "string" || !await ownedFolder(b.folderId, user))) return fail(request, 404, "Folder not found.");
 			const now = Date.now();
-			await env.DB.prepare("UPDATE parts SET visibility = ?, title = ?, updated_at = ? WHERE id = ?").bind(visibility, title, now, id).run();
-			return json(request, partJson({ ...own, visibility, title, updated_at: now }, user));
+			const updated = await env.DB.prepare(`
+				UPDATE parts SET visibility = COALESCE(?, visibility), title = COALESCE(?, title),
+				folder_id = CASE WHEN ? THEN ? ELSE folder_id END, updated_at = ?
+				WHERE id = ? AND owner_id = ? AND deleted_at IS NULL RETURNING *
+			`).bind(b.visibility ?? null, cleanTitle(b.title) || null, Number(b.folderId !== undefined), b.folderId ?? null, now, id, user.id).first<PartRow>();
+			return updated ? json(request, partJson(updated, user)) : fail(request, 404, "This part doesn't exist, or it's private.");
 		}
 		if (method === "DELETE") {
 			// The link stops working at once; the files are removed after 30 days (plan §4).

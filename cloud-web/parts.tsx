@@ -8,10 +8,10 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import './cloud.css';
-import { deletePart, fetchPackage, listParts, me, setVisibility, uploadPackage, type CloudMe, type CloudPart } from '../src/cloud/api';
-import { checkLooseFiles, keyOfPackage, packageFromPpartHtml, packLooseFiles } from '../src/cloud/pack';
-import { fragmentFor } from '../src/codec/codec';
-import { buildHtmlExport, download } from '../src/share/htmlExport';
+import { listParts, me, uploadPackage, type CloudFolder, type CloudMe } from '../src/cloud/api';
+import { checkLooseFiles, fileTypeOf, keyOfPackage, packageFromPpartHtml, packLooseFiles } from '../src/cloud/pack';
+import type { ThumbnailSource } from '../src/cloud/thumbnail';
+import { EntryEditor, FolderPicker, PartsTable, type Editing } from './parts-list';
 import { Header } from './shell';
 
 const GB = 1_000_000_000;
@@ -21,8 +21,6 @@ function formatBytes(n: number): string {
   if (n < GB) return `${(n / 1_000_000).toFixed(n < 10_000_000 ? 1 : 0)} MB`;
   return `${Number((n / GB).toFixed(2))} GB`;
 }
-const formatDate = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-
 /** A .ppart.html (or older .PartView.html) file: any HTML file is read for its package. */
 const isPpart = (f: File) => /\.html?$/i.test(f.name);
 
@@ -35,6 +33,7 @@ function PartsPage() {
   const [flash, setFlash] = useState('');
   const [dropping, setDropping] = useState(false);
   const [pending, setPending] = useState<File[] | null>(null);
+  const [editing, setEditing] = useState<Editing | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const depth = useRef(0);
 
@@ -90,20 +89,11 @@ function PartsPage() {
   }, []);
 
   if (!user) return <Header />;
+  const folders = list?.folders ?? [];
   const used = list?.used ?? user.used;
   const limit = list?.limit ?? user.limit;
   const pct = Math.min(100, Math.round((used / limit) * 100));
   const barWidth = used > 0 ? Math.max(1, Math.min(100, (used / limit) * 100)) : 0;
-
-  const act = async (fn: () => Promise<unknown>, done?: string) => {
-    try {
-      await fn();
-      if (done) setFlash(done);
-      await reload();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  };
 
   return (
     <>
@@ -119,6 +109,9 @@ function PartsPage() {
               <a class="btn primary" href="https://portable.parts/PortableParts.ppart.html">
                 Make a Portable Part
               </a>
+              <button type="button" class="btn outline" disabled={!list} onClick={() => setEditing({ kind: 'folder' })}>
+                New folder
+              </button>
             </div>
             <input
               ref={picker}
@@ -156,8 +149,8 @@ function PartsPage() {
                 : 'Free plan: 1 GB, and each file is deleted 90 days after you upload it. Pro keeps files and holds 25 GB, for $3.99 a month or $36 a year.'}
             </p>
           </section>
-          {list && list.parts.length > 0 ? (
-            <PartsTable parts={list.parts} plan={user.plan} onAct={act} />
+          {list && (list.parts.length > 0 || folders.length > 0) ? (
+            <PartsTable parts={list.parts} folders={folders} plan={user.plan} onEdit={setEditing} />
           ) : list ? (
             <div class="empty">
               <h2>No parts yet</h2>
@@ -169,10 +162,11 @@ function PartsPage() {
       <div class={`drop-veil ${dropping ? 'on' : ''}`} aria-hidden="true">
         Drop to upload
       </div>
-      {pending && (
+      {pending && !editing && (
         <UploadCard
           files={pending}
           user={user}
+          folders={folders}
           onClose={() => setPending(null)}
           onDone={(title) => {
             setPending(null);
@@ -181,100 +175,22 @@ function PartsPage() {
           }}
         />
       )}
+      {editing && (
+        <EntryEditor
+          editing={editing}
+          folders={folders}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            void reload();
+          }}
+        />
+      )}
     </>
   );
 }
 
-function PartsTable({ parts, plan, onAct }: { parts: CloudPart[]; plan: 'free' | 'pro'; onAct: (fn: () => Promise<unknown>, done?: string) => Promise<void> }) {
-  const [copied, setCopied] = useState('');
-  const [downloading, setDownloading] = useState('');
-  const [downloadError, setDownloadError] = useState('');
-
-  const downloadPart = async (part: CloudPart) => {
-    setDownloading(part.id);
-    setDownloadError('');
-    try {
-      const bytes = await fetchPackage(part.id);
-      download(await buildHtmlExport(fragmentFor(bytes), part.title));
-    } catch (err) {
-      setDownloadError(`Couldn't download “${part.title}”. ${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      setDownloading('');
-    }
-  };
-
-  return (
-    <table class="parts">
-      {downloadError && <caption class="error" role="alert">{downloadError}</caption>}
-      <thead>
-        <tr>
-          <th>Part</th>
-          <th>Access</th>
-          <th class="num">Size</th>
-          <th>Updated</th>
-          <th>{plan === 'pro' ? 'Kept' : 'Deleted on'}</th>
-          <th>
-            <span class="sr">Actions</span>
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {parts.map((p) => {
-          const link = `${location.origin}/p/${p.id}`;
-          const flip = p.visibility === 'public' ? 'private' : 'public';
-          return (
-            <tr key={p.id} data-testid="part-row">
-              <td class="title">
-                <a href={`/p/${p.id}`}>{p.title}</a>
-              </td>
-              <td>
-                <span class={`tag ${p.visibility}`}>{p.visibility === 'public' ? 'Public' : 'Private'}</span>
-                {p.encrypted && <span class="tag encrypted">Encrypted</span>}
-              </td>
-              <td class="num" data-label="Size">
-                {formatBytes(p.bytes)}
-              </td>
-              <td data-label="Updated">{formatDate(p.updatedAt)}</td>
-              <td data-label={p.expiresAt ? 'Deleted on' : 'Kept'}>{p.expiresAt ? formatDate(p.expiresAt) : 'While Pro is active'}</td>
-              <td class="actions">
-                <div class="acts">
-                  <button
-                    class="btn small"
-                    type="button"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(link).catch(() => prompt('Copy this link:', link));
-                      setCopied(p.id);
-                      setTimeout(() => setCopied(''), 1500);
-                    }}
-                  >
-                    {copied === p.id ? 'Copied' : 'Copy link'}
-                  </button>
-                  <button class="btn small" type="button" disabled={!!downloading} onClick={() => void downloadPart(p)}>
-                    {downloading === p.id ? 'Downloading…' : 'Download'}
-                  </button>
-                  <button class="btn small" type="button" onClick={() => void onAct(() => setVisibility(p.id, flip))}>
-                    Make {flip}
-                  </button>
-                  <button
-                    class="btn small danger"
-                    type="button"
-                    onClick={() => {
-                      if (confirm(`Delete “${p.title}”? Its link stops working straight away.`)) void onAct(() => deletePart(p.id), 'Part deleted.');
-                    }}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
-
-function UploadCard({ files, user, onClose, onDone }: { files: File[]; user: CloudMe; onClose: () => void; onDone: (title: string) => void }) {
+function UploadCard({ files, user, folders, onClose, onDone }: { files: File[]; user: CloudMe; folders: CloudFolder[]; onClose: () => void; onDone: (title: string) => void }) {
   const pparts = files.filter(isPpart);
   const loose = files.filter((f) => !isPpart(f));
   const problems: string[] = [];
@@ -286,6 +202,7 @@ function UploadCard({ files, user, onClose, onDone }: { files: File[]; user: Clo
 
   const [title, setTitle] = useState(fallbackTitle);
   const [visibility, setVis] = useState<'public' | 'private'>('private');
+  const [folderId, setFolderId] = useState('');
   const [stage, setStage] = useState('');
   const [error, setError] = useState('');
 
@@ -300,6 +217,7 @@ function UploadCard({ files, user, onClose, onDone }: { files: File[]; user: Clo
     try {
       let bytes: Uint8Array;
       let key: string;
+      let sources: ThumbnailSource[];
       let name = title.trim();
       if (single) {
         setStage('Reading the file…');
@@ -308,6 +226,7 @@ function UploadCard({ files, user, onClose, onDone }: { files: File[]; user: Clo
         const info = await keyOfPackage(found.bytes, user.limits);
         bytes = found.bytes;
         key = info.key;
+        sources = info.sources;
         name ||= info.title || found.title || fallbackTitle;
       } else {
         setStage('Packing…');
@@ -315,10 +234,14 @@ function UploadCard({ files, user, onClose, onDone }: { files: File[]; user: Clo
         bytes = packed.bytes;
         key = packed.key;
         name = packed.title;
+        sources = loose.map((file) => ({ name: file.name, type: fileTypeOf(file.name)!, data: file }));
       }
       if (bytes.length > user.maxPart) throw new Error(`This part is ${formatBytes(bytes.length)} packed; parts can be up to ${formatBytes(user.maxPart)} on your plan.`);
+      setStage('Making thumbnail…');
+      const { partThumbnail } = await import('../src/cloud/thumbnail');
+      const thumbnail = await partThumbnail(sources);
       setStage('Uploading…');
-      await uploadPackage(bytes, name, visibility, key);
+      await uploadPackage(bytes, name, visibility, key, { folderId, thumbnail });
       onDone(name);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -351,6 +274,7 @@ function UploadCard({ files, user, onClose, onDone }: { files: File[]; user: Clo
               Title
               <input value={title} maxLength={120} onInput={(e) => setTitle(e.currentTarget.value)} data-testid="upload-title" />
             </label>
+            {folders.length > 0 && <FolderPicker folders={folders} value={folderId} onChange={setFolderId} disabled={!!stage} />}
             <div class="choices" role="radiogroup" aria-label="Who can open it">
               {(
                 [
@@ -367,6 +291,9 @@ function UploadCard({ files, user, onClose, onDone }: { files: File[]; user: Clo
                 </label>
               ))}
             </div>
+            {visibility === 'public' && folders.find((folder) => folder.id === folderId)?.visibility === 'private' && (
+              <p class="hint">This folder is private. Only you can open parts inside it.</p>
+            )}
             {user.plan === 'free' && <p class="hint">Free plan: this part is deleted 90 days after upload.</p>}
           </>
         )}

@@ -7,6 +7,9 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
+import { fileContent, modelContent } from '../store/content';
+import type { StepModel } from '../importers/stepModel';
+import type { ThumbnailSource } from '../cloud/thumbnail';
 import { cloudOrigin, CLOUD_URL } from '../cloud/config';
 import { me, lookup, uploadPackage, CloudError, type CloudMe } from '../cloud/api';
 import { keyOfOpenPart, packOpenPart, fileSizeProblem } from '../cloud/pack';
@@ -145,11 +148,23 @@ function CloudUploadDialog({ me: user, onClose, onDone }: { me: CloudMe; onClose
     try {
       setState({ kind: 'busy', stage: 'Packing…' });
       const view = viewerRef.current?.savedView() ?? null;
-      const packed = await packOpenPart(store.getState(), title || manifestTitle, view);
+      const current = store.getState();
+      const packed = await packOpenPart(current, title || manifestTitle, view);
       if (packed.bytes.length > user.maxPart) throw new CloudError(`This part packs to ${formatBytes(packed.bytes.length)}; parts can be up to ${mb(user.maxPart)} on your plan.`, 413);
-      if (user.used + packed.bytes.length > user.limit) throw new CloudError(`This part (${formatBytes(packed.bytes.length)}) would pass your ${formatBytes(user.limit)} of storage. Delete a part in My parts first.`, 413);
+      if (user.used + packed.bytes.length > user.limit) throw new CloudError(`This part (${formatBytes(packed.bytes.length)}) would pass your ${formatBytes(user.limit)} of storage.`, 413);
+      setState({ kind: 'busy', stage: 'Making thumbnail…' });
+      const sources: ThumbnailSource[] = [];
+      let model: StepModel | undefined;
+      for (const file of current.manifest.files) {
+        const data = fileContent.get(file.id);
+        if (!data || current.loaded[file.id]?.status === 'error') continue;
+        sources.push({ name: file.name, type: file.type, data });
+        if (file.type === 'step') model ??= modelContent.get<StepModel>(file.id);
+      }
+      const { partThumbnail } = await import('../cloud/thumbnail');
+      const thumbnail = await partThumbnail(sources, model);
       setState({ kind: 'busy', stage: 'Uploading…' });
-      const hit = await uploadPackage(packed.bytes, packed.title, visibility, packed.key);
+      const hit = await uploadPackage(packed.bytes, packed.title, visibility, packed.key, { thumbnail });
       setState({ kind: 'done', link: hit.link });
       onDone(hit);
     } catch (err) {
