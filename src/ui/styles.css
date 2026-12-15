@@ -3968,6 +3968,23 @@ html.gloves .section-row .btn {
 .cloud-btn.in-cloud {
   color: var(--accent);
 }
+/* Autosave status for the owner's Cloud part (owner, 2026-12-15): a status, not a button. */
+.cloud-save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch);
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.cloud-save-status.pending {
+  color: var(--warn);
+}
+.cloud-btn.cloud-save-error {
+  color: var(--err);
+  border-color: var(--err);
+}
 .cloud-access {
   display: grid;
   gap: 8px;

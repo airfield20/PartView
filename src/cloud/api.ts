@@ -136,8 +136,10 @@ export function uploadPackage(bytes: Uint8Array, title: string, visibility: 'pub
 }
 
 /** Save edits under the same link: a new version becomes current (owner, 2026-12-15). */
-export function savePartVersion(id: string, bytes: Uint8Array, contentKey: string, thumbnail?: Blob | null): Promise<{ id: string; version: number; link: string }> {
+export function savePartVersion(id: string, bytes: Uint8Array, contentKey: string, thumbnail?: Blob | null, session?: string): Promise<{ id: string; version: number; link: string }> {
   const headers = new Headers({ 'X-Content-Key': contentKey });
+  // Saves from one editing session update that session's version (autosave).
+  if (session) headers.set('X-Save-Session', session);
   let body: BodyInit = bytes as BodyInit;
   if (thumbnail) {
     const form = new FormData();

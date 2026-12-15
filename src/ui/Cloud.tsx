@@ -73,55 +73,92 @@ async function thumbnailOf(state: State): Promise<Blob | null> {
 /** What a save would store, to tell whether there are unsaved edits. */
 const signature = (state: State) => manifestJson(state.manifest);
 
+/** Autosave waits this long after the last edit (owner, 2026-12-15). */
+const AUTOSAVE_DELAY = 10_000;
+/** One editing session per page load: its saves update one version, so history keeps a version per session. */
+const SAVE_SESSION = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2);
+
 /**
- * Save to Cloud (owner, 2026-12-15): the owner's Cloud part, open in Author mode, saves its edits as a
- * new version under the same link. Enabled once something changed; leaving with unsaved edits asks first.
- * A project's branding shown over the part isn't saved into it, so moving the part out of the project
- * still brings back its own.
+ * Autosave (owner, 2026-12-15): the owner's Cloud part, open in Author mode, saves its edits under the
+ * same link 10 seconds after the last edit, and when the tab is hidden. The status shows Unsaved changes,
+ * Saving… or Saved; a failed save offers Retry. Leaving with unsaved edits asks first. A project's branding
+ * shown over the part isn't saved into it, so moving the part out of the project still brings back its own.
  */
-function SaveToCloud({ id }: { id: string }) {
+function AutoSave({ id }: { id: string }) {
   const manifest = useStore((s) => s.manifest);
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const thumbnailSent = useRef(false);
+  const saving = useRef(false);
   // The first fully loaded state is what's stored.
   useEffect(() => {
     if (saved === null) setSaved(signature(store.getState()));
   }, [saved]);
   const dirty = saved !== null && signature(store.getState()) !== saved;
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
 
   const save = async () => {
+    if (saving.current) return;
+    saving.current = true;
     setBusy(true);
-    setMessage('');
+    setError('');
     try {
       let state = store.getState();
+      const sent = signature(state);
       const open = openCloudPart();
       if (open?.projectBrand && state.manifest.brand === open.projectBrand) state = { ...state, manifest: { ...state.manifest, brand: open.ownBrand } };
       const packed = await packOpenPart(state, state.manifest.title, viewerRef.current?.savedView() ?? null, null);
-      const thumbnail = await thumbnailOf(state);
-      await savePartVersion(id, packed.bytes, packed.key, thumbnail);
-      setSaved(signature(store.getState()));
-      setMessage('Saved');
+      // The thumbnail shows the model or a print, which edits rarely change: once per session is enough.
+      const thumbnail = thumbnailSent.current ? null : await thumbnailOf(state);
+      await savePartVersion(id, packed.bytes, packed.key, thumbnail, SAVE_SESSION);
+      thumbnailSent.current = true;
+      setSaved(sent);
       void refreshCloud();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : String(err));
+      setError(err instanceof Error ? err.message : String(err));
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };
-  void manifest; // re-render on every edit, so dirty stays current
-  const label = busy ? 'Saving…' : dirty ? 'Save to Cloud' : 'Saved';
+
+  // Save 10 seconds after the last edit (each edit restarts the wait); after a failure, try again in 30 seconds.
+  useEffect(() => {
+    if (!dirty || busy) return;
+    const t = setTimeout(() => void save(), error ? 30_000 : AUTOSAVE_DELAY);
+    return () => clearTimeout(t);
+  }, [manifest, dirty, busy, error]);
+  // Save at once when the tab is hidden (switching apps on a phone, closing the laptop). Always listening,
+  // and reading the store then, so an edit made just before switching away is saved too.
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
+  useEffect(() => {
+    const now = () => {
+      if (document.visibilityState === 'hidden' && savedRef.current !== null && signature(store.getState()) !== savedRef.current) void save();
+    };
+    document.addEventListener('visibilitychange', now);
+    return () => document.removeEventListener('visibilitychange', now);
+  }, []);
+  useEffect(() => {
+    if (!dirty && !busy) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty, busy]);
+
+  if (error) {
+    return (
+      <button type="button" class="btn cloud-btn cloud-save-error" onClick={() => void save()} data-testid="cloud-save" title={'Not saved: ' + error}>
+        <CloudIcon /> <span class="btn-label">Not saved · Retry</span>
+      </button>
+    );
+  }
+  const label = busy ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved';
   return (
-    <button type="button" class="btn cloud-btn" disabled={busy || !dirty} onClick={() => void save()} data-testid="cloud-save"
-      title={message && message !== 'Saved' ? message : dirty ? 'Save your edits to this part, under the same link' : 'All edits are saved to your Cloud'}>
+    <span class={'cloud-btn cloud-save-status' + (dirty || busy ? ' pending' : '')} role="status" data-testid="cloud-save"
+      title={dirty || busy ? 'Your edits save to this part automatically' : 'All edits are saved to your Cloud'}>
       <CloudIcon done={!dirty && !busy} /> <span class="btn-label">{label}</span>
-    </button>
+    </span>
   );
 }
 
@@ -170,7 +207,7 @@ export function CloudButton() {
       />
     ) : null;
   // The owner's own Cloud part in Author mode saves back to the same link.
-  if (signedIn && ready && cloudPart?.mine && mode === 'author') return <SaveToCloud id={cloudPart.id} />;
+  if (signedIn && ready && cloudPart?.mine && mode === 'author') return <AutoSave id={cloudPart.id} />;
   if (!signedIn || !ready || found === 'checking') return dialog;
   if (found) {
     return (

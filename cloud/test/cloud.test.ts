@@ -8,6 +8,7 @@ import m3 from "../migrations/0003_content_key.sql?raw";
 import m4 from "../migrations/0004_folders.sql?raw";
 import m5 from "../migrations/0005_part_thumbnails.sql?raw";
 import m6 from "../migrations/0006_branding.sql?raw";
+import m7 from "../migrations/0007_version_session.sql?raw";
 
 const ORIGIN = "https://cloud.portable.parts";
 const STAGING = "https://cloud-staging.portable.parts";
@@ -39,7 +40,7 @@ const upload = (cookie: string, bytes: Uint8Array, headers: Record<string, strin
 	call("/api/parts", { method: "POST", body: bytes, cookie, origin, headers: { "Content-Type": "application/octet-stream", "X-Title": encodeURIComponent("Flange <rev B>"), ...headers } });
 
 beforeAll(async () => {
-	for (const sql of [m1, m2, m3, m4, m5, m6]) {
+	for (const sql of [m1, m2, m3, m4, m5, m6, m7]) {
 		const statements = sql.replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean);
 		await env.DB.batch(statements.map((s) => env.DB.prepare(s)));
 	}
@@ -407,6 +408,27 @@ describe("saved versions and cleanup", () => {
 		const me = (await (await call("/api/me", { cookie: owner })).json()) as { used: number };
 		expect(me.used).toBe(100 + [4, 5, 6, 7, 8, 9, 10, 11, 12, 13].reduce((a, i) => a + 100 + i, 0));
 		vi.restoreAllMocks();
+	});
+
+	it("autosaves from one editing session update that session's version; a new session starts a new one", async () => {
+		const owner = await signup("autosaver");
+		await env.DB.prepare("UPDATE users SET plan = 'pro' WHERE username = 'autosaver'").run();
+		const { id } = await (await upload(owner, fakePackage(100))).json<{ id: string }>();
+		const save = (bytes: Uint8Array, session: string) =>
+			call(`/api/parts/${id}`, { method: "PUT", body: bytes, cookie: owner, headers: { "Content-Type": "application/octet-stream", "X-Save-Session": session } });
+		expect(await (await save(fakePackage(200), "session-aaaa")).json()).toMatchObject({ version: 2 });
+		expect(await (await save(fakePackage(300), "session-aaaa")).json()).toMatchObject({ version: 2 });
+		expect(await (await save(fakePackage(400), "session-aaaa")).json()).toMatchObject({ version: 2 });
+		expect((await (await call(`/api/parts/${id}/package`, { cookie: owner })).arrayBuffer()).byteLength).toBe(400);
+		expect((await versions(id, owner)).versions.map((v) => v.n)).toEqual([2, 1]);
+		expect(await objects(id)).toEqual([`parts/${id}/v1.ppart`, `parts/${id}/v2.ppart`]);
+		// Storage counts the version's latest size only.
+		expect(((await (await call("/api/me", { cookie: owner })).json()) as { used: number }).used).toBe(500);
+		// A new session (the part opened again to edit) starts a new version.
+		expect(await (await save(fakePackage(500), "session-bbbb")).json()).toMatchObject({ version: 3 });
+		// A version kept permanently is never changed in place.
+		await call(`/api/parts/${id}/versions/3/keep`, { method: "POST", cookie: owner, headers: { "Content-Type": "application/json" }, body: '{"keep":true}' });
+		expect(await (await save(fakePackage(600), "session-bbbb")).json()).toMatchObject({ version: 4 });
 	});
 
 	it("the daily cleanup removes expired parts and parts deleted over 30 days ago", async () => {

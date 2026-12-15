@@ -1145,3 +1145,11 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - **Tab title:** a Cloud part names the tab "Project - Part", or the part's name outside a project (`cloudTabTitle`). The standalone app keeps "3D Model … View - <name>".
 - Not covered yet: a restored version keeps the latest thumbnail; renaming a project doesn't change its parts' links (previews).
 - Tests: Worker 20 (save, free/Pro retention, keep, restore, storage use, cleanup); Cloud e2e on desktop and phone, including the save flow and tab title; app title tests.
+
+## Autosave for Cloud parts (owner, 2026-12-15)
+
+- Replaces the Save to Cloud button. The owner's Cloud part in Author mode saves 10 seconds after the last edit (each edit restarts the wait) and at once when the tab is hidden; a failed save shows "Not saved · Retry" and tries again after 30 seconds; leaving with unsaved edits or a save in progress asks first. The header shows a status: Unsaved changes, Saving…, Saved (icon only on phones).
+- Each page load is one editing session (`X-Save-Session`, a random id). The Worker updates the current version in place when it came from the same session and isn't kept permanently; otherwise it starts a new version. So the history holds one version per editing session (migration 0007 adds `versions.session`).
+- The thumbnail is sent with the first save of a session only.
+- Owner's reasons weighed: each save re-uploads the whole package (slow for large parts on a phone); sessions keep Pro's 10 versions meaningful; people with the link see the latest save.
+- Tests: Worker 21 (in-place updates per session, new session, kept versions untouched); Cloud e2e desktop and phone (timer save, hidden-tab save, same session, thumbnail once).

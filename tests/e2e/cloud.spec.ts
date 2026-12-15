@@ -104,7 +104,7 @@ test('a Cloud part shares its edits and exports a self-contained offline viewer'
   }
 });
 
-test('the owner saves edits to a Cloud part under the same link; the tab reads Project - Part', async ({ page, context }) => {
+test('the owner\'s edits to a Cloud part autosave under the same link; the tab reads Project - Part', async ({ page, context }) => {
   const site = resolve('dist-cloud-site');
   test.skip(!existsSync(resolve(site, 'viewer.html')), 'Build the Cloud screens with npm run build:cloud first.');
   test.setTimeout(90_000);
@@ -131,14 +131,23 @@ test('the owner saves edits to a Cloud part under the same link; the tab reads P
   await openApp(page, `${origin}/p/${PART_ID}?author`);
   await expect(page.getByTestId('file-detected')).toBeVisible();
   await expect(page).toHaveTitle('Gearbox - Housing');
-  const save = page.getByTestId('cloud-save');
-  await expect(save).toHaveText(/Saved/);
-  await expect(save).toBeDisabled();
+  const status = page.getByTestId('cloud-save');
+  await expect(status).toHaveText(/Saved/);
+  // An edit autosaves 10 seconds later.
   await page.evaluate(() => (window as any).__csvStore.dispatch({ type: 'notepad/set', text: 'Deburr all edges.' }));
-  await expect(save).toHaveText(/Save to Cloud/);
-  await save.click();
-  await expect(save).toHaveText(/Saved/);
+  await expect(status).toHaveText(/Unsaved changes/);
+  await expect(status).toHaveText(/Saved/, { timeout: 20_000 });
   expect(saves).toHaveLength(1);
+  // Hiding the tab saves at once, in the same editing session, without another thumbnail.
+  await page.evaluate(() => (window as any).__csvStore.dispatch({ type: 'notepad/set', text: 'Deburr all edges. Break sharp corners.' }));
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(() => saves.length, { timeout: 5_000 }).toBe(2);
+  expect(saves[1].headers['x-save-session']).toBe(saves[0].headers['x-save-session']);
+  expect(saves[0].headers['x-save-session']).toMatch(/^[0-9A-Za-z-]{8,64}$/);
+  expect(saves[1].headers['content-type']).toBe('application/octet-stream');
   const form = await new Response(new Uint8Array(saves[0].body), { headers: { 'Content-Type': saves[0].headers['content-type'] } }).formData();
   const bytes = new Uint8Array(await (form.get('package') as File).arrayBuffer());
   const container = brotliDecompressSync(bytes.subarray(2));

@@ -198,8 +198,8 @@ async function handle(request: Request): Promise<Response> {
 
 	if (method === "OPTIONS") {
 		const h = baseHeaders(request, {
-			"Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
-			"Access-Control-Allow-Headers": "Content-Type, X-Title, X-Visibility, X-Content-Key, X-Folder-Id",
+			"Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+			"Access-Control-Allow-Headers": "Content-Type, X-Title, X-Visibility, X-Content-Key, X-Folder-Id, X-Save-Session",
 			"Access-Control-Max-Age": "600",
 		});
 		return new Response(null, { status: 204, headers: h });
@@ -478,16 +478,26 @@ async function saveVersion(request: Request, url: URL, part: PartRow, user: User
 	const read = await readUpload(request, user);
 	if (read instanceof Response) return read;
 	const { bytes, thumbnail } = read;
-	const last = await env.DB.prepare("SELECT COALESCE(MAX(n), 0) AS n FROM versions WHERE part_id = ?").bind(part.id).first<{ n: number }>();
-	const n = (last?.n ?? 0) + 1;
+	// Autosave (owner, 2026-12-15): saves from the same editing session update that session's version
+	// in place, so the history keeps one version per session. A version kept permanently is never changed.
+	const sessionHeader = request.headers.get("X-Save-Session") ?? "";
+	const session = /^[0-9A-Za-z-]{8,64}$/.test(sessionHeader) ? sessionHeader : null;
+	const current = session
+		? await env.DB.prepare("SELECT n, r2_key FROM versions WHERE part_id = ? AND n = ? AND session = ? AND pinned = 0").bind(part.id, part.current_version, session).first<{ n: number; r2_key: string }>()
+		: null;
+	const last = current ? null : await env.DB.prepare("SELECT COALESCE(MAX(n), 0) AS n FROM versions WHERE part_id = ?").bind(part.id).first<{ n: number }>();
+	const n = current ? current.n : (last?.n ?? 0) + 1;
 	const now = Date.now();
-	const r2Key = `parts/${part.id}/v${n}.ppart`;
+	const r2Key = current ? current.r2_key : `parts/${part.id}/v${n}.ppart`;
 	const encrypted = bytes[1] & 0x10 ? 1 : 0;
 	const keyHeader = request.headers.get("X-Content-Key") ?? "";
 	const contentKey = /^[0-9a-f]{64}$/.test(keyHeader) ? keyHeader : null;
 	await env.FILES.put(r2Key, bytes, { httpMetadata: { contentType: "application/octet-stream" } });
+	const sha = await sha256Hex(bytes);
 	const writes = [
-		env.DB.prepare("INSERT INTO versions (part_id, n, r2_key, bytes, sha256, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(part.id, n, r2Key, bytes.length, await sha256Hex(bytes), now),
+		current
+			? env.DB.prepare("UPDATE versions SET bytes = ?, sha256 = ?, created_at = ? WHERE part_id = ? AND n = ?").bind(bytes.length, sha, now, part.id, n)
+			: env.DB.prepare("INSERT INTO versions (part_id, n, r2_key, bytes, sha256, created_at, session) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(part.id, n, r2Key, bytes.length, sha, now, session),
 		env.DB.prepare("UPDATE parts SET current_version = ?, bytes = ?, encrypted = ?, content_key = COALESCE(?, content_key), updated_at = ? WHERE id = ? AND owner_id = ?")
 			.bind(n, bytes.length, encrypted, contentKey, now, part.id, user.id),
 	];
@@ -497,10 +507,10 @@ async function saveVersion(request: Request, url: URL, part: PartRow, user: User
 	try {
 		await env.DB.batch(writes);
 	} catch (err) {
-		await env.FILES.delete(r2Key).catch(() => undefined);
+		if (!current) await env.FILES.delete(r2Key).catch(() => undefined);
 		throw err;
 	}
-	await pruneVersions(env.DB, env.FILES, part.id, PLANS[user.plan].versions);
+	if (!current) await pruneVersions(env.DB, env.FILES, part.id, PLANS[user.plan].versions);
 	return json(request, { id: part.id, version: n, link: shareLink(url.origin, part.id, now) });
 }
 
