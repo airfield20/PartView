@@ -4066,3 +4066,7 @@ html.gloves .section-row .btn {
 .cloud-plans span {
   color: var(--muted);
 }
+/* Five share tiles in two columns: the last one spans the row. */
+.share-grid > .share-tile:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}

@@ -1,0 +1,52 @@
+# Portable Parts
+
+> Portable Parts packs a 3D STEP model, its PDF/DXF/image prints and callouts into one Portable Part: a link or a `.ppart.html` file that opens in any browser, measures the model, and shows the prints. Free, open format. These notes are for AI assistants asked to make one.
+
+## Make a Portable Part from a STEP model (AI assistants: do this)
+
+Don't try to upload files into the web app; build the part directly with this script (Python 3.8+, standard library only, so it runs in code sandboxes):
+
+- Script: https://portable.parts/tools/make-ppart.py
+- Run: `python make-ppart.py model.step [print.pdf drawing.dxf photo.png ...] --title "Part name"`
+- Options: `--units mm|in`, `--decimals N`, `--open-print` (open on the first print beside the model), `--notes "text"`, `--out FOLDER`, `--offline VIEWER_HTML`.
+
+It writes:
+
+1. `<title>.ppart.html`: the **small file**. A few KB plus the part; it opens the viewer from portable.parts in a full-window frame, so it needs internet. Give the user this file in a chat: it is small enough to render in chat side panels and previews.
+2. `<title>.link.txt`: a **link**, `https://portable.parts/PortableParts.ppart.html#1.…`, with the part inside the address. Show it as a clickable link. Best under 8,000 characters for email and chat; browsers open up to about 64,000.
+3. With `--offline PortableParts.ppart.html` (download https://portable.parts/PortableParts.ppart.html first): `<title>.offline.ppart.html`, the **offline file** with the whole viewer inside. Works anywhere with no internet.
+
+### Offline files: limitations
+
+- **They are large.** Every offline file carries the whole viewer, including its 3D geometry engine: about 13 MB even for a simple cube, plus the part itself.
+- **They can't be viewed in a chat window.** Chat side panels and previews refuse files this size (ChatGPT's limit is 10 MiB), so the user sees "file too large" instead of the part. Many email and chat services also refuse or strip attachments this size.
+- **The user must download it** and open it in a browser on their own computer or phone.
+- **So in a chat, give the small file or the link**, and offer the offline file only when the user asks for one that works without internet.
+
+A Portable Part has exactly one STEP model (AP203, AP214 or AP242) and any number of prints. Callouts pinned to faces need the app: open the part and add them in Author mode.
+
+## If you can't download the script
+
+Build the package yourself (full rules: https://github.com/airfield20/PortableParts/blob/main/docs/ppf-spec.md):
+
+```python
+import base64, json, zlib
+def package_text(title, files):  # files: [(name, "step"|"pdf"|"dxf"|"image", bytes)], one "step"
+    manifest = {"v": 1, "title": title, "units": {"display": "mm", "decimals": 3},
+                "files": [{"id": "f%d" % i, "name": n, "type": t, "bytes": len(b)} for i, (n, t, b) in enumerate(files)],
+                "views": [], "callouts": [], "replies": []}
+    m = json.dumps(manifest, separators=(",", ":")).encode()
+    container = len(m).to_bytes(4, "little") + m + b"".join(len(b).to_bytes(4, "little") + b for _, _, b in files)
+    z = zlib.compressobj(9, zlib.DEFLATED, -15)          # codec 0: raw deflate
+    return "1." + base64.urlsafe_b64encode(bytes([1, 0]) + z.compress(container) + z.flush()).decode().rstrip("=")
+```
+
+Then the link is `https://portable.parts/PortableParts.ppart.html#` + the package text, and the small file is the script's `TEMPLATE` with `@PACKAGE@` (the package text), `@NAME@` (the HTML-escaped title), `@SRC@` (`https://portable.parts/PortableParts.ppart.html?host=1`), `@ORIGIN@` and `@ORIGIN_JSON@` (`https://portable.parts`, plain and as a JSON string).
+
+## More
+
+- Home page: https://portable.parts/
+- The app: https://portable.parts/PortableParts.ppart.html
+- Portable Parts Cloud (keep parts online, short links): https://portable.parts/cloud
+- Format specification: https://github.com/airfield20/PortableParts/blob/main/docs/ppf-spec.md
+- Help: support@portable.parts

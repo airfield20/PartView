@@ -15,6 +15,7 @@ import { AI_CHANNEL, fitChannel, fitChannels, preselect, shortfallBytes, type Ch
 import { copyLink, copyText, markdownLink } from '../share/clipboard';
 import { embedCode, embedSrc } from '../share/embed';
 import { buildHtmlExport, download } from '../share/htmlExport';
+import { buildSmallExport } from '../share/smallExport';
 import type { Viewer } from '../viewer/viewer';
 import { formatBytes, formatInt } from './format';
 import { CloudAdvert } from './Cloud';
@@ -142,10 +143,13 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
       if (status.kind !== 'ready' || exporting) return;
       setExporting(true);
       try {
-        const file = await buildHtmlExport(status.result.fragment, shownTitle);
+        const small = ch.id === 'small';
+        const file = small ? buildSmallExport(status.result.fragment, shownTitle) : await buildHtmlExport(status.result.fragment, shownTitle);
         download(file);
         flash(
-          linked.length && !pack
+          small
+            ? `Saved ${file.name} (${formatBytes(file.blob.size)}). It opens the viewer from portable.parts, so it needs internet. Use the HTML file for a copy that works offline.`
+            : linked.length && !pack
             ? `Saved ${file.name} (${formatBytes(file.blob.size)}). It loads ${linked.length === 1 ? 'its linked file' : `its ${linked.length} linked files`} from their links: put it where those links work (for links like "${linked[0].url}", in the same folder as the files on your server).`
             : `Saved ${file.name} (${formatBytes(file.blob.size)}). Attach it to an email or put it on a shared drive: it opens in any browser, even offline.`,
         );
@@ -222,7 +226,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
                   {fits.map((f) => {
                     // With linked files left as links, the HTML file needs them nearby: not "offline" (M13).
                     const fit = f.channel.id === 'html' && linked.length > 0 && !pack ? { ...f, channel: { ...f.channel, output: 'Small; loads the linked files' } } : f;
-                    return <ShareTile key={f.channel.id} fit={fit} recommended={preselect(fits) === f.channel.id} busy={f.channel.id === 'html' && exporting} onShare={share} />;
+                    return <ShareTile key={f.channel.id} fit={fit} recommended={preselect(fits) === f.channel.id} busy={(f.channel.id === 'html' || f.channel.id === 'small') && exporting} onShare={share} />;
                   })}
                 </div>
                 <AiButton fit={fitChannel(AI_CHANNEL, url.length)} onShare={share} />
@@ -280,6 +284,7 @@ function Breakdown({ result }: { result: EncodeResult }) {
 const ICONS: Record<string, string> = {
   chat: 'M4 5h16v11H8l-4 4V5Zm4 5h8M8 13h5',
   html: 'M14 3H6v18h12V7l-4-4Zm0 0v4h4M9.5 12.5 7.5 14.5l2 2M14.5 12.5l2 2-2 2',
+  small: 'M14 3H6v18h12V7l-4-4Zm0 0v4h4M9 15.5a3 3 0 1 0 6 0 3 3 0 0 0-6 0Zm0 0h6M12 12.5c.9.8 1.3 1.8 1.3 3s-.4 2.2-1.3 3c-.9-.8-1.3-1.8-1.3-3s.4-2.2 1.3-3Z',
   email: 'M3 6h18v12H3V6Zm0 0 9 7 9-7',
   web: 'M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0Zm0 0h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9Z',
   ai: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3ZM18 15l.9 2.1 2.1.9-2.1.9L18 21l-.9-2.1-2.1-.9 2.1-.9L18 15Z',

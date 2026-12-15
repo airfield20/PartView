@@ -1200,3 +1200,12 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - My parts: a red warning above everything (first on phones too) when any part expires within 7 days: how many, why, each part with its date ("tomorrow", "in 5 days"), and **Download it** (the part's file) or **Download these N** (a zip, "Portable Parts - parts due for deletion.zip"). Those rows' Deleted on dates are red with the countdown on a second line.
 - The landing page's 90-day answer mentions the warning.
 - Tests: Cloud e2e desktop and phone (warning text, red date, the download's file name).
+
+## Small HTML file, and making Portable Parts from AI assistants (owner, 2026-12-15)
+
+- Why: ChatGPT made a correct `.ppart.html`, but its side panel won't preview files over 10 MiB, and the offline file is about 13 MB because the viewer (with OpenCascade) is inside. The owner wanted a choice: the offline file, or a lightweight file that uses portable.parts for the viewer.
+- **Small HTML file** (Share panel tile beside HTML file; `src/share/smallExport.ts`): the package block plus a full-window frame of `https://portable.parts/PortableParts.ppart.html?host=1`. The viewer (`src/boot/host.ts`) posts `ppart:ready` to its parent; the page answers with `ppart:package` (postMessage to portable.parts only), and also sends it on the frame's `load`. The viewer accepts only the first package and only from its parent; it never touches a server. Without internet the cover explains after 20 seconds. Spec §6.1.
+- Gotchas found on the way: a `hidden` frame gets no animation frames, so the viewer listens at startup and the frame stays laid out under the cover; `finalize-single` refuses `<!--` inside the app's script.
+- **For AI assistants:** `portable.parts/llms.txt` tells them to build the part with `portable.parts/tools/make-ppart.py` (standard-library Python, raw deflate codec 0) instead of uploading into the app. It writes the small file, a link, and with `--offline` the full file.
+- Tests: unit (small file escaping and refusal; the script's small file is byte-identical to the app's; its package unpacks to the exact STEP and PDF); e2e desktop and phone (Share → Small HTML file opens in its frame from a file:// page; the script's link, small file and offline file each open the part in View mode).
+- Not verified: whether ChatGPT's or Claude's side panels allow the framed portable.parts page. If they block frames, the link still works.

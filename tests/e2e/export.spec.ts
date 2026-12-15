@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { BrowserContext, Page } from '@playwright/test';
-import { appLongTasks, expect, findPick, openApp, openStep, settle, targets, test } from './fixtures';
+import { appLongTasks, expect, findPick, openApp, openStep, settle, SINGLE_FILE_URL, targets, test } from './fixtures';
 
 /** Export the open part from the share panel; returns the saved file's path. */
 async function exportHtml(page: Page, testInfo: { outputPath: (n: string) => string }): Promise<string> {
@@ -88,3 +88,62 @@ for (const target of targets) {
     });
   });
 }
+
+test('a small HTML file opens the part in the viewer from portable.parts', async ({ page, context }, testInfo) => {
+  test.setTimeout(120_000);
+  await openApp(page, targets[0].url());
+  await openStep(page, 'cube_hole_AP214IS.step');
+  await page.getByTestId('share-open').click();
+  await expect(page.getByTestId('share-summary')).toBeVisible({ timeout: 30_000 });
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByTestId('share-small').click()]);
+  const path = testInfo.outputPath(dl.suggestedFilename());
+  await dl.saveAs(path);
+  await expect(page.getByTestId('share-copied')).toContainText('needs internet');
+  const html = readFileSync(path, 'utf8');
+  expect(dl.suggestedFilename()).toMatch(/\.ppart\.html$/);
+  expect(html.length).toBeLessThan(100_000); // the part plus a few KB, against about 13 MB for the offline file
+  expect(html).toMatch(/<script type="application\/octet-stream" id="pkg">1\.[A-Za-z0-9_-]+<\/script>/);
+  expect(html).toContain('src="https://portable.parts/PortableParts.ppart.html?host=1"');
+
+  // portable.parts, served from the local build: the frame's viewer gets the part from the file around it.
+  await context.route('https://portable.parts/PortableParts.ppart.html*', (route) => route.fulfill({ path: 'site/PortableParts.ppart.html', contentType: 'text/html' }));
+  const small = await context.newPage();
+  await small.goto(`file://${path}`);
+  await expect.poll(() => small.frames().find((f) => f.url().startsWith('https://portable.parts/'))?.evaluate(() => (globalThis as any).__csvViewer?.stats().kind).catch(() => null), { timeout: 60_000 }).toBe('model');
+  const viewer = small.frames().find((f) => f.url().startsWith('https://portable.parts/'))!;
+  expect(await viewer.evaluate(() => (globalThis as any).__csvStore.getState().mode)).toBe('view');
+  await expect(small.locator('#viewer')).toBeVisible();
+  await expect(small.locator('#wait')).toBeHidden();
+});
+
+test('make-ppart.py (for AI agents): its link, small file and offline file all open the part', async ({ page, context }, testInfo) => {
+  test.setTimeout(180_000);
+  const out = testInfo.outputPath('made');
+  const { mkdirSync } = await import('node:fs');
+  const { execFileSync } = await import('node:child_process');
+  mkdirSync(out, { recursive: true });
+  execFileSync('python3', ['-I', 'site-src/tools/make-ppart.py', 'test-files/cube_hole_AP214IS.step', 'test-files/prints/flange_drawing.pdf', '--title', 'Agent cube', '--offline', 'site/PortableParts.ppart.html', '--out', out]);
+  const opened = async (frame: { evaluate: Page['evaluate'] }) => {
+    await expect.poll(() => frame.evaluate(() => (globalThis as any).__csvViewer?.stats().kind).catch(() => null), { timeout: 60_000 }).toBe('model');
+    return frame.evaluate(() => { const s = (globalThis as any).__csvStore.getState(); return { title: s.manifest.title, files: s.manifest.files.map((f: { type: string }) => f.type), mode: s.mode }; });
+  };
+  const want = { title: 'Agent cube', files: ['step', 'pdf'], mode: 'view' };
+
+  // The link, on the local copy of portable.parts.
+  const link = readFileSync(`${out}/Agent cube.link.txt`, 'utf8').trim().replace('https://portable.parts/PortableParts.ppart.html', SINGLE_FILE_URL);
+  await openApp(page, link);
+  expect(await opened(page)).toEqual(want);
+
+  // The small file, with portable.parts served from the local build.
+  await context.route('https://portable.parts/PortableParts.ppart.html*', (route) => route.fulfill({ path: 'site/PortableParts.ppart.html', contentType: 'text/html' }));
+  const small = await context.newPage();
+  await small.goto(`file://${out}/Agent cube.ppart.html`);
+  await expect.poll(() => small.frames().some((f) => f.url().startsWith('https://portable.parts/')), { timeout: 30_000 }).toBe(true);
+  expect(await opened(small.frames().find((f) => f.url().startsWith('https://portable.parts/'))!)).toEqual(want);
+
+  // The offline file, with the network off.
+  await context.setOffline(true);
+  const offline = await context.newPage();
+  await offline.goto(`file://${out}/Agent cube.offline.ppart.html`);
+  expect(await opened(offline)).toEqual(want);
+});

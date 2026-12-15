@@ -48,8 +48,8 @@ for (const target of targets) {
       await expect(page.getByTestId('share-html')).toHaveAttribute('data-recommended', 'no');
       await expect(page.getByTestId('share-ai')).toBeEnabled();
       await expect(page.getByTestId('share-qr')).toHaveCount(0);
-      // Order: Teams or Slack, HTML file, Email, Embed in a web page.
-      expect(await page.locator('.share-tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))).toEqual(['share-chat', 'share-html', 'share-email', 'share-web']);
+      // Order: Teams or Slack, HTML file, Small HTML file (owner, 2026-12-15), Email, Embed in a web page.
+      expect(await page.locator('.share-tile').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))).toEqual(['share-chat', 'share-html', 'share-small', 'share-email', 'share-web']);
       if (target.name === 'single-file') await expect(page.getByTestId('share-file-url')).toBeVisible();
       await expect(page.getByTestId('share-breakdown')).toContainText('cube_hole_AP214IS.step');
       await page.getByTestId('share-close').click();
