@@ -78,6 +78,9 @@ export interface Manifest {
   showcase?: boolean;
   /** Reserved for M10 (replies). */
   replies?: unknown[];
+  /** A copy downloaded from Portable Parts Cloud: the part's link and the stored version's SHA-256, so the
+   *  copy can tell when the Cloud has a newer version (owner, 2026-12-15). */
+  cloud?: { url: string; sha: string };
 }
 
 /**
@@ -141,6 +144,8 @@ export interface Notice {
   text: string;
   /** Close by itself after this many ms (for messages also shown elsewhere, e.g. in the file list). */
   ttlMs?: number;
+  /** A link shown after the text. */
+  link?: { href: string; label: string };
 }
 
 export interface PickResult {

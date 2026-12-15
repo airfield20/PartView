@@ -6,6 +6,7 @@
  * - off our sites the app never contacts the cloud.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { brotliDecompressSync, deflateRawSync } from 'node:zlib';
@@ -156,6 +157,76 @@ test('the owner\'s edits to a Cloud part autosave under the same link; the tab r
   // The project's branding is shown, not saved into the part.
   expect(manifest.brand?.title).not.toBe('Gearbox Co');
   expect((form.get('thumbnail') as File).type).toBe('image/jpeg');
+});
+
+test('My parts searches and sorts, downloads all parts as a zip, and deletes the account', async ({ page, context }, testInfo) => {
+  const site = resolve('dist-cloud-site');
+  test.skip(!existsSync(resolve(site, 'viewer.html')), 'Build the Cloud screens with npm run build:cloud first.');
+  test.setTimeout(120_000);
+  const origin = 'https://cloud.portable.parts';
+  const cube = Buffer.from(readFileSync(resolve(TEST_FILES, 'golden/v1-brotli-cube.txt'), 'utf8').trim().slice(2), 'base64url');
+  const id = (n: number) => String(n).padStart(22, 'P');
+  const folders = [{ id: 'F'.repeat(22), title: 'Gearbox', brand: null }];
+  const parts = [
+    { id: id(1), title: 'Housing', visibility: 'private', mine: true, bytes: 3000, updatedAt: 3, folderId: folders[0].id },
+    { id: id(2), title: 'Bracket', visibility: 'public', mine: true, bytes: 9000, updatedAt: 2, folderId: null },
+    { id: id(3), title: 'Axle', visibility: 'public', mine: true, bytes: 1000, updatedAt: 1, folderId: null },
+  ];
+  let deleted = false;
+  await context.route(`${origin}/**`, (route) => {
+    const req = route.request();
+    const { pathname } = new URL(req.url());
+    if (pathname === '/api/me' && req.method() === 'DELETE') {
+      const { password } = JSON.parse(req.postData() ?? '{}');
+      if (password !== 'right-password') return route.fulfill({ status: 403, json: { error: "That password isn't right." } });
+      deleted = true;
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (pathname === '/api/me') return route.fulfill({ json: { signedIn: true, username: 'ana', plan: 'free', used: 13000, limit: 1e9, maxPart: 5e7, limits: { step: 5e7, pdf: 2.5e7, dxf: 2.5e7, image: 1e7 }, brand: null } });
+    if (pathname === '/api/parts') return route.fulfill({ json: { parts, folders, used: 13000, limit: 1e9 } });
+    const m = /^\/api\/parts\/(\w{22})(\/package)?$/.exec(pathname);
+    if (m && m[2]) return route.fulfill({ body: cube });
+    if (m) return route.fulfill({ json: { ...parts.find((p) => p.id === m[1]), sha: 'c'.repeat(64) } });
+    if (pathname.startsWith('/api/')) return route.fulfill({ status: 404, json: {} });
+    const file = pathname === '/' ? 'index.html' : pathname === '/login' ? 'login.html' : pathname.startsWith('/p/') || pathname === '/viewer' ? 'viewer.html' : pathname.slice(1);
+    return route.fulfill({ path: resolve(site, file) });
+  });
+  await page.goto(origin + '/');
+  const titles = () => page.getByTestId('part-row').locator('.part-title > span:last-child').allTextContents();
+  await expect.poll(titles).toEqual(['Housing', 'Bracket', 'Axle']);
+  // Sort by name (projects stay on top), then by size.
+  await page.getByTestId('parts-sort').selectOption('name');
+  await expect.poll(titles).toEqual(['Housing', 'Axle', 'Bracket']);
+  await page.getByTestId('parts-sort').selectOption('size');
+  await expect.poll(titles).toEqual(['Housing', 'Bracket', 'Axle']);
+  // Search by part name, and by project name.
+  await page.getByTestId('parts-search').fill('brack');
+  await expect.poll(titles).toEqual(['Bracket']);
+  await expect(page.getByTestId('folder-row')).toHaveCount(0);
+  await page.getByTestId('parts-search').fill('gearbox');
+  await expect.poll(titles).toEqual(['Housing']);
+  await page.getByTestId('parts-search').fill('zzz');
+  await expect(page.getByTestId('no-match')).toBeVisible();
+  await page.getByTestId('parts-search').fill('');
+
+  // Download all parts: a zip with a folder per project; each copy remembers its Cloud link and version.
+  const waiting = page.waitForEvent('download');
+  await page.getByTestId('download-all').click();
+  const zipPath = testInfo.outputPath('all.zip');
+  await (await waiting).saveAs(zipPath);
+  const listing = JSON.parse(execFileSync('python3', ['-I', '-c', 'import json,sys,zipfile\nz=zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nprint(json.dumps({n: z.getinfo(n).file_size for n in z.namelist()}))', zipPath], { encoding: 'utf8' }));
+  expect(Object.keys(listing).sort()).toEqual(['Axle.ppart.html', 'Bracket.ppart.html', 'Gearbox/Housing.ppart.html']);
+  for (const size of Object.values(listing) as number[]) expect(size).toBeGreaterThan(1_000_000);
+
+  // Delete account: a wrong password is refused; the right one signs out to the sign-in page.
+  await page.getByTestId('delete-account').click();
+  await page.getByTestId('delete-password').fill('nope');
+  await page.getByTestId('delete-confirm').click();
+  await expect(page.getByRole('alert')).toContainText("That password isn't right.");
+  await page.getByTestId('delete-password').fill('right-password');
+  await page.getByTestId('delete-confirm').click();
+  await page.waitForURL(origin + '/login');
+  expect(deleted).toBe(true);
 });
 
 test('My parts opens the author view and shares a complete viewer file from a legacy package', async ({ page, context, browser }, testInfo) => {

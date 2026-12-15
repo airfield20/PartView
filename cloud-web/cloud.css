@@ -266,3 +266,15 @@ table.parts{width:100%;border-collapse:collapse}
 .version-list .btn { white-space: nowrap; }
 .version-keep { display: flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
 .version-keep input { width: 16px; height: 16px; }
+/* Search and sort (owner, 2026-12-15). */
+.parts-toolbar { align-items: center; }
+.parts-search { flex: 1 1 220px; max-width: 420px; min-height: var(--button-size); margin-right: auto; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; font: 16px var(--body); }
+.parts-search:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.parts-sort select { min-height: var(--button-size); padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--white); font: 15px var(--body); }
+.no-match { margin: 24px 0; color: var(--steel); text-align: center; }
+@media (max-width: 440px) {
+  .parts-toolbar { flex-wrap: wrap; }
+  .parts-search { max-width: none; flex-basis: 100%; }
+}
+.side-note { color: var(--steel); font-size: 13px; line-height: 1.45; }
+.side-card .btn.danger { margin-top: 4px; }

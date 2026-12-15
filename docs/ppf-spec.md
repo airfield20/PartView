@@ -93,6 +93,7 @@ UTF-8 JSON. Writers should keep the key order below, so the same part always enc
 | `defaultView` | no | What opens first: `"model"`, or a print's file `id`. |
 | `defaultSplit` | no | `true`: the print in `defaultView` opens beside the model. Only meaningful when `defaultView` is a print. |
 | `showcase` | no | `true`: opens in model-only view (just the model, its zero and the view cube). |
+| `cloud` | no | Only in copies downloaded from Portable Parts Cloud: `{ "url": "https://cloud.portable.parts/p/<id>", "sha": "<64 hex>" }`, the part's link and the SHA-256 of the stored version. A reader may ask `https://cloud.portable.parts/api/parts/<id>/latest` (no cookies) for the current `sha` and say when a newer version exists. Readers ignore any other `url`. |
 | `replies` | yes | Reserved for replies from the machinist. Write `[]`. |
 
 ### 5.1 Files

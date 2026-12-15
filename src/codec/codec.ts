@@ -65,6 +65,7 @@ export function manifestJson(m: Manifest): string {
   if (m.defaultView) o.defaultView = m.defaultView;
   if (m.defaultView && m.defaultView !== 'model' && m.defaultSplit) o.defaultSplit = true;
   if (m.showcase) o.showcase = true;
+  if (m.cloud) o.cloud = { url: m.cloud.url, sha: m.cloud.sha };
   o.replies = m.replies ?? [];
   return JSON.stringify(o);
 }
@@ -157,6 +158,10 @@ export function parseManifest(json: string): Manifest {
   if (typeof m.defaultView === 'string' && m.defaultView && (m.defaultView === 'model' || files.some((f) => f.id === m.defaultView))) out.defaultView = m.defaultView;
   if (out.defaultView && out.defaultView !== 'model' && m.defaultSplit === true) out.defaultSplit = true;
   if (m.showcase === true) out.showcase = true;
+  // Only a Portable Parts Cloud part link: a copy never asks any other server.
+  const c = m.cloud;
+  if (c && typeof c.url === 'string' && /^https:\/\/cloud\.portable\.parts\/p\/[0-9A-Za-z]{22}$/.test(c.url) && typeof c.sha === 'string' && /^[0-9a-f]{64}$/.test(c.sha))
+    out.cloud = { url: c.url, sha: c.sha };
   return out;
 }
 

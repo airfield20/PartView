@@ -2,6 +2,8 @@
  * ui: panels, sheets and dialogs. Components only read the store and dispatch actions
  * (or call boot), never reach into other modules' internals.
  */
+import { newerInCloud } from '../cloud/latest';
+import { onCloudSite } from '../cloud/config';
 import { cloudTabTitle } from '../cloud/current';
 import { WorkspaceTabs } from './PrintPane';
 import { PrintArea } from './PrintArea';
@@ -90,6 +92,20 @@ function useZeroPoint(): void {
   }, [key]);
 }
 
+/** A copy downloaded from the Cloud says when the Cloud has a newer version (src/cloud/latest.ts). */
+function useNewerInCloud() {
+  const cloud = useStore((s) => s.manifest.cloud);
+  useEffect(() => {
+    // On the Cloud's own pages the part is already the latest.
+    if (!cloud || onCloudSite()) return;
+    const ac = new AbortController();
+    void newerInCloud(store.getState().manifest, ac.signal).then((url) => {
+      if (url) store.dispatch({ type: 'notice/shown', notice: { id: 'cloud-newer', level: 'info', text: 'This part has a newer version in Portable Parts Cloud.', link: { href: url, label: 'Open the latest' } } });
+    });
+    return () => ac.abort();
+  }, [cloud?.url, cloud?.sha]);
+}
+
 export function App({ importers, perf }: { importers: ImporterRegistry; perf: PerfMonitor | null }) {
   const viewerRef = sharedViewerRef;
   const mode = useStore((s) => s.mode);
@@ -106,6 +122,7 @@ export function App({ importers, perf }: { importers: ImporterRegistry; perf: Pe
   importersRef.current = importers;
   useBrandEffects();
   useDeviceEffects();
+  useNewerInCloud();
   useZeroPoint();
   useKeptPoints();
   const tab = useStore(activeTab);
@@ -875,7 +892,10 @@ function Notices() {
     <div class="notices" aria-live="assertive">
       {notices.map((n) => (
         <div class={`notice ${n.level}`} role={n.level === 'error' ? 'alert' : 'status'} key={n.id} data-testid="notice">
-          <span>{n.text}</span>
+          <span>
+            {n.text}
+            {n.link && <> <a href={n.link.href} target="_blank" rel="noopener" data-testid="notice-link">{n.link.label}</a></>}
+          </span>
           <button
             type="button"
             class="btn icon small"

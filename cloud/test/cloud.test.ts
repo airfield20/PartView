@@ -449,3 +449,46 @@ describe("saved versions and cleanup", () => {
 		for (const id of [newDeleted, live]) expect(await objects(id)).toEqual([`parts/${id}/v1.ppart`]);
 	});
 });
+
+describe("downloaded copies and account deletion", () => {
+	it("answers whether a downloaded copy of a public part is the latest, from any page", async () => {
+		vi.restoreAllMocks();
+		const owner = await signup("latest1");
+		const { id } = await (await upload(owner, fakePackage(400), { "X-Visibility": "public" })).json<{ id: string }>();
+		const info = (await (await call(`/api/parts/${id}`)).json()) as { sha: string };
+		expect(info.sha).toMatch(/^[0-9a-f]{64}$/);
+		// A file opened from disk sends Origin: null.
+		const r = await call(`/api/parts/${id}/latest`, { origin: "null" });
+		expect(r.status).toBe(200);
+		expect(r.headers.get("Access-Control-Allow-Origin")).toBe("*");
+		expect(r.headers.get("Access-Control-Allow-Credentials")).toBeNull();
+		expect(await r.json()).toEqual({ sha: info.sha });
+		await call(`/api/parts/${id}`, { method: "PUT", body: fakePackage(500), cookie: owner, headers: { "Content-Type": "application/octet-stream" } });
+		expect(((await (await call(`/api/parts/${id}/latest`, { origin: "null" })).json()) as { sha: string }).sha).not.toBe(info.sha);
+		// Private parts answer "not found".
+		await call(`/api/parts/${id}`, { method: "PATCH", cookie: owner, headers: { "Content-Type": "application/json" }, body: '{"visibility":"private"}' });
+		expect((await call(`/api/parts/${id}/latest`, { origin: "null" })).status).toBe(404);
+	});
+
+	it("deletes an account and everything in it after the password is confirmed", async () => {
+		const owner = await signup("leaver1");
+		const other = await signup("stayer1");
+		const folder = await (await post("/api/folders", { title: "Jobs" }, owner)).json<{ id: string }>();
+		const { id } = await (await upload(owner, fakePackage(400), { "X-Folder-Id": folder.id })).json<{ id: string }>();
+		const kept = await (await upload(other, fakePackage(400))).json<{ id: string }>();
+		const del = (password: string, cookie = owner) => call("/api/me", { method: "DELETE", cookie, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
+		expect((await call("/api/me", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: '{"password":"x"}' })).status).toBe(401);
+		expect((await del("wrong-password")).status).toBe(403);
+		const done = await del("password123");
+		expect(done.status).toBe(200);
+		expect(done.headers.get("Set-Cookie")).toContain("Max-Age=0");
+		expect((await call("/api/me", { cookie: owner })).status).toBe(401);
+		expect((await env.FILES.list({ prefix: `parts/${id}/` })).objects).toEqual([]);
+		for (const sql of ["SELECT id FROM parts WHERE id = ?", "SELECT part_id FROM versions WHERE part_id = ?", "SELECT id FROM folders WHERE id = ?"]) {
+			expect(await env.DB.prepare(sql).bind(sql.includes("folders") ? folder.id : id).first()).toBeNull();
+		}
+		expect(await env.DB.prepare("SELECT id FROM users WHERE username = 'leaver1'").first()).toBeNull();
+		// Other accounts are untouched.
+		expect((await call(`/api/parts/${kept.id}/package`, { cookie: other })).status).toBe(200);
+	});
+});

@@ -8,11 +8,11 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import './cloud.css';
-import { listParts, me, uploadPackage, type CloudFolder, type CloudMe } from '../src/cloud/api';
+import { deleteAccount, listParts, me, uploadPackage, type CloudFolder, type CloudMe, type CloudPart } from '../src/cloud/api';
 import { makeCloudPartUrl } from '../src/cloud/config';
 import { checkLooseFiles, fileTypeOf, keyOfPackage, packageFromPpartHtml, packLooseFiles } from '../src/cloud/pack';
 import type { ThumbnailSource } from '../src/cloud/thumbnail';
-import { EntryEditor, FolderPicker, PartsIcon, PartsTable, type Editing } from './parts-list';
+import { EntryEditor, EXPORT_VIEWER_BYTES, exportAllParts, FolderPicker, PartsIcon, PartsTable, type Editing, type PartsSort } from './parts-list';
 import { Header } from './shell';
 import { AccountBrandingDialog } from './branding';
 
@@ -36,6 +36,15 @@ function PartsPage() {
   const [dropping, setDropping] = useState(false);
   const [pending, setPending] = useState<File[] | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<PartsSort>(() => {
+    try {
+      const saved = localStorage.getItem('pp-parts-sort');
+      return saved === 'name' || saved === 'size' ? saved : 'updated';
+    } catch {
+      return 'updated';
+    }
+  });
   const [editingBrand, setEditingBrand] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const depth = useRef(0);
@@ -164,15 +173,30 @@ function PartsPage() {
                 <p>Your icon, title and theme for new parts. A project's own branding wins for the parts in it.</p>
                 <button type="button" class="btn" onClick={() => setEditingBrand(true)}>Default branding</button>
               </section>
+              {list && <AccountCard username={user.username} parts={list.parts} folders={folders} />}
             </aside>
             <section class="parts-main" aria-label="Parts">
               <div class="parts-toolbar">
+                <input type="search" class="parts-search" placeholder="Search parts and projects" aria-label="Search parts and projects"
+                  value={query} onInput={(e) => setQuery(e.currentTarget.value)} data-testid="parts-search" />
+                <label class="parts-sort">
+                  <span class="sr">Sort</span>
+                  <select value={sort} aria-label="Sort parts" data-testid="parts-sort" onChange={(e) => {
+                    const next = e.currentTarget.value as PartsSort;
+                    setSort(next);
+                    try { localStorage.setItem('pp-parts-sort', next); } catch { /* storage off */ }
+                  }}>
+                    <option value="updated">Newest first</option>
+                    <option value="name">Name A–Z</option>
+                    <option value="size">Largest first</option>
+                  </select>
+                </label>
                 <button type="button" class="btn icon" title="New folder" aria-label="New folder" disabled={!list} onClick={() => setEditing({ kind: 'folder' })}>
                   <PartsIcon name="newFolder" />
                 </button>
               </div>
               {list && (list.parts.length > 0 || folders.length > 0) ? (
-                <PartsTable parts={list.parts} folders={folders} plan={user.plan} onEdit={setEditing} />
+                <PartsTable parts={list.parts} folders={folders} plan={user.plan} onEdit={setEditing} query={query} sort={sort} />
               ) : list ? (
                 <div class="empty">
                   <h2>No parts yet</h2>
@@ -349,3 +373,74 @@ function UploadCard({ files, user, folders, onClose, onDone }: { files: File[]; 
 }
 
 render(<PartsPage />, document.getElementById('root')!);
+
+/**
+ * Account (owner, 2026-12-15): download every part as a zip of .ppart.html files (a folder per project),
+ * and delete the account, which asks for the password and removes everything at once.
+ */
+function AccountCard({ username, parts, folders }: { username: string; parts: CloudPart[]; folders: CloudFolder[] }) {
+  const [progress, setProgress] = useState<string>('');
+  const [error, setError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const estimate = parts.reduce((n, p) => n + p.bytes + EXPORT_VIEWER_BYTES, 0);
+  async function downloadAll() {
+    setError('');
+    try {
+      await exportAllParts(parts, folders, (done, total) => setProgress(done < total ? `Packing ${done + 1} of ${total}…` : 'Making the zip…'));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setProgress('');
+    }
+  }
+  return (
+    <section class="side-card" aria-label="Account">
+      <h2>Account</h2>
+      <p>Signed in as <strong>{username}</strong>.</p>
+      <button type="button" class="btn" disabled={!parts.length || !!progress} onClick={() => void downloadAll()} data-testid="download-all">
+        {progress || 'Download all parts'}
+      </button>
+      {parts.length > 0 && !progress && <small class="side-note">A zip of {parts.length} {parts.length === 1 ? 'part' : 'parts'}, about {formatBytes(estimate)}. Each opens offline.</small>}
+      {error && <p class="error" role="alert">{error}</p>}
+      <button type="button" class="btn danger" onClick={() => setDeleting(true)} data-testid="delete-account">Delete account</button>
+      {deleting && <DeleteAccountDialog count={parts.length} onClose={() => setDeleting(false)} />}
+    </section>
+  );
+}
+
+function DeleteAccountDialog({ count, onClose }: { count: number; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { dialog.current?.showModal(); }, []);
+  async function confirm() {
+    setBusy(true);
+    setError('');
+    try {
+      await deleteAccount(password);
+      location.href = '/login';
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <dialog ref={dialog} class="entry-dialog upload-card" aria-labelledby="delete-account-heading" onCancel={(e) => { e.preventDefault(); if (!busy) onClose(); }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (password && !busy) void confirm(); }}>
+        <h2 id="delete-account-heading">Delete your account?</h2>
+        <p>This permanently deletes your account, your {count} {count === 1 ? 'part' : 'parts'}, every saved version and all your projects. Their links stop working at once. This can't be undone.</p>
+        <p>Download all parts first if you want to keep copies.</p>
+        <label>
+          Your password
+          <input type="password" autocomplete="current-password" required value={password} disabled={busy} onInput={(e) => setPassword(e.currentTarget.value)} data-testid="delete-password" />
+        </label>
+        {error && <p class="error" role="alert">{error}</p>}
+        <div class="card-actions">
+          <button type="button" class="btn" disabled={busy} onClick={onClose}>Cancel</button>
+          <button type="submit" class="btn danger filled" disabled={busy || !password} data-testid="delete-confirm">{busy ? 'Deleting…' : 'Delete my account'}</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}

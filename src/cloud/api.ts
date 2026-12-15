@@ -36,6 +36,8 @@ export interface CloudPart extends CloudEntry {
   /** The project's branding, when the part is in a project with its own; it wins over the part's (owner). */
   brand?: Brand | null;
   folderTitle?: string;
+  /** The current version's SHA-256 (downloaded copies compare it to tell they're out of date). */
+  sha?: string;
 }
 
 export class CloudError extends Error {
@@ -153,6 +155,9 @@ export function savePartVersion(id: string, bytes: Uint8Array, contentKey: strin
 }
 
 export interface CloudVersion { n: number; bytes: number; kept: boolean; createdAt: number; current: boolean }
+/** Delete the account and everything in it (owner, 2026-12-15); the password is asked again. */
+export const deleteAccount = (password: string) => call<{ ok: true }>('/api/me', jsonInit('DELETE', { password }));
+
 export const partVersions = (id: string) => call<{ current: number; keeps: number; versions: CloudVersion[] }>(`/api/parts/${id}/versions`);
 export const restoreVersion = (id: string, n: number) => call<{ id: string; version: number; link: string }>(`/api/parts/${id}/versions/${n}/restore`, { method: 'POST' });
 export const keepVersion = (id: string, n: number, keep: boolean) => call<{ ok: true }>(`/api/parts/${id}/versions/${n}/keep`, jsonInit('POST', { keep }));

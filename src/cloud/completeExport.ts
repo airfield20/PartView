@@ -47,27 +47,37 @@ function brandOverride(brand: Brand | null | undefined): Brand | undefined | nul
   return Object.keys(brand).length ? brand : undefined;
 }
 
-/** The stored package with the project's branding applied (linked files stay links). Unchanged when nothing differs. */
-export async function brandedCloudFragment(bytes: Uint8Array, brand: Brand | null | undefined): Promise<string> {
+/** Where a downloaded copy came from, so it can tell when the Cloud has a newer version (src/cloud/latest.ts). */
+export interface CloudOrigin { url: string; sha: string }
+
+const sameCloud = (a: CloudOrigin | undefined, b: CloudOrigin | undefined) => a?.url === b?.url && a?.sha === b?.sha;
+
+/** The stored package with the project's branding and the copy's Cloud origin applied (linked files stay links). Unchanged when nothing differs. */
+export async function brandedCloudFragment(bytes: Uint8Array, brand: Brand | null | undefined, cloud?: CloudOrigin): Promise<string> {
   const fragment = fragmentFor(bytes);
   const override = brandOverride(brand);
-  if (override === null) return fragment;
+  if (override === null && !cloud) return fragment;
   const { manifest, files } = await decodeInWorker(fragment);
-  if (sameBrand(manifest.brand, override)) return fragment;
-  manifest.brand = override;
+  const rebrand = override !== null && !sameBrand(manifest.brand, override);
+  const restamp = !!cloud && !sameCloud(manifest.cloud, cloud);
+  if (!rebrand && !restamp) return fragment;
+  if (rebrand) manifest.brand = override ?? undefined;
+  if (restamp) manifest.cloud = cloud;
   return (await encodeInWorker(manifest, files)).fragment;
 }
 
-/** Preserve the stored package when its name, files and branding already match the share. */
-export async function completeCloudFragment(bytes: Uint8Array, viewerUrl: string, title: string, brand?: Brand | null): Promise<string> {
+/** Preserve the stored package when its name, files, branding and Cloud origin already match the share. */
+export async function completeCloudFragment(bytes: Uint8Array, viewerUrl: string, title: string, brand?: Brand | null, cloud?: CloudOrigin): Promise<string> {
   const fragment = fragmentFor(bytes);
   const { manifest, files } = await decodeInWorker(fragment);
   const linked = manifest.files.filter((file) => file.url);
   const override = brandOverride(brand);
   const rebrand = override !== null && !sameBrand(manifest.brand, override);
-  if (!linked.length && manifest.title === title && !rebrand) return fragment;
+  const restamp = !!cloud && !sameCloud(manifest.cloud, cloud);
+  if (!linked.length && manifest.title === title && !rebrand && !restamp) return fragment;
   manifest.title = title;
   if (rebrand) manifest.brand = override ?? undefined;
+  if (restamp) manifest.cloud = cloud;
 
   const totalBytes = () => files.reduce((sum, file) => sum + file.bytes.byteLength, 0);
   let remaining = MAX_UNPACKED - totalBytes();

@@ -45,31 +45,81 @@ function viewerLink(part: CloudPart) {
   return new URL('/p/' + part.id + '?v=' + Math.floor(part.updatedAt / 1000).toString(36), location.origin).href;
 }
 
-async function downloadPartFile(part: CloudPart, complete: boolean) {
+/** One part as a .ppart.html: the project's branding applied, and it remembers its Cloud link and version. */
+async function partExport(part: CloudPart, complete: boolean) {
   // The part's details carry its project's branding, which wins over the part's own (owner).
   const [bytes, info] = await Promise.all([fetchPackage(part.id), partInfo(part.id).catch(() => null)]);
-  const fragment = complete ? await completeCloudFragment(bytes, viewerLink(part), part.title, info?.brand) : await brandedCloudFragment(bytes, info?.brand);
-  download(await buildHtmlExport(fragment, part.title));
+  // The copy remembers its part and version, so it can say when the Cloud has a newer one.
+  const cloud = info?.sha ? { url: new URL('/p/' + part.id, location.origin).href, sha: info.sha } : undefined;
+  const fragment = complete ? await completeCloudFragment(bytes, viewerLink(part), part.title, info?.brand, cloud) : await brandedCloudFragment(bytes, info?.brand, cloud);
+  return buildHtmlExport(fragment, part.title);
 }
 
-export function PartsTable({ parts, folders, plan, onEdit }: {
+async function downloadPartFile(part: CloudPart, complete: boolean) {
+  download(await partExport(part, complete));
+}
+
+/** Rough size of "Download all parts": each copy carries the offline viewer (about 13 MB) plus its part. */
+export const EXPORT_VIEWER_BYTES = 13_300_000;
+
+/**
+ * Download all parts (owner, 2026-12-15): every part as a .ppart.html, in a folder per project, zipped.
+ * Linked files stay links (as in a part's plain download).
+ */
+export async function exportAllParts(parts: CloudPart[], folders: CloudFolder[], onProgress: (done: number, total: number) => void): Promise<void> {
+  const { zipBlobs } = await import('../src/cloud/zip');
+  const folderName = new Map(folders.map((f) => [f.id, f.title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Project']));
+  const used = new Set<string>();
+  const entries: { name: string; blob: Blob }[] = [];
+  for (const [i, part] of parts.entries()) {
+    onProgress(i, parts.length);
+    const file = await partExport(part, false);
+    const dir = part.folderId && folderName.get(part.folderId);
+    let name = (dir ? dir + '/' : '') + file.name;
+    for (let n = 2; used.has(name.toLowerCase()); n++) name = (dir ? dir + '/' : '') + file.name.replace(/\.ppart\.html$/, ` (${n}).ppart.html`);
+    used.add(name.toLowerCase());
+    entries.push({ name, blob: file.blob });
+  }
+  onProgress(parts.length, parts.length);
+  const zip = await zipBlobs(entries);
+  download({ blob: zip, name: 'Portable Parts - my parts.zip' });
+}
+
+export type PartsSort = 'updated' | 'name' | 'size';
+
+const SORTS: Record<PartsSort, (a: CloudPart, b: CloudPart) => number> = {
+  updated: (a, b) => b.updatedAt - a.updatedAt,
+  name: (a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }),
+  size: (a, b) => b.bytes - a.bytes,
+};
+
+export function PartsTable({ parts, folders, plan, onEdit, query = '', sort = 'updated' }: {
   parts: CloudPart[];
   folders: CloudFolder[];
   plan: 'free' | 'pro';
   onEdit: (editing: Editing) => void;
+  /** Search (owner, 2026-12-15): parts whose name, or whose project's name, contains this. */
+  query?: string;
+  sort?: PartsSort;
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [sharing, setSharing] = useState<{ part: CloudPart; visibility: CloudPart['visibility'] } | null>(null);
   const [downloading, setDownloading] = useState('');
   const [downloadError, setDownloadError] = useState('');
 
+  const q = query.trim().toLocaleLowerCase();
+  const has = (text: string) => text.toLocaleLowerCase().includes(q);
   const grouped = new Map(folders.map((folder) => [folder.id, [] as CloudPart[]]));
+  const folderMatches = new Set(q ? folders.filter((folder) => has(folder.title)).map((folder) => folder.id) : folders.map((folder) => folder.id));
   const unfiled: CloudPart[] = [];
-  for (const part of parts) {
+  for (const part of [...parts].sort(SORTS[sort])) {
     const group = part.folderId && grouped.get(part.folderId);
+    // A project whose name matches shows all its parts.
+    if (q && !has(part.title) && !(group && folderMatches.has(part.folderId!))) continue;
     if (group) group.push(part);
     else unfiled.push(part);
   }
+  const shownFolders = q ? folders.filter((folder) => folderMatches.has(folder.id) || grouped.get(folder.id)!.length) : folders;
 
   function toggle(folderId: string) {
     setCollapsed((current) => {
@@ -140,9 +190,10 @@ export function PartsTable({ parts, folders, plan, onEdit }: {
             <th><span class="sr">Actions</span></th>
           </tr>
         </thead>
-        {folders.map((folder) => {
+        {shownFolders.map((folder) => {
           const group = grouped.get(folder.id)!;
-          const expanded = !collapsed.has(folder.id);
+          // While searching, projects open to show what matched.
+          const expanded = !!q || !collapsed.has(folder.id);
           return (
             <tbody key={folder.id}>
               <tr class="folder-row" data-testid="folder-row">
@@ -172,6 +223,7 @@ export function PartsTable({ parts, folders, plan, onEdit }: {
         })}
         <tbody>{unfiled.map((part) => partRow(part))}</tbody>
       </table>
+      {q && !shownFolders.length && !unfiled.length && <p class="no-match" data-testid="no-match">No parts or projects match “{query.trim()}”.</p>}
       {sharing && <SharePart {...sharing} onClose={() => setSharing(null)} />}
     </>
   );

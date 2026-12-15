@@ -29,6 +29,7 @@ import {
 	sameHex,
 	sha256,
 	startSession,
+	SESSION_COOKIE,
 	type User,
 } from "./auth.ts";
 import { canStore, dailyStorageCheck } from "./storage.ts";
@@ -145,6 +146,8 @@ interface PartRow {
 	/** From visiblePart: the part's project, if any (its name, and its branding when the project has its own). */
 	folder_title?: string | null;
 	folder_brand?: string | null;
+	/** From visiblePart: the current version's SHA-256, so a downloaded copy can tell it's out of date. */
+	version_sha?: string | null;
 	encrypted: number;
 	bytes: number;
 	current_version: number;
@@ -170,13 +173,16 @@ function partJson(p: PartRow, user: User | null) {
 		// Project branding wins over the part's own (owner, 2026-12-15): the viewer and downloads apply it.
 		...(p.folder_brand != null ? { brand: savedBrand(p.folder_brand) } : {}),
 		...(p.folder_title ? { folderTitle: p.folder_title } : {}),
+		...(p.version_sha ? { sha: p.version_sha } : {}),
 	};
 }
 
 /** A part the visitor may see: public, or their own. Private, expired and missing look the same. */
 async function visiblePart(id: string, user: User | null): Promise<PartRow | null> {
 	return env.DB.prepare(`
-		SELECT p.*, pf.title AS folder_title, pf.brand_json AS folder_brand FROM parts p
+		SELECT p.*, pf.title AS folder_title, pf.brand_json AS folder_brand,
+			(SELECT v.sha256 FROM versions v WHERE v.part_id = p.id AND v.n = p.current_version) AS version_sha
+		FROM parts p
 		LEFT JOIN folders pf ON pf.id = p.folder_id AND pf.owner_id = p.owner_id
 		WHERE p.id = ? AND p.deleted_at IS NULL AND (p.expires_at IS NULL OR p.expires_at > ?)
 		AND (p.owner_id = ? OR p.visibility = 'public')
@@ -251,6 +257,39 @@ async function handle(request: Request): Promise<Response> {
 		if (await env.DB.prepare("SELECT 1 FROM users WHERE username = ?").bind(username).first()) return fail(request, 409, "That username is taken.");
 		const created = await createUser(env.DB, username, password);
 		return json(request, { ok: true }, 200, { "Set-Cookie": await startSession(env.DB, created.id) });
+	}
+
+	// A downloaded copy of a public part asks whether it's still the latest (owner, 2026-12-15). Anyone may
+	// ask, from any page (a file opened from disk has no origin): only the current version's fingerprint
+	// comes back, never the part. Private and missing parts answer "not found". Nothing is logged.
+	const latest = /^\/api\/parts\/([0-9A-Za-z]{22})\/latest$/.exec(path);
+	if (method === "GET" && latest) {
+		if (!(await env.VIEW_LIMIT.limit({ key: clientIp(request) })).success) return fail(request, 429, "Too many requests.", { "Retry-After": "60" });
+		const p = await visiblePart(latest[1], null);
+		const r = p?.version_sha ? json(request, { sha: p.version_sha }) : fail(request, 404, "Not found.");
+		if (!r.headers.has("Access-Control-Allow-Origin")) r.headers.set("Access-Control-Allow-Origin", "*");
+		return r;
+	}
+
+	// Delete my account (owner, 2026-12-15): asks for the password again; removes every part's files,
+	// versions, thumbnails, projects, sessions and the account itself, at once.
+	if (method === "DELETE" && path === "/api/me") {
+		if (!user) return fail(request, 401, "Sign in first.");
+		if (!(await env.AUTH_LIMIT.limit({ key: clientIp(request) })).success) return fail(request, 429, "Too many attempts. Wait a minute and try again.", { "Retry-After": "60" });
+		const { password } = await body<{ password: string }>(request);
+		if (typeof password !== "string" || !(await checkPassword(env.DB, user.username, password))) return fail(request, 403, "That password isn't right.");
+		const { results } = await env.DB.prepare("SELECT v.r2_key FROM versions v JOIN parts p ON p.id = v.part_id WHERE p.owner_id = ?").bind(user.id).all<{ r2_key: string }>();
+		const keys = results.map((r) => r.r2_key);
+		for (let i = 0; i < keys.length; i += 1000) await env.FILES.delete(keys.slice(i, i + 1000));
+		await env.DB.batch([
+			env.DB.prepare("DELETE FROM versions WHERE part_id IN (SELECT id FROM parts WHERE owner_id = ?)").bind(user.id),
+			env.DB.prepare("DELETE FROM part_thumbnails WHERE part_id IN (SELECT id FROM parts WHERE owner_id = ?)").bind(user.id),
+			env.DB.prepare("DELETE FROM parts WHERE owner_id = ?").bind(user.id),
+			env.DB.prepare("DELETE FROM folders WHERE owner_id = ?").bind(user.id),
+			env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
+			env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id),
+		]);
+		return json(request, { ok: true }, 200, { "Set-Cookie": `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0` });
 	}
 
 	if (method === "POST" && path === "/api/auth/logout") {

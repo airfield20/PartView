@@ -2,7 +2,8 @@
  * Where Portable Parts Cloud lives (plan/Portable Parts Cloud - Plan.md §3). The app only talks to
  * the cloud from our own sites: on the cloud's own pages the API is the same origin; on
  * portable.parts it's the cloud's address. Anywhere else (a .ppart.html opened from disk or
- * someone's server) the app never contacts the cloud.
+ * someone's server) the app never contacts the cloud, with one exception: a copy downloaded from the
+ * Cloud asks whether it's still the latest version (src/cloud/latest.ts; owner, 2026-12-15).
  */
 export const CLOUD_URL = 'https://cloud.portable.parts';
 const CLOUD_HOST = new URL(CLOUD_URL).hostname;
