@@ -203,6 +203,9 @@ test('My parts searches and sorts, downloads all parts as a zip, and deletes the
   await page.getByTestId('parts-search').fill('brack');
   await expect.poll(titles).toEqual(['Bracket']);
   await expect(page.getByTestId('folder-row')).toHaveCount(0);
+  await page.getByTestId('parts-search').fill('hous'); // a part inside a project, by its own name
+  await expect.poll(titles).toEqual(['Housing']);
+  await expect(page.getByTestId('folder-row')).toHaveCount(1);
   await page.getByTestId('parts-search').fill('gearbox');
   await expect.poll(titles).toEqual(['Housing']);
   await page.getByTestId('parts-search').fill('zzz');
