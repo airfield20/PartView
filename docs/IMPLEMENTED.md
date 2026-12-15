@@ -1186,3 +1186,10 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - Each new account emails the owner ("New Portable Parts sign-up: <email>", with name, time and the account count) through the `ALERTS` send-email binding, from alerts@portable.parts to the owner's verified address. A failed email is logged and never blocks the sign-in. A first sign-in racing another for the same WorkOS user keeps one account (`ON CONFLICT(workos_id) DO NOTHING`).
 - The sign-in page has **Sign in** and **Create account** (posts `signup=1`, so WorkOS opens its sign-up screen). The buttons are disabled a tick after submit, since a disabled submit button's value is left out of the form.
 - Tests: Worker 26 (account on first sign-in, one email, none on return, a failed email still signs in, start rate limit); Cloud e2e desktop and phone.
+
+## Portable Parts Cloud landing page (owner, 2026-12-15)
+
+- `site-src/cloud.html`, served at portable.parts/cloud (indexed, unlike cloud.portable.parts): the home page's styles and layout; a Beta badge and a beta notice ("will change a lot"); what the Cloud does (links that open anywhere, autosave under one link, copies that know they're old, projects, branding, search, never locked in); how it works; plans (Free, and Pro marked Coming soon with its price; a comparison table from `cloud/src/plans.ts`); privacy points; questions; support@portable.parts.
+- Screenshots by `tools/cloud-shots.mjs`: each sample STEP is uploaded through the app to a stand-in Cloud so the thumbnails are the app's own; then My parts (1440 wide) and a shared part on a phone in View mode with a measured radius.
+- The home page's Cloud link and Cloud section point to the page; My parts sends signed-out visitors there instead of to Sign in.
+- Checked: desktop and phone render with no sideways scrolling and no wrapped buttons; local links resolve.

@@ -60,7 +60,8 @@ function PartsPage() {
 
   useEffect(() => {
     void me().then((m) => {
-      if (!m) return location.replace('/login?next=/');
+      // Signed out: the Cloud's landing page on the main site.
+      if (!m) return location.replace('https://portable.parts/cloud');
       setUser(m);
       void reload();
     });
