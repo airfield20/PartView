@@ -148,7 +148,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
         download(file);
         flash(
           small
-            ? `Saved ${file.name} (${formatBytes(file.blob.size)}). It opens the viewer from portable.parts, so it needs internet. Use the HTML file for a copy that works offline.`
+            ? `Saved ${file.name} (${formatBytes(file.blob.size)}). It opens the viewer from portable.parts, so it needs internet. To keep a copy that opens anywhere later, use HTML file.`
             : linked.length && !pack
             ? `Saved ${file.name} (${formatBytes(file.blob.size)}). It loads ${linked.length === 1 ? 'its linked file' : `its ${linked.length} linked files`} from their links: put it where those links work (for links like "${linked[0].url}", in the same folder as the files on your server).`
             : `Saved ${file.name} (${formatBytes(file.blob.size)}). Attach it to an email or put it on a shared drive: it opens in any browser, even offline.`,

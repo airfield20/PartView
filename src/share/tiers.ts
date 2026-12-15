@@ -44,8 +44,9 @@ export interface Channel {
 export const CHANNELS: Channel[] = [
   { id: 'chat', label: 'Teams or Slack', tier: 'email', copies: 'rich', output: 'Titled link' },
   { id: 'html', label: 'HTML file', tier: null, copies: 'file', output: 'Any size, works offline' },
-  // The small file (owner, 2026-12-15): the part plus a frame that loads the viewer from portable.parts.
-  { id: 'small', label: 'Small HTML file', tier: null, copies: 'file', output: 'Needs internet, a few KB plus the part' },
+  // The web file, .web.ppart.html (owner, 2026-12-15): the part plus a frame that loads the viewer from
+  // portable.parts. Small enough for chat windows; the HTML file above stays the one to keep.
+  { id: 'small', label: 'Web HTML file', tier: null, copies: 'file', output: 'Needs internet; small, for chat windows' },
   { id: 'email', label: 'Email', tier: 'email', copies: 'rich', output: 'Titled link' },
   { id: 'web', label: 'Embed in a web page', tier: 'browser', copies: 'snippet', output: 'Embed code: the viewer in the page' },
 ];

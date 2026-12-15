@@ -7,12 +7,15 @@ open: https://github.com/airfield20/PortableParts/blob/main/docs/ppf-spec.md
 
   python make-ppart.py model.step [print.pdf drawing.dxf photo.png ...] --title "Flange rev B"
 
-Writes, next to the model unless --out says otherwise:
-  <title>.ppart.html          the small file: opens the viewer from portable.parts (needs internet).
-                              A few KB plus the part, so chat apps can show it in their side panel.
-  <title>.link.txt            a portable.parts link with the part inside (the link opens it too)
-With --offline VIEWER.html (a copy of https://portable.parts/PortableParts.ppart.html, about 13 MB):
-  <title>.offline.ppart.html  the offline file: the whole viewer inside, works with no internet.
+Writes one file, next to the model unless --out says otherwise:
+  <title>.ppart.html       (default) the offline file: the whole viewer inside, about 13 MB plus the
+                           part. Opens later and anywhere, with no internet. Make this one unless the
+                           user wants to see the part in a chat window. The viewer page is downloaded
+                           from portable.parts, or give a saved copy with --viewer.
+  <title>.web.ppart.html   (--web) the web file: a few KB plus the part, loading the viewer from
+                           portable.parts, so it needs internet. Only for showing the part in a chat
+                           window, whose previews refuse files as big as the offline one.
+It also prints a portable.parts link with the part inside, which opens it too.
 
 Options: --units mm|in, --decimals N, --open-print (open on the first print, beside the model),
 --notes "text" (the part's notepad).
@@ -24,6 +27,7 @@ import json
 import os
 import re
 import sys
+import urllib.request
 import zlib
 
 VIEWER = "https://portable.parts/PortableParts.ppart.html"
@@ -136,8 +140,9 @@ def main(argv=None):
     ap.add_argument("--decimals", type=int, default=3)
     ap.add_argument("--open-print", action="store_true", help="open on the first print, beside the model")
     ap.add_argument("--notes", default="", help="the part's notepad text")
-    ap.add_argument("--offline", metavar="VIEWER_HTML", help="a saved copy of " + VIEWER + ", to also write the offline file")
-    ap.add_argument("--out", help="folder for the results (default: the STEP file's folder)")
+    ap.add_argument("--web", action="store_true", help="make the small web file (needs internet) for viewing in a chat window")
+    ap.add_argument("--viewer", metavar="VIEWER_HTML", help="a saved copy of " + VIEWER + " for the offline file (default: download it)")
+    ap.add_argument("--out", help="folder for the result (default: the STEP file's folder)")
     a = ap.parse_args(argv)
     files = []
     for path in a.files:
@@ -154,22 +159,29 @@ def main(argv=None):
     out = a.out or os.path.dirname(os.path.abspath(next(p for p in a.files if p.lower().endswith((".step", ".stp")))))
     # Same rule as the app's export names (src/share/htmlExport.ts exportFileName).
     base = re.sub(r"\s+", " ", re.sub(r"[^\w .-]+", " ", title)).strip()[:80].strip() or "part"
-    small = os.path.join(out, base + ".ppart.html")
-    with open(small, "w", encoding="utf-8") as f:
-        f.write(small_file(pkg, title))
+    if a.web:
+        path = os.path.join(out, base + ".web.ppart.html")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(small_file(pkg, title))
+        print("Web file (needs internet; for viewing in a chat window):", path, "(%d bytes)" % os.path.getsize(path))
+    else:
+        if a.viewer:
+            with open(a.viewer, encoding="utf-8") as f:
+                viewer = f.read()
+        else:
+            try:
+                with urllib.request.urlopen(VIEWER, timeout=60) as r:
+                    viewer = r.read().decode("utf-8")
+            except Exception as err:
+                sys.exit("Couldn't download the viewer from %s (%s). Give a saved copy with --viewer, or use --web "
+                         "for the small file that needs internet." % (VIEWER, err))
+        path = os.path.join(out, base + ".ppart.html")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(offline_file(pkg, viewer))
+        print("Offline file (works anywhere, no internet needed):", path, "(%d bytes)" % os.path.getsize(path))
     link = VIEWER + "#" + pkg
-    with open(os.path.join(out, base + ".link.txt"), "w", encoding="utf-8") as f:
-        f.write(link + "\n")
-    print("Small file (needs internet):", small, "(%d bytes)" % os.path.getsize(small))
     print("Link (%d characters%s):" % (len(link), "; long links may not paste into email or chat" if len(link) > 8000 else ""))
-    print(link if len(link) <= 64000 else "  too long to share as a link; use a file")
-    if a.offline:
-        with open(a.offline, encoding="utf-8") as f:
-            page = offline_file(pkg, f.read())
-        full = os.path.join(out, base + ".offline.ppart.html")
-        with open(full, "w", encoding="utf-8") as f:
-            f.write(page)
-        print("Offline file:", full, "(%d bytes)" % os.path.getsize(full))
+    print(link if len(link) <= 64000 else "  too long to share as a link; use the file")
 
 
 if __name__ == "__main__":

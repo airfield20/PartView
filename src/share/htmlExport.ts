@@ -89,11 +89,15 @@ async function fromThisDocument(): Promise<{ before: BlobPart[]; after: BlobPart
   return { before: split(html.slice(0, end)), after: split(html.slice(end)) };
 }
 
-/** A file name from the title: letters, digits, spaces, dots, dashes and underscores only. */
-export function exportFileName(title: string): string {
-  // Every shared file ends in ".ppart.html", a Portable Part (it was ".PartView.html" before the 2026-12-14 rename).
-  const base = title.normalize('NFKC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/(\.PartView|\.ppart)?(\.html?)?$/i, '').slice(0, 80).trim();
-  return `${base || 'part'}.ppart.html`;
+/**
+ * A file name from the title: letters, digits, spaces, dots, dashes and underscores only. Every shared
+ * file ends in ".ppart.html", a Portable Part (".PartView.html" before the 2026-12-14 rename); a web file,
+ * which loads its viewer from portable.parts, ends in ".web.ppart.html" so the name says it needs internet
+ * (owner, 2026-12-15).
+ */
+export function exportFileName(title: string, web = false): string {
+  const base = title.normalize('NFKC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/(\.web)?(\.PartView|\.ppart)?(\.html?)?$/i, '').slice(0, 80).trim();
+  return `${base || 'part'}${web ? '.web' : ''}.ppart.html`;
 }
 
 export interface HtmlExport {

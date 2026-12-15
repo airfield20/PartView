@@ -16,11 +16,11 @@ const PDF = resolve('test-files/prints/flange_drawing.pdf');
 
 describe('make-ppart.py', () => {
   const out = mkdtempSync(join(tmpdir(), 'ppart-'));
-  execFileSync('python3', ['-I', SCRIPT, STEP, PDF, '--title', 'Cube <rev B>', '--units', 'in', '--open-print', '--notes', 'Deburr all edges', '--out', out]);
-  const small = readFileSync(join(out, 'Cube rev B.ppart.html'), 'utf8');
+  const printed = execFileSync('python3', ['-I', SCRIPT, STEP, PDF, '--web', '--title', 'Cube <rev B>', '--units', 'in', '--open-print', '--notes', 'Deburr all edges', '--out', out], { encoding: 'utf8' });
+  const small = readFileSync(join(out, 'Cube rev B.web.ppart.html'), 'utf8');
   const pkg = /<script type="application\/octet-stream" id="pkg">([^<]+)<\/script>/.exec(small)![1];
 
-  it('writes the same small file as the app', () => {
+  it('writes the same web file as the app, named .web.ppart.html', () => {
     expect(small).toBe(smallHtml(pkg, 'Cube <rev B>'));
   });
 
@@ -40,6 +40,6 @@ describe('make-ppart.py', () => {
       at += 4 + len;
     }
     expect(at).toBe(c.length);
-    expect(readFileSync(join(out, 'Cube rev B.link.txt'), 'utf8').trim()).toBe(`https://portable.parts/PortableParts.ppart.html#${pkg}`);
+    expect(printed).toContain(`https://portable.parts/PortableParts.ppart.html#${pkg}`);
   });
 });

@@ -172,13 +172,14 @@ A `.ppart.html` file is the Portable Parts viewer (one self-contained HTML page)
 - To write one, take any Portable Parts viewer page and insert or replace that block.
 - File names end in `.ppart.html` (before the 2026-12-14 rename: `.PartView.html`).
 
-### 6.1 The small file
+### 6.1 The web file
 
-A **small** `.ppart.html` carries the same package block, but in place of the whole viewer it opens `https://portable.parts/PortableParts.ppart.html?host=1` in a full-window frame. It needs an internet connection; the offline file above doesn't.
+A **web** file, named `<name>.web.ppart.html` so the name says it needs internet, carries the same package block, but in place of the whole viewer it opens `https://portable.parts/PortableParts.ppart.html?host=1` in a full-window frame. It needs an internet connection; the offline file above doesn't.
 
 - On load, the framed viewer posts `{ "type": "ppart:ready" }` to the page around it. The page answers with `{ "type": "ppart:package", "text": "1.…" }`, sent by `postMessage` to the viewer's origin only. The page also sends it when the frame's `load` event fires; the viewer opens only the first package it receives, and only from the page that framed it.
 - The package travels between the two windows in the browser, never to a server, like a link's fragment.
 - Readers treat it like any `.ppart.html`: the package is in `<script id="pkg">`.
+- Writers make the offline file by default; the web file is for showing a part where files the offline file's size can't be shown, such as a chat window.
 - The exact page is in `src/share/smallExport.ts`; `site-src/tools/make-ppart.py` (published at https://portable.parts/tools/make-ppart.py) writes the same bytes.
 
 ## 7. Compatibility rules

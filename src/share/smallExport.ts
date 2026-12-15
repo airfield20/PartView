@@ -1,7 +1,8 @@
 /**
- * The small Portable Part file (owner, 2026-12-15): the package block plus a full-window frame that
- * opens the viewer from portable.parts. A few kilobytes plus the part, so chat apps and mail can show
- * or carry it; the offline file (htmlExport.ts) stays the one that works with no internet.
+ * The web Portable Part file, `<name>.web.ppart.html` (owner, 2026-12-15): the package block plus a
+ * full-window frame that opens the viewer from portable.parts. A few kilobytes plus the part, so chat
+ * windows can show it. Use it only for that: the offline file (htmlExport.ts) is the default, since it
+ * opens later and anywhere, with no internet.
  *
  * How the part gets in: the framed viewer (`?host`) tells this page it's ready; this page answers with
  * the package text by postMessage. No size limit, and the part never travels to a server (the same as
@@ -81,5 +82,5 @@ iframe{display:block;width:100%;height:100%;border:0}
 }
 
 export function buildSmallExport(packageText: string, title: string, viewerUrl = SMALL_VIEWER_URL): HtmlExport {
-  return { blob: new Blob([smallHtml(packageText, title, viewerUrl)], { type: 'text/html' }), name: exportFileName(title) };
+  return { blob: new Blob([smallHtml(packageText, title, viewerUrl)], { type: 'text/html' }), name: exportFileName(title, true) };
 }

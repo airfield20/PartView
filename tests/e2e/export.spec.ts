@@ -89,7 +89,7 @@ for (const target of targets) {
   });
 }
 
-test('a small HTML file opens the part in the viewer from portable.parts', async ({ page, context }, testInfo) => {
+test('a web HTML file (.web.ppart.html) opens the part in the viewer from portable.parts', async ({ page, context }, testInfo) => {
   test.setTimeout(120_000);
   await openApp(page, targets[0].url());
   await openStep(page, 'cube_hole_AP214IS.step');
@@ -100,7 +100,7 @@ test('a small HTML file opens the part in the viewer from portable.parts', async
   await dl.saveAs(path);
   await expect(page.getByTestId('share-copied')).toContainText('needs internet');
   const html = readFileSync(path, 'utf8');
-  expect(dl.suggestedFilename()).toMatch(/\.ppart\.html$/);
+  expect(dl.suggestedFilename()).toBe('cube_hole_AP214IS.web.ppart.html');
   expect(html.length).toBeLessThan(100_000); // the part plus a few KB, against about 13 MB for the offline file
   expect(html).toMatch(/<script type="application\/octet-stream" id="pkg">1\.[A-Za-z0-9_-]+<\/script>/);
   expect(html).toContain('src="https://portable.parts/PortableParts.ppart.html?host=1"');
@@ -116,13 +116,15 @@ test('a small HTML file opens the part in the viewer from portable.parts', async
   await expect(small.locator('#wait')).toBeHidden();
 });
 
-test('make-ppart.py (for AI agents): its link, small file and offline file all open the part', async ({ page, context }, testInfo) => {
+test('make-ppart.py (for AI agents): its link, web file and offline file (the default) all open the part', async ({ page, context }, testInfo) => {
   test.setTimeout(180_000);
   const out = testInfo.outputPath('made');
   const { mkdirSync } = await import('node:fs');
   const { execFileSync } = await import('node:child_process');
   mkdirSync(out, { recursive: true });
-  execFileSync('python3', ['-I', 'site-src/tools/make-ppart.py', 'test-files/cube_hole_AP214IS.step', 'test-files/prints/flange_drawing.pdf', '--title', 'Agent cube', '--offline', 'site/PortableParts.ppart.html', '--out', out]);
+  const make = (...extra: string[]) => execFileSync('python3', ['-I', 'site-src/tools/make-ppart.py', 'test-files/cube_hole_AP214IS.step', 'test-files/prints/flange_drawing.pdf', '--title', 'Agent cube', '--out', out, ...extra], { encoding: 'utf8' });
+  const printed = make('--viewer', 'site/PortableParts.ppart.html'); // the default: the offline file
+  make('--web');
   const opened = async (frame: { evaluate: Page['evaluate'] }) => {
     await expect.poll(() => frame.evaluate(() => (globalThis as any).__csvViewer?.stats().kind).catch(() => null), { timeout: 60_000 }).toBe('model');
     return frame.evaluate(() => { const s = (globalThis as any).__csvStore.getState(); return { title: s.manifest.title, files: s.manifest.files.map((f: { type: string }) => f.type), mode: s.mode }; });
@@ -130,20 +132,20 @@ test('make-ppart.py (for AI agents): its link, small file and offline file all o
   const want = { title: 'Agent cube', files: ['step', 'pdf'], mode: 'view' };
 
   // The link, on the local copy of portable.parts.
-  const link = readFileSync(`${out}/Agent cube.link.txt`, 'utf8').trim().replace('https://portable.parts/PortableParts.ppart.html', SINGLE_FILE_URL);
+  const link = /https:\/\/portable\.parts\/PortableParts\.ppart\.html#1\.[A-Za-z0-9_-]+/.exec(printed)![0].replace('https://portable.parts/PortableParts.ppart.html', SINGLE_FILE_URL);
   await openApp(page, link);
   expect(await opened(page)).toEqual(want);
 
   // The small file, with portable.parts served from the local build.
   await context.route('https://portable.parts/PortableParts.ppart.html*', (route) => route.fulfill({ path: 'site/PortableParts.ppart.html', contentType: 'text/html' }));
   const small = await context.newPage();
-  await small.goto(`file://${out}/Agent cube.ppart.html`);
+  await small.goto(`file://${out}/Agent cube.web.ppart.html`);
   await expect.poll(() => small.frames().some((f) => f.url().startsWith('https://portable.parts/')), { timeout: 30_000 }).toBe(true);
   expect(await opened(small.frames().find((f) => f.url().startsWith('https://portable.parts/'))!)).toEqual(want);
 
   // The offline file, with the network off.
   await context.setOffline(true);
   const offline = await context.newPage();
-  await offline.goto(`file://${out}/Agent cube.offline.ppart.html`);
+  await offline.goto(`file://${out}/Agent cube.ppart.html`);
   expect(await opened(offline)).toEqual(want);
 });
