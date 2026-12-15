@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 /**
  * Build check (spec: Self-hosted dependencies): fails if any built file references an
- * external URL. The only allowed matches are XML namespace identifiers, which browsers
- * never fetch (e.g. http://www.w3.org/2000/svg).
+ * external URL except for explicitly allowed references.
  *
  * Usage: node scripts/check-external-urls.mjs <dir> [<dir> ...]
  */
@@ -19,6 +18,8 @@ const ALLOWED = [
   /^http:\/\/example\.com$/,
   // Files panel: placeholder text of the Add by URL field (the owner's GitHub Pages flange), never fetched.
   /^https:\/\/portable\.parts\/test-parts\/flange_mm_AP242\.step$/,
+  // First-party Cloud API and sign-in. The viewer only connects from Portable Parts sites.
+  /^https:\/\/cloud\.portable\.parts$/,
   // The licence comment at the top of the app's HTML (Apache-2.0 notice), never fetched.
   /^https:\/\/github\.com\/airfield20\/PortableParts$/,
 ];

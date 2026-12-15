@@ -4,14 +4,15 @@ import m1 from "../migrations/0001_init.sql?raw";
 import m2 from "../migrations/0002_meta.sql?raw";
 import m3 from "../migrations/0003_content_key.sql?raw";
 
-const ORIGIN = "https://cloud-staging.portable.parts";
+const ORIGIN = "https://cloud.portable.parts";
+const STAGING = "https://cloud-staging.portable.parts";
 const APP = "https://portable.parts";
-const call = (path: string, init: RequestInit & { cookie?: string; origin?: string | null } = {}) => {
+const call = (path: string, init: RequestInit & { cookie?: string; origin?: string | null } = {}, host = ORIGIN) => {
 	const headers = new Headers(init.headers);
 	if (init.cookie) headers.set("Cookie", init.cookie);
 	const origin = init.origin === undefined ? ORIGIN : init.origin;
 	if (origin) headers.set("Origin", origin);
-	return exports.default.fetch(new Request(ORIGIN + path, { ...init, headers }));
+	return exports.default.fetch(new Request(host + path, { ...init, headers }));
 };
 const post = (path: string, data: unknown, cookie = "", origin?: string | null) =>
 	call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), cookie, origin });
@@ -107,6 +108,10 @@ describe("parts", () => {
 		expect(pkg.headers.get("Content-Type")).toBe("application/octet-stream");
 		expect(pkg.headers.get("Cache-Control")).toContain("no-transform");
 		expect(new Uint8Array(await pkg.arrayBuffer()).length).toBe(48_312);
+		const legacy = await call(`/api/parts/${id}/package`, { cookie: owner, origin: STAGING }, STAGING);
+		expect(legacy.status).toBe(200);
+		expect(legacy.headers.get("Access-Control-Allow-Origin")).toBe(STAGING);
+		expect(new Uint8Array(await legacy.arrayBuffer()).length).toBe(48_312);
 
 		// Private: only the owner.
 		expect((await call(`/api/parts/${id}/package`, { cookie: other })).status).toBe(404);

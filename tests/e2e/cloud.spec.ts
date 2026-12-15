@@ -59,7 +59,7 @@ test('a Cloud part shares its edits and exports a self-contained offline viewer'
   const site = resolve('dist-cloud-site');
   test.skip(!existsSync(resolve(site, 'viewer.html')), 'Build the Cloud screens with npm run build:cloud first.');
   test.setTimeout(90_000);
-  const origin = 'https://cloud-staging.portable.parts';
+  const origin = 'https://cloud.portable.parts';
   const part = `${origin}/p/${PART_ID}`;
   const cube = readFileSync(resolve(TEST_FILES, 'golden/v1-brotli-cube.txt'), 'utf8').trim();
   // Serve the built Pages assets locally, including the /p/* rewrite. Mock only the API.
@@ -141,7 +141,7 @@ test.describe('Portable Parts Cloud in the app', () => {
     await expect(advert).toBeVisible();
     await expect(advert).toContainText('1 GB');
     await expect(advert).toContainText('$3.99 a month or $36 a year');
-    await expect(page.getByTestId('cloud-advert-link')).toHaveAttribute('href', /\/login$/);
+    await expect(page.getByTestId('cloud-advert-link')).toHaveAttribute('href', 'https://cloud.portable.parts/login');
   });
 
   test('off our sites the app never contacts the cloud', async ({ page }) => {

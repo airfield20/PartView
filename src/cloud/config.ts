@@ -4,11 +4,9 @@
  * portable.parts it's the cloud's address. Anywhere else (a .ppart.html opened from disk or
  * someone's server) the app never contacts the cloud.
  */
-export const CLOUD_HOSTS = ['cloud.portable.parts', 'cloud-staging.portable.parts'];
+export const CLOUD_URL = 'https://cloud.portable.parts';
+const CLOUD_HOSTS = [new URL(CLOUD_URL).hostname, 'cloud-staging.portable.parts'];
 export const APP_HOSTS = ['portable.parts', 'www.portable.parts'];
-
-/** The cloud people sign in to today. cloud.portable.parts shows "coming soon" until launch. */
-export const CLOUD_URL = 'https://cloud-staging.portable.parts';
 
 export function onCloudSite(loc: Location = location): boolean {
   return CLOUD_HOSTS.includes(loc.hostname);

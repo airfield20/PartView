@@ -1072,3 +1072,8 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - My parts reads the embedded package past the inline exporter and HTML comment. It checks unpacked file sizes against the same plan limits used for loose files and app uploads.
 - Run `npm run build:cloud` before the Cloud browser tests to include the offline export and edited-link regression in `tests/e2e/cloud.spec.ts`. The upload regressions are in `tests/unit/cloudpack.test.ts`.
 - My parts uses matching blue 46 px buttons for Upload and Make a Portable Part. They share a row when space allows and stack at full width on narrow phones.
+
+## Cloud preview hostname
+
+- The invite-only preview uses `cloud.portable.parts`. The Cloud workflow deploys the Worker route first, then publishes the same Pages build on the primary and staging hostnames. The main site workflow no longer publishes the placeholder page.
+- Both hostnames use the existing D1 database and R2 bucket. Account credentials, part IDs, and old staging links continue to work. Sign in again on the primary hostname because session cookies are scoped to the hostname.
