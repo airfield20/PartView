@@ -37,7 +37,7 @@ writeFileSync(
 
 // Analytics (owner): allowed on the cloud's own screens, never on anything that shows a part.
 const SERVICE_CSP =
-  "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; img-src 'self' https://portable.parts data:; connect-src 'self' https://cloudflareinsights.com; form-action 'self' https://api.workos.com https://*.authkit.app; base-uri 'none'; frame-ancestors 'none'";
+  "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; img-src 'self' https://portable.parts data:; connect-src 'self' https://cloudflareinsights.com; form-action 'self' https://api.workos.com https://portable-parts.authkit.app; base-uri 'none'; frame-ancestors 'none'";
 // My parts can pack linked HTTPS attachments into a complete export in the browser.
 const PARTS_CSP = SERVICE_CSP
   .replace("connect-src 'self' https://cloudflareinsights.com", "connect-src 'self' https:")

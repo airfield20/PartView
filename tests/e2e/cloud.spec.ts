@@ -275,7 +275,7 @@ test('sign-in goes through WorkOS; a new account asks for the invitation code', 
   // redirect after a submit (the stand-in below forwards with a refresh, which form-action doesn't cover).
   const headers = readFileSync(resolve(site, '_headers'), 'utf8');
   const loginCsp = headers.split(/\n(?=\S)/).find((block) => block.startsWith('/login'))!;
-  expect(loginCsp).toMatch(/form-action 'self' https:\/\/api\.workos\.com https:\/\/\*\.authkit\.app;/);
+  expect(loginCsp).toMatch(/form-action 'self' https:\/\/api\.workos\.com https:\/\/portable-parts\.authkit\.app;/);
 
   await page.goto(origin + '/login');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
