@@ -4,7 +4,10 @@
  * never HTML. R2 holds only package bytes.
  *
  *   GET    /api/me                      who is signed in, plan, storage used
- *   POST   /api/auth/signup | login | logout
+ *   POST   /api/auth/start              go to the WorkOS sign-in page (with an invitation code for a new account)
+ *   GET    /api/auth/callback           back from WorkOS: start a session
+ *   POST   /api/auth/logout
+ *   DELETE /api/me                      delete my account (confirmed with its email)
  *   GET    /api/parts                   my parts
  *   POST   /api/parts                   upload package bytes and an optional thumbnail
  *   POST   /api/folders                 create an owner-only folder record
@@ -19,12 +22,12 @@
  */
 import { env } from "cloudflare:workers";
 import {
-	MIN_PASSWORD,
-	USERNAME_RE,
-	checkPassword,
-	createUser,
+	accountFor,
+	cookieValue,
 	currentUser,
+	displayName,
 	endSession,
+	randomHex,
 	randomId,
 	sameHex,
 	sha256,
@@ -32,8 +35,9 @@ import {
 	SESSION_COOKIE,
 	type User,
 } from "./auth.ts";
+import { authorizeUrl, exchangeCode, type WorkosConfig } from "./workos.ts";
 import { canStore, dailyStorageCheck } from "./storage.ts";
-import { pruneVersions, purgeParts } from "./versions.ts";
+import { pruneVersions, purgeParts, sweepOrphans } from "./versions.ts";
 import { ownerMailer } from "./mail.ts";
 import { PLANS, checkPackage } from "./plans.ts";
 import { MAX_THUMBNAIL_BYTES } from "../../src/cloud/thumbnailLimits.ts";
@@ -195,6 +199,79 @@ async function isPubliclyVisible(id: string): Promise<boolean> {
 	return (await visiblePart(id, null)) !== null;
 }
 
+// ---- Sign-in through WorkOS AuthKit (plan §6) ----
+
+const AUTH_STATE_COOKIE = "pp_auth_state";
+const AUTH_STATE_MINUTES = 10;
+const clearAuthState = `${AUTH_STATE_COOKIE}=; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
+
+function workosConfig(): WorkosConfig | null {
+	const clientId = env.WORKOS_CLIENT_ID ?? "";
+	const apiKey = env.WORKOS_API_KEY ?? "";
+	return clientId && apiKey ? { clientId, apiKey } : null;
+}
+
+/** A redirect from a sign-in step; problems go back to the sign-in page as ?error=<reason>. */
+function redirect(request: Request, location: string, cookies: string[] = []): Response {
+	const h = baseHeaders(request, { Location: location });
+	for (const c of cookies) h.append("Set-Cookie", c);
+	return new Response(null, { status: 303, headers: h });
+}
+const backToLogin = (request: Request, reason: string, cookies: string[] = []) => redirect(request, `/login?error=${reason}`, cookies);
+
+/**
+ * The sign-in page's form posts here. A new account needs the invitation code until launch (owner,
+ * 2026-12-15): it's checked now and remembered with the random state that WorkOS hands back.
+ */
+async function startSignIn(request: Request, url: URL): Promise<Response> {
+	const config = workosConfig();
+	if (!config) return backToLogin(request, "unavailable");
+	if (!(await env.AUTH_LIMIT.limit({ key: clientIp(request) })).success) return backToLogin(request, "busy");
+	let invite = "";
+	const type = request.headers.get("Content-Type") ?? "";
+	if (type.startsWith("application/x-www-form-urlencoded") || type.startsWith("multipart/form-data")) {
+		invite = String((await request.formData().catch(() => null))?.get("invite") ?? "");
+	} else {
+		invite = String((await body<{ invite: string }>(request)).invite ?? "");
+	}
+	invite = invite.trim();
+	const code = env.SIGNUP_CODE ?? "";
+	if (invite && (!code || !sameHex(await sha256(invite), await sha256(code)))) return backToLogin(request, "invite");
+	const state = randomHex(32);
+	const now = Date.now();
+	await env.DB.batch([
+		env.DB.prepare("DELETE FROM auth_states WHERE expires_at < ?").bind(now),
+		env.DB.prepare("INSERT INTO auth_states (state_hash, invite, expires_at) VALUES (?, ?, ?)").bind(await sha256(state), invite ? 1 : 0, now + AUTH_STATE_MINUTES * 60_000),
+	]);
+	const cookie = `${AUTH_STATE_COOKIE}=${state}; Path=/api/auth; HttpOnly; Secure; SameSite=Lax; Max-Age=${AUTH_STATE_MINUTES * 60}`;
+	return redirect(request, authorizeUrl(config, `${url.origin}/api/auth/callback`, state, !!invite), [cookie]);
+}
+
+/**
+ * WorkOS sends the browser back here with a code and our state. The state must match this browser's
+ * cookie and be unused and fresh; the code is exchanged server-side with the API key. An existing
+ * account signs in; a new one is created only if the sign-in started with a valid invitation code.
+ */
+async function finishSignIn(request: Request, url: URL): Promise<Response> {
+	const config = workosConfig();
+	if (!config) return backToLogin(request, "unavailable", [clearAuthState]);
+	const state = url.searchParams.get("state") ?? "";
+	const code = url.searchParams.get("code") ?? "";
+	const cookieState = cookieValue(request, AUTH_STATE_COOKIE) ?? "";
+	if (!/^[0-9a-f]{64}$/.test(state) || !sameHex(state, cookieState)) return backToLogin(request, "expired", [clearAuthState]);
+	const pending = await env.DB.prepare("DELETE FROM auth_states WHERE state_hash = ? AND expires_at > ? RETURNING invite")
+		.bind(await sha256(state), Date.now())
+		.first<{ invite: number }>();
+	if (!pending) return backToLogin(request, "expired", [clearAuthState]);
+	if (!code || url.searchParams.has("error")) return backToLogin(request, "signin", [clearAuthState]);
+	if (!(await env.AUTH_LIMIT.limit({ key: clientIp(request) })).success) return backToLogin(request, "busy", [clearAuthState]);
+	const who = await exchangeCode(config, code, clientIp(request), request.headers.get("User-Agent") ?? "").catch(() => null);
+	if (!who) return backToLogin(request, "signin", [clearAuthState]);
+	const user = await accountFor(env.DB, who, pending.invite === 1);
+	if (!user) return backToLogin(request, "invite-needed", [clearAuthState]);
+	return redirect(request, "/", [clearAuthState, await startSession(env.DB, user.id)]);
+}
+
 async function handle(request: Request): Promise<Response> {
 	const url = new URL(request.url);
 	const path = url.pathname;
@@ -222,7 +299,7 @@ async function handle(request: Request): Promise<Response> {
 	if (method === "GET" && path === "/api/me") {
 		if (!user) return json(request, { signedIn: false }, 401);
 		const plan = PLANS[user.plan];
-		return json(request, { signedIn: true, username: user.username, plan: user.plan, used: await usedBytes(user), limit: plan.storage, maxPart: plan.maxPart, limits: plan.perType, brand: savedBrand(user.brand_json) });
+		return json(request, { signedIn: true, username: displayName(user), email: user.email, plan: user.plan, used: await usedBytes(user), limit: plan.storage, maxPart: plan.maxPart, limits: plan.perType, brand: savedBrand(user.brand_json) });
 	}
 
 	if (path === "/api/branding" && (method === "GET" || method === "PATCH")) {
@@ -240,24 +317,8 @@ async function handle(request: Request): Promise<Response> {
 		return json(request, { brand: savedBrand(value) });
 	}
 
-	if (method === "POST" && (path === "/api/auth/login" || path === "/api/auth/signup")) {
-		if (!(await env.AUTH_LIMIT.limit({ key: clientIp(request) })).success) return fail(request, 429, "Too many attempts. Wait a minute and try again.", { "Retry-After": "60" });
-		const b = await body<{ username: string; password: string; code: string }>(request);
-		const username = String(b.username ?? "").trim();
-		const password = String(b.password ?? "");
-		if (path === "/api/auth/login") {
-			const found = await checkPassword(env.DB, username, password);
-			if (!found) return fail(request, 401, "That username and password don't match.");
-			return json(request, { ok: true }, 200, { "Set-Cookie": await startSession(env.DB, found.id) });
-		}
-		const code = env.SIGNUP_CODE ?? "";
-		if (!code || !sameHex(await sha256(String(b.code ?? "")), await sha256(code))) return fail(request, 403, "That sign-up code isn't right.");
-		if (!USERNAME_RE.test(username)) return fail(request, 400, "Usernames are 3 to 32 letters, digits, dashes or underscores.");
-		if (password.length < MIN_PASSWORD || password.length > 200) return fail(request, 400, `Passwords need at least ${MIN_PASSWORD} characters.`);
-		if (await env.DB.prepare("SELECT 1 FROM users WHERE username = ?").bind(username).first()) return fail(request, 409, "That username is taken.");
-		const created = await createUser(env.DB, username, password);
-		return json(request, { ok: true }, 200, { "Set-Cookie": await startSession(env.DB, created.id) });
-	}
+	if (method === "POST" && path === "/api/auth/start") return startSignIn(request, url);
+	if (method === "GET" && path === "/api/auth/callback") return finishSignIn(request, url);
 
 	// A downloaded copy of a public part asks whether it's still the latest (owner, 2026-12-15). Anyone may
 	// ask, from any page (a file opened from disk has no origin): only the current version's fingerprint
@@ -271,13 +332,13 @@ async function handle(request: Request): Promise<Response> {
 		return r;
 	}
 
-	// Delete my account (owner, 2026-12-15): asks for the password again; removes every part's files,
-	// versions, thumbnails, projects, sessions and the account itself, at once.
+	// Delete my account (owner, 2026-12-15): asks for the account's email as confirmation; removes every
+	// part's files, versions, thumbnails, projects, sessions and the account itself, at once.
 	if (method === "DELETE" && path === "/api/me") {
 		if (!user) return fail(request, 401, "Sign in first.");
 		if (!(await env.AUTH_LIMIT.limit({ key: clientIp(request) })).success) return fail(request, 429, "Too many attempts. Wait a minute and try again.", { "Retry-After": "60" });
-		const { password } = await body<{ password: string }>(request);
-		if (typeof password !== "string" || !(await checkPassword(env.DB, user.username, password))) return fail(request, 403, "That password isn't right.");
+		const { email } = await body<{ email: string }>(request);
+		if (typeof email !== "string" || email.trim().toLowerCase() !== user.email.toLowerCase()) return fail(request, 403, "That email doesn't match this account.");
 		const { results } = await env.DB.prepare("SELECT v.r2_key FROM versions v JOIN parts p ON p.id = v.part_id WHERE p.owner_id = ?").bind(user.id).all<{ r2_key: string }>();
 		const keys = results.map((r) => r.r2_key);
 		for (let i = 0; i < keys.length; i += 1000) await env.FILES.delete(keys.slice(i, i + 1000));
@@ -653,6 +714,7 @@ export default {
 	async scheduled(): Promise<void> {
 		// Remove deleted and expired parts' files first, so the storage check measures what's left.
 		console.log("purge", await purgeParts(env.DB, env.FILES));
+		console.log("orphans", await sweepOrphans(env.DB, env.FILES));
 		const result = await dailyStorageCheck(env.DB, env.FILES, ownerMailer(env.ALERTS, OWNER_EMAIL));
 		console.log("storage check", result);
 	},

@@ -52,3 +52,30 @@ export async function purgeParts(db: D1Database, bucket: R2Bucket, now = Date.no
 	]);
 	return { parts: ids.length, files: versions.length };
 }
+
+/** Stored files checked per daily run (one R2 list page). */
+const SWEEP_PAGE = 1000;
+/** Uploads write the file a moment before its row: leave anything younger than a day alone. */
+const SWEEP_MIN_AGE = DAY;
+
+/**
+ * Deletes stored files that no version points to (the 2026-12-15 move to WorkOS deleted every row,
+ * and a failed write can leave one behind). One list page per run; where it stopped is kept in
+ * `meta`, so a large bucket is covered over several days.
+ */
+export async function sweepOrphans(db: D1Database, bucket: R2Bucket, now = Date.now()): Promise<{ checked: number; deleted: number }> {
+	const saved = await db.prepare("SELECT value FROM meta WHERE key = 'orphan_cursor'").first<{ value: string }>();
+	const page = await bucket.list({ prefix: "parts/", limit: SWEEP_PAGE, cursor: saved?.value || undefined });
+	const old = page.objects.filter((o) => now - o.uploaded.getTime() > SWEEP_MIN_AGE).map((o) => o.key);
+	const known = new Set<string>();
+	for (let i = 0; i < old.length; i += 90) {
+		const chunk = old.slice(i, i + 90);
+		const { results } = await db.prepare(`SELECT r2_key FROM versions WHERE r2_key IN (${chunk.map(() => "?").join(",")})`).bind(...chunk).all<{ r2_key: string }>();
+		for (const r of results) known.add(r.r2_key);
+	}
+	const orphans = old.filter((k) => !known.has(k));
+	await removeObjects(bucket, orphans);
+	const next = page.truncated ? page.cursor : "";
+	await db.prepare("INSERT INTO meta (key, value, updated_at) VALUES ('orphan_cursor', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(next, now).run();
+	return { checked: page.objects.length, deleted: orphans.length };
+}

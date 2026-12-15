@@ -1,89 +1,72 @@
 /**
- * Portable Parts Cloud: sign in or create an account (temporary username and password until
- * WorkOS, plan §6). Static page on Pages; talks to /api/auth/*.
+ * Portable Parts Cloud: sign in or create an account with WorkOS AuthKit (plan §6). Static page on
+ * Pages. Both buttons post a plain form to /api/auth/start, which sends the browser to the WorkOS
+ * sign-in page; WorkOS sends it back to /api/auth/callback, which starts the session and opens My parts.
+ * A new account needs the invitation code until launch (owner, 2026-12-15).
  */
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import './cloud.css';
-import { login, me, signup } from '../src/cloud/api';
+import { me } from '../src/cloud/api';
 import { Header } from './shell';
 
-/** Only go back to a page on this site after signing in. */
-function nextPage(): string {
-  const next = new URLSearchParams(location.search).get('next') ?? '/';
-  return next.startsWith('/') && !next.startsWith('//') ? next : '/';
-}
+/** What /api/auth/* sends back as ?error=. */
+const PROBLEMS: Record<string, string> = {
+  invite: 'That invitation code isn’t right.',
+  'invite-needed': 'There’s no account for that sign-in yet. Enter your invitation code to create one.',
+  expired: 'That sign-in took too long or was already used. Try again.',
+  signin: 'Sign-in didn’t finish. Try again.',
+  busy: 'Too many attempts. Wait a minute and try again.',
+  unavailable: 'Sign-in isn’t available right now. Try again later.',
+};
 
 function LoginPage() {
-  const [mode, setMode] = useState<'signin' | 'signup'>(location.pathname.startsWith('/signup') ? 'signup' : 'signin');
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [code, setCode] = useState('');
-  const [error, setError] = useState('');
+  const params = new URLSearchParams(location.search);
+  const problem = params.get('error') ?? '';
+  const [creating, setCreating] = useState(location.pathname.startsWith('/signup') || problem === 'invite' || problem === 'invite-needed');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     void me().then((m) => {
-      if (m) location.replace(nextPage());
+      if (m) location.replace('/');
     });
+    // Back from the WorkOS page with the browser's back button: the form can be used again.
+    const reset = (e: PageTransitionEvent) => { if (e.persisted) setBusy(false); };
+    addEventListener('pageshow', reset);
+    return () => removeEventListener('pageshow', reset);
   }, []);
 
-  const submit = async (e: Event) => {
-    e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      if (mode === 'signin') await login(username.trim(), password);
-      else await signup(username.trim(), password, code.trim());
-      location.replace(nextPage());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setBusy(false);
-    }
-  };
-
-  const signupMode = mode === 'signup';
   return (
     <>
       <Header />
       <main>
         <div class="wrap narrow">
-          <h1>{signupMode ? 'Create an account' : 'Sign in'}</h1>
-          <p class="lede">{signupMode ? 'Keep your Portable Parts in one place and share them with a short link.' : 'Welcome back. Your parts are waiting.'}</p>
-          <div class="tabs" role="tablist">
-            <button type="button" role="tab" aria-selected={!signupMode} class={`btn ${!signupMode ? 'on' : ''}`} onClick={() => setMode('signin')}>
-              Sign in
-            </button>
-            <button type="button" role="tab" aria-selected={signupMode} class={`btn ${signupMode ? 'on' : ''}`} onClick={() => setMode('signup')} data-testid="tab-signup">
-              Create account
-            </button>
-          </div>
-          {error && (
+          <h1>{creating ? 'Create an account' : 'Sign in'}</h1>
+          <p class="lede">{creating ? 'Keep your Portable Parts in one place and share them with a short link.' : 'Welcome back. Your parts are waiting.'}</p>
+          {PROBLEMS[problem] && (
             <p class="error" role="alert" data-testid="auth-error">
-              {error}
+              {PROBLEMS[problem]}
             </p>
           )}
-          <form class="card" onSubmit={(e) => void submit(e)}>
-            <label>
-              Username
-              <input name="username" autocomplete="username" required minLength={3} maxLength={32} pattern="[A-Za-z0-9_\-]{3,32}" value={username} onInput={(e) => setUsername(e.currentTarget.value)} autofocus />
-            </label>
-            <label>
-              Password
-              <input name="password" type="password" autocomplete={signupMode ? 'new-password' : 'current-password'} required minLength={8} maxLength={200} value={password} onInput={(e) => setPassword(e.currentTarget.value)} />
-            </label>
-            {signupMode && (
+          <form class="card" method="post" action="/api/auth/start" onSubmit={() => setBusy(true)} data-testid="signin-form">
+            <p class="signin-methods">Continue with Google, Microsoft, GitHub or a code sent to your email.</p>
+            {creating && (
               <label>
-                Sign-up code
-                <input name="code" autocomplete="off" required value={code} onInput={(e) => setCode(e.currentTarget.value)} />
+                Invitation code
+                <input name="invite" autocomplete="off" required autofocus data-testid="invite-code" />
                 <small>Accounts are invite-only while the cloud is in testing.</small>
               </label>
             )}
-            <button class="btn primary" type="submit" disabled={busy}>
-              {busy ? 'One moment…' : signupMode ? 'Create account' : 'Sign in'}
+            <button class="btn primary" type="submit" disabled={busy} data-testid="signin-continue">
+              {busy ? 'One moment…' : creating ? 'Create account' : 'Sign in'}
             </button>
           </form>
-          <p class="note">Testing version: accounts and parts made now will be deleted before launch.</p>
+          <p class="switch">
+            {creating ? 'Already have an account?' : 'New here?'}{' '}
+            <button type="button" class="link" onClick={() => setCreating(!creating)} data-testid={creating ? 'tab-signin' : 'tab-signup'}>
+              {creating ? 'Sign in' : 'Create an account with an invitation code'}
+            </button>
+          </p>
         </div>
       </main>
     </>

@@ -4,7 +4,9 @@ import type { Brand } from '../branding/brand';
 
 export interface CloudMe {
   signedIn: true;
+  /** How the screens name the account: the name WorkOS gave, else the email. */
   username: string;
+  email: string;
   plan: 'free' | 'pro';
   used: number;
   limit: number;
@@ -85,8 +87,7 @@ export async function me(): Promise<CloudMe | null> {
   }
 }
 
-export const login = (username: string, password: string) => call<{ ok: true }>('/api/auth/login', jsonInit('POST', { username, password }));
-export const signup = (username: string, password: string, code: string) => call<{ ok: true }>('/api/auth/signup', jsonInit('POST', { username, password, code }));
+// Signing in is a plain form post to /api/auth/start (cloud-web/login.tsx): the browser goes to WorkOS and back.
 export const logout = () => call<{ ok: true }>('/api/auth/logout', jsonInit('POST', {}));
 
 export const listParts = () =>
@@ -156,7 +157,8 @@ export function savePartVersion(id: string, bytes: Uint8Array, contentKey: strin
 
 export interface CloudVersion { n: number; bytes: number; kept: boolean; createdAt: number; current: boolean }
 /** Delete the account and everything in it (owner, 2026-12-15); the password is asked again. */
-export const deleteAccount = (password: string) => call<{ ok: true }>('/api/me', jsonInit('DELETE', { password }));
+/** Deletes the account; the account's email confirms it. */
+export const deleteAccount = (email: string) => call<{ ok: true }>('/api/me', jsonInit('DELETE', { email }));
 
 export const partVersions = (id: string) => call<{ current: number; keeps: number; versions: CloudVersion[] }>(`/api/parts/${id}/versions`);
 export const restoreVersion = (id: string, n: number) => call<{ id: string; version: number; link: string }>(`/api/parts/${id}/versions/${n}/restore`, { method: 'POST' });

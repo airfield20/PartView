@@ -177,12 +177,12 @@ test('My parts searches and sorts, downloads all parts as a zip, and deletes the
     const req = route.request();
     const { pathname } = new URL(req.url());
     if (pathname === '/api/me' && req.method() === 'DELETE') {
-      const { password } = JSON.parse(req.postData() ?? '{}');
-      if (password !== 'right-password') return route.fulfill({ status: 403, json: { error: "That password isn't right." } });
+      const { email } = JSON.parse(req.postData() ?? '{}');
+      if (email !== 'ana@example.com') return route.fulfill({ status: 403, json: { error: "That email doesn't match this account." } });
       deleted = true;
       return route.fulfill({ json: { ok: true } });
     }
-    if (pathname === '/api/me') return route.fulfill({ json: { signedIn: true, username: 'ana', plan: 'free', used: 13000, limit: 1e9, maxPart: 5e7, limits: { step: 5e7, pdf: 2.5e7, dxf: 2.5e7, image: 1e7 }, brand: null } });
+    if (pathname === '/api/me') return route.fulfill({ json: { signedIn: true, username: 'Ana Lima', email: 'ana@example.com', plan: 'free', used: 13000, limit: 1e9, maxPart: 5e7, limits: { step: 5e7, pdf: 2.5e7, dxf: 2.5e7, image: 1e7 }, brand: null } });
     if (pathname === '/api/parts') return route.fulfill({ json: { parts, folders, used: 13000, limit: 1e9 } });
     const m = /^\/api\/parts\/(\w{22})(\/package)?$/.exec(pathname);
     if (m && m[2]) return route.fulfill({ body: cube });
@@ -221,15 +221,79 @@ test('My parts searches and sorts, downloads all parts as a zip, and deletes the
   expect(Object.keys(listing).sort()).toEqual(['Axle.ppart.html', 'Bracket.ppart.html', 'Gearbox/Housing.ppart.html']);
   for (const size of Object.values(listing) as number[]) expect(size).toBeGreaterThan(1_000_000);
 
-  // Delete account: a wrong password is refused; the right one signs out to the sign-in page.
+  // Delete account: another email is refused; the account's email signs out to the sign-in page.
+  await expect(page.getByRole('region', { name: 'Account' })).toContainText('Ana Lima');
+  await expect(page.getByRole('region', { name: 'Account' })).toContainText('ana@example.com');
   await page.getByTestId('delete-account').click();
-  await page.getByTestId('delete-password').fill('nope');
+  await expect(page.getByRole('dialog')).toContainText('Type your email, ana@example.com, to confirm');
+  await page.getByTestId('delete-email').fill('someone@example.com');
   await page.getByTestId('delete-confirm').click();
-  await expect(page.getByRole('alert')).toContainText("That password isn't right.");
-  await page.getByTestId('delete-password').fill('right-password');
+  await expect(page.getByRole('alert')).toContainText("That email doesn't match this account.");
+  await page.getByTestId('delete-email').fill('ana@example.com');
   await page.getByTestId('delete-confirm').click();
   await page.waitForURL(origin + '/login');
   expect(deleted).toBe(true);
+});
+
+test('sign-in goes through WorkOS; a new account asks for the invitation code', async ({ page, context }) => {
+  const site = resolve('dist-cloud-site');
+  test.skip(!existsSync(resolve(site, 'login.html')), 'Build the Cloud screens with npm run build:cloud first.');
+  const origin = 'https://cloud.portable.parts';
+  const starts: { body: string; origin: string | undefined }[] = [];
+  let signedIn = false;
+  // The Worker answers with 303 redirects. Playwright doesn't intercept the request that follows a
+  // redirect it fulfilled (it would reach the live site), so the stand-in forwards with a refresh.
+  const go = (route: Route, to: string) => route.fulfill({ contentType: 'text/html', body: `<!doctype html><meta http-equiv="refresh" content="0;url=${to}">` });
+  await context.route(`${origin}/**`, (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    // The Worker's side, simulated: start → (WorkOS) → callback.
+    if (url.pathname === '/api/auth/start' && req.method() === 'POST') {
+      const body = req.postData() ?? '';
+      starts.push({ body, origin: req.headers()['origin'] });
+      const invite = new URLSearchParams(body).get('invite');
+      if (invite === null) return go(route, '/login?error=invite-needed');
+      if (invite !== 'letmein') return go(route, '/login?error=invite');
+      return go(route, '/api/auth/callback?code=c&state=s');
+    }
+    if (url.pathname === '/api/auth/callback') {
+      signedIn = true;
+      return go(route, '/');
+    }
+    if (url.pathname === '/api/me') {
+      return signedIn
+        ? route.fulfill({ json: { signedIn: true, username: 'Ana Lima', email: 'ana@example.com', plan: 'free', used: 0, limit: 1e9, maxPart: 5e7, limits: { step: 5e7, pdf: 2.5e7, dxf: 2.5e7, image: 1e7 }, brand: null } })
+        : route.fulfill({ status: 401, json: { signedIn: false } });
+    }
+    if (url.pathname === '/api/parts') return route.fulfill({ json: { parts: [], folders: [], used: 0, limit: 1e9 } });
+    if (url.pathname.startsWith('/api/')) return route.fulfill({ status: 404, json: {} });
+    const file = url.pathname === '/' ? 'index.html' : url.pathname === '/login' ? 'login.html' : url.pathname.slice(1);
+    return route.fulfill({ path: resolve(site, file) });
+  });
+
+  await page.goto(origin + '/login');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sign in');
+  await expect(page.getByTestId('signin-form')).toContainText('Google, Microsoft, GitHub');
+  await expect(page.getByTestId('invite-code')).toHaveCount(0);
+  await expect(page.locator('input[type=password]')).toHaveCount(0);
+
+  // Someone without an account comes back asking for a code.
+  await page.getByTestId('signin-continue').click();
+  await page.waitForURL(origin + '/login?error=invite-needed');
+  await expect(page.getByTestId('auth-error')).toContainText('Enter your invitation code');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create an account');
+  expect(starts[0]).toEqual({ body: '', origin });
+
+  await page.getByTestId('invite-code').fill('wrong');
+  await page.getByTestId('signin-continue').click();
+  await page.waitForURL(origin + '/login?error=invite');
+  await expect(page.getByTestId('auth-error')).toContainText('That invitation code isn’t right.');
+
+  await page.getByTestId('invite-code').fill('letmein');
+  await page.getByTestId('signin-continue').click();
+  await page.waitForURL(origin + '/');
+  expect(starts.at(-1)!.body).toBe('invite=letmein');
+  await expect(page.locator('.who')).toHaveText('Ana Lima');
 });
 
 test('My parts opens the author view and shares a complete viewer file from a legacy package', async ({ page, context, browser }, testInfo) => {

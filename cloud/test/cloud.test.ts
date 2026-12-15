@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { previewTags } from "../src/index.ts";
-import { purgeParts, DAY } from "../src/versions.ts";
+import { purgeParts, sweepOrphans, DAY } from "../src/versions.ts";
 import m1 from "../migrations/0001_init.sql?raw";
 import m2 from "../migrations/0002_meta.sql?raw";
 import m3 from "../migrations/0003_content_key.sql?raw";
@@ -9,6 +9,7 @@ import m4 from "../migrations/0004_folders.sql?raw";
 import m5 from "../migrations/0005_part_thumbnails.sql?raw";
 import m6 from "../migrations/0006_branding.sql?raw";
 import m7 from "../migrations/0007_version_session.sql?raw";
+import m8 from "../migrations/0008_workos.sql?raw";
 
 const ORIGIN = "https://cloud.portable.parts";
 const STAGING = "https://cloud-staging.portable.parts";
@@ -18,16 +19,50 @@ const call = (path: string, init: RequestInit & { cookie?: string; origin?: stri
 	if (init.cookie) headers.set("Cookie", init.cookie);
 	const origin = init.origin === undefined ? ORIGIN : init.origin;
 	if (origin) headers.set("Origin", origin);
-	return exports.default.fetch(new Request(ORIGIN + path, { ...init, headers }));
+	return exports.default.fetch(new Request(ORIGIN + path, { redirect: "manual", ...init, headers }));
 };
 const post = (path: string, data: unknown, cookie = "", origin?: string | null) =>
 	call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), cookie, origin });
 const cookieOf = (r: Response) => (r.headers.get("Set-Cookie") ?? "").split(";")[0];
-const signup = async (username: string) => cookieOf(await call("/api/auth/signup", {
-	method: "POST",
-	headers: { "Content-Type": "application/json", "CF-Connecting-IP": username },
-	body: JSON.stringify({ username, password: "password123", code: env.SIGNUP_CODE }),
-}));
+const sessionOf = (r: Response) => (r.headers.getSetCookie().find((c) => c.startsWith("pp_session=")) ?? "").split(";")[0];
+
+/**
+ * A stand-in for WorkOS's code exchange: codes handed out by the test, each good once, and only with
+ * the right client ID and API key. Anything else still goes to the real fetch.
+ */
+const workosCodes = new Map<string, { id: string; email: string; first_name: string | null; last_name: string | null }>();
+const workosCalls: Record<string, unknown>[] = [];
+function fakeWorkos() {
+	const real = globalThis.fetch;
+	if (vi.isMockFunction(real)) return;
+	vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+		const url = input instanceof Request ? input.url : String(input);
+		if (url !== "https://api.workos.com/user_management/authenticate") return real(input, init);
+		const b = JSON.parse(String(init?.body)) as Record<string, string>;
+		workosCalls.push(b);
+		const user = workosCodes.get(b.code);
+		workosCodes.delete(b.code);
+		const ok = user && b.client_id === env.WORKOS_CLIENT_ID && b.client_secret === env.WORKOS_API_KEY && b.grant_type === "authorization_code";
+		return ok ? Response.json({ user: { object: "user", email_verified: true, ...user }, access_token: "x", refresh_token: "y" }) : Response.json({ error: "invalid_grant" }, { status: 400 });
+	});
+}
+
+/** Starts a sign-in (optionally with an invitation code), as the sign-in page's form does. */
+const startSignIn = (invite: string, ip: string) =>
+	call("/api/auth/start", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "CF-Connecting-IP": ip }, body: new URLSearchParams(invite ? { invite } : {}).toString() });
+
+/** The whole round trip through (fake) WorkOS; returns the callback's response. */
+async function signIn(name: string, invite: string = env.SIGNUP_CODE, workosId = `user_${name}`): Promise<Response> {
+	fakeWorkos();
+	const start = await startSignIn(invite, name);
+	const location = start.headers.get("Location") ?? "";
+	if (!location.startsWith("https://api.workos.com/")) return start;
+	const state = new URL(location).searchParams.get("state") ?? "";
+	const code = `code_${name}_${crypto.randomUUID()}`;
+	workosCodes.set(code, { id: workosId, email: `${name}@Example.com`, first_name: name, last_name: null });
+	return call(`/api/auth/callback?code=${code}&state=${state}`, { cookie: cookieOf(start), origin: null, headers: { "CF-Connecting-IP": name } });
+}
+const signup = async (name: string) => sessionOf(await signIn(name));
 
 /** A minimal valid package header (format 1, Brotli) plus payload bytes. */
 const fakePackage = (size: number, flags = 0x01) => {
@@ -40,7 +75,7 @@ const upload = (cookie: string, bytes: Uint8Array, headers: Record<string, strin
 	call("/api/parts", { method: "POST", body: bytes, cookie, origin, headers: { "Content-Type": "application/octet-stream", "X-Title": encodeURIComponent("Flange <rev B>"), ...headers } });
 
 beforeAll(async () => {
-	for (const sql of [m1, m2, m3, m4, m5, m6, m7]) {
+	for (const sql of [m1, m2, m3, m4, m5, m6, m7, m8]) {
 		const statements = sql.replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean);
 		await env.DB.batch(statements.map((s) => env.DB.prepare(s)));
 	}
@@ -161,46 +196,112 @@ it("stores small upload thumbnails for the owner and skips them for encrypted pa
 });
 
 describe("sign-in", () => {
-	it("reports signed out, refuses a wrong code, signs up and in, and signs out", async () => {
+	it("goes to WorkOS AuthKit with a one-time state, and creates an account only with the invitation code", async () => {
 		const me = await call("/api/me");
 		expect(me.status).toBe(401);
 		expect(me.headers.get("X-Robots-Tag")).toContain("noindex");
-		expect((await post("/api/auth/signup", { username: "ana", password: "password123", code: "nope" })).status).toBe(403);
 
-		const up = await post("/api/auth/signup", { username: "ana", password: "password123", code: env.SIGNUP_CODE });
-		expect(up.status).toBe(200);
-		const cookie = cookieOf(up);
+		// A wrong invitation code goes back to the sign-in page before WorkOS.
+		const wrong = await startSignIn("nope", "198.51.100.1");
+		expect(wrong.status).toBe(303);
+		expect(wrong.headers.get("Location")).toBe("/login?error=invite");
+
+		// The start page sends the browser to AuthKit with our callback and a random state in an HttpOnly cookie.
+		const start = await startSignIn(env.SIGNUP_CODE, "198.51.100.1");
+		expect(start.status).toBe(303);
+		const to = new URL(start.headers.get("Location")!);
+		expect(to.origin + to.pathname).toBe("https://api.workos.com/user_management/authorize");
+		expect(Object.fromEntries(to.searchParams)).toMatchObject({ response_type: "code", client_id: env.WORKOS_CLIENT_ID, provider: "authkit", redirect_uri: `${ORIGIN}/api/auth/callback`, screen_hint: "sign-up" });
+		expect(to.searchParams.get("state")).toMatch(/^[0-9a-f]{64}$/);
+		expect(start.headers.get("Set-Cookie")).toMatch(/^pp_auth_state=[0-9a-f]{64}; Path=\/api\/auth; HttpOnly; Secure; SameSite=Lax/);
+		expect(to.toString()).not.toContain(env.WORKOS_API_KEY);
+
+		// Back from WorkOS: a new account, a 90-day session, and on to My parts.
+		const back = await signIn("ana");
+		expect(back.status).toBe(303);
+		expect(back.headers.get("Location")).toBe("/");
+		const cookie = sessionOf(back);
 		expect(cookie).toMatch(/^pp_session=[0-9a-f]{64}$/);
-		expect(up.headers.get("Set-Cookie")).toContain("HttpOnly");
-		const info = (await (await call("/api/me", { cookie })).json()) as { username: string; plan: string; limit: number };
-		expect(info).toMatchObject({ username: "ana", plan: "free", limit: 1_000_000_000 });
+		expect(back.headers.getSetCookie().join("\n")).toContain("pp_auth_state=; Path=/api/auth");
+		expect(workosCalls.at(-1)).toMatchObject({ grant_type: "authorization_code", client_secret: env.WORKOS_API_KEY, ip_address: "ana" });
+		const info = (await (await call("/api/me", { cookie })).json()) as { username: string; email: string; plan: string; limit: number };
+		expect(info).toMatchObject({ username: "ana", email: "ana@example.com", plan: "free", limit: 1_000_000_000 });
+		const row = await env.DB.prepare("SELECT workos_id, email FROM users WHERE workos_id = 'user_ana'").first();
+		expect(row).toEqual({ workos_id: "user_ana", email: "ana@example.com" });
 
 		await post("/api/auth/logout", {}, cookie);
 		expect((await call("/api/me", { cookie })).status).toBe(401);
-		expect((await post("/api/auth/login", { username: "ana", password: "wrong-password" })).status).toBe(401);
-		expect(cookieOf(await post("/api/auth/login", { username: "ANA", password: "password123" }))).toMatch(/^pp_session=/);
-		expect((await post("/api/auth/signup", { username: "ana", password: "password123", code: env.SIGNUP_CODE })).status).toBe(409);
+
+		// Signing in again needs no code and reuses the account.
+		const again = await signIn("ana", "");
+		expect(sessionOf(again)).toMatch(/^pp_session=/);
+		expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE workos_id = 'user_ana'").first<{ n: number }>())!.n).toBe(1);
+
+		// Someone WorkOS knows but who has no account and no code is sent back to enter one.
+		const stranger = await signIn("stranger", "");
+		expect(stranger.headers.get("Location")).toBe("/login?error=invite-needed");
+		expect(sessionOf(stranger)).toBe("");
+		expect(await env.DB.prepare("SELECT 1 FROM users WHERE workos_id = 'user_stranger'").first()).toBeNull();
+	});
+
+	it("refuses a callback with a missing, mismatched, reused or expired state, or a code WorkOS rejects", async () => {
+		fakeWorkos();
+		const begin = async () => {
+			const start = await startSignIn(env.SIGNUP_CODE, "198.51.100.2");
+			return { cookie: cookieOf(start), state: new URL(start.headers.get("Location")!).searchParams.get("state")! };
+		};
+		const back = (state: string, cookie: string, code = "code_x") => call(`/api/auth/callback?code=${code}&state=${state}`, { cookie, origin: null, headers: { "CF-Connecting-IP": "198.51.100.2" } });
+		const where = (r: Response) => r.headers.get("Location");
+
+		const a = await begin();
+		expect(where(await back(a.state, ""))).toBe("/login?error=expired"); // no cookie: someone else's link
+		const b = await begin();
+		expect(where(await back(b.state, a.cookie))).toBe("/login?error=expired"); // another browser's state
+
+		const c = await begin();
+		workosCodes.set("code_once", { id: "user_once", email: "once@example.com", first_name: null, last_name: null });
+		expect(where(await back(c.state, c.cookie, "code_once"))).toBe("/");
+		expect(where(await back(c.state, c.cookie, "code_once"))).toBe("/login?error=expired"); // used once
+
+		const d = await begin();
+		expect(where(await back(d.state, d.cookie, "code_unknown"))).toBe("/login?error=signin"); // WorkOS says no
+
+		const e = await begin();
+		await env.DB.prepare("UPDATE auth_states SET expires_at = 1").run();
+		expect(where(await back(e.state, e.cookie))).toBe("/login?error=expired");
+	});
+
+	it("renews a session in use and ends an expired one", async () => {
+		const cookie = await signup("renewer");
+		const token = cookie.split("=")[1];
+		const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+		const expiry = async () => (await env.DB.prepare("SELECT expires_at FROM sessions WHERE token_hash = ?").bind(hash).first<{ expires_at: number }>())!.expires_at;
+		expect(await expiry()).toBeGreaterThan(Date.now() + 89 * DAY);
+		await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ?").bind(Date.now() + 5 * DAY, hash).run();
+		expect((await call("/api/me", { cookie })).status).toBe(200);
+		expect(await expiry()).toBeGreaterThan(Date.now() + 89 * DAY);
+		await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ?").bind(Date.now() - 1, hash).run();
+		expect((await call("/api/me", { cookie })).status).toBe(401);
 	});
 
 	it("refuses changes from other sites and answers CORS only for our own", async () => {
-		expect((await post("/api/auth/login", { username: "ana", password: "password123" }, "", "https://evil.example")).status).toBe(403);
-		expect((await post("/api/auth/login", { username: "ana", password: "password123" }, "", null)).status).toBe(403);
+		const start = (origin: string | null) => call("/api/auth/start", { method: "POST", origin, headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "" });
+		expect((await start("https://evil.example")).status).toBe(403);
+		expect((await start(null)).status).toBe(403);
+		expect((await start(STAGING)).status).toBe(403);
 		const fromApp = await call("/api/me", { origin: APP });
 		expect(fromApp.headers.get("Access-Control-Allow-Origin")).toBe(APP);
 		expect(fromApp.headers.get("Access-Control-Allow-Credentials")).toBe("true");
 		const fromElsewhere = await call("/api/me", { origin: "https://evil.example" });
 		expect(fromElsewhere.headers.get("Access-Control-Allow-Origin")).toBeNull();
 		expect((await call("/api/me", { origin: STAGING })).headers.get("Access-Control-Allow-Origin")).toBeNull();
-		expect((await post("/api/auth/login", { username: "ana", password: "password123" }, "", STAGING)).status).toBe(403);
 	});
 
-	it("slows down repeated sign-in attempts from one IP", async () => {
-		const statuses: number[] = [];
-		for (let i = 0; i < 12; i++) {
-			statuses.push((await call("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.9" }, body: '{"username":"x","password":"y"}' })).status);
-		}
-		expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
-		expect(statuses.at(-1)).toBe(429);
+	it("slows down repeated invitation-code tries from one IP", async () => {
+		const places: (string | null)[] = [];
+		for (let i = 0; i < 12; i++) places.push((await startSignIn("guess" + i, "203.0.113.9")).headers.get("Location"));
+		expect(places.slice(0, 10).every((l) => l === "/login?error=invite")).toBe(true);
+		expect(places.at(-1)).toBe("/login?error=busy");
 	});
 });
 
@@ -259,7 +360,7 @@ describe("parts", () => {
 		expect((await upload(c, fakePackage(50_000_001))).status).toBe(413);
 		expect((await call("/api/parts", { method: "POST", body: fakePackage(100) })).status).toBe(401);
 		// Pretend 999.99 MB is already stored: the next upload would pass the free 1 GB.
-		await env.DB.prepare("INSERT INTO parts (id, owner_id, title, bytes, created_at, updated_at) SELECT 'Fill000000000000000000', id, 'fill', 999990000, 0, 0 FROM users WHERE username = 'limits1'").run();
+		await env.DB.prepare("INSERT INTO parts (id, owner_id, title, bytes, created_at, updated_at) SELECT 'Fill000000000000000000', id, 'fill', 999990000, 0, 0 FROM users WHERE workos_id = 'user_limits1'").run();
 		await env.DB.prepare("INSERT INTO versions (part_id, n, r2_key, bytes, sha256, created_at) VALUES ('Fill000000000000000000', 1, 'none', 999990000, '', 0)").run();
 		const over = await upload(c, fakePackage(20_000));
 		expect(over.status).toBe(413);
@@ -320,7 +421,7 @@ describe("share-link previews", () => {
 
 it("treats stored branding that doesn't parse as no branding", async () => {
 	const c = await signup("brokenbrand");
-	await env.DB.prepare("UPDATE users SET brand_json = '{not json' WHERE username = 'brokenbrand'").run();
+	await env.DB.prepare("UPDATE users SET brand_json = '{not json' WHERE workos_id = 'user_brokenbrand'").run();
 	const me = await call("/api/me", { cookie: c });
 	expect(me.status).toBe(200);
 	expect((await me.json<{ brand: unknown }>()).brand).toBeNull();
@@ -388,7 +489,7 @@ describe("saved versions and cleanup", () => {
 		// 13 saves in a row would trip the upload rate limit, which isn't under test here.
 		vi.spyOn(env.UPLOAD_LIMIT, "limit").mockResolvedValue({ success: true });
 		const owner = await signup("saverpro");
-		await env.DB.prepare("UPDATE users SET plan = 'pro' WHERE username = 'saverpro'").run();
+		await env.DB.prepare("UPDATE users SET plan = 'pro' WHERE workos_id = 'user_saverpro'").run();
 		const { id } = await (await upload(owner, fakePackage(100))).json<{ id: string }>();
 		const keep = (n: number, on: boolean) => call(`/api/parts/${id}/versions/${n}/keep`, { method: "POST", cookie: owner, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keep: on }) });
 		expect((await keep(1, true)).status).toBe(200);
@@ -412,7 +513,7 @@ describe("saved versions and cleanup", () => {
 
 	it("autosaves from one editing session update that session's version; a new session starts a new one", async () => {
 		const owner = await signup("autosaver");
-		await env.DB.prepare("UPDATE users SET plan = 'pro' WHERE username = 'autosaver'").run();
+		await env.DB.prepare("UPDATE users SET plan = 'pro' WHERE workos_id = 'user_autosaver'").run();
 		const { id } = await (await upload(owner, fakePackage(100))).json<{ id: string }>();
 		const save = (bytes: Uint8Array, session: string) =>
 			call(`/api/parts/${id}`, { method: "PUT", body: bytes, cookie: owner, headers: { "Content-Type": "application/octet-stream", "X-Save-Session": session } });
@@ -450,6 +551,18 @@ describe("saved versions and cleanup", () => {
 	});
 });
 
+it("sweeps stored files that no version points to, once they're a day old", async () => {
+	const owner = await signup("sweeper");
+	const { id } = await (await upload(owner, fakePackage(300))).json<{ id: string }>();
+	await env.FILES.put("parts/Orphan0000000000000000/v1.ppart", new Uint8Array(10));
+	const later = Date.now() + 2 * DAY;
+	expect((await sweepOrphans(env.DB, env.FILES, Date.now())).deleted).toBe(0); // too new to judge
+	const swept = await sweepOrphans(env.DB, env.FILES, later);
+	expect(swept.deleted).toBeGreaterThanOrEqual(1);
+	expect(await env.FILES.head("parts/Orphan0000000000000000/v1.ppart")).toBeNull();
+	expect(await env.FILES.head(`parts/${id}/v1.ppart`)).not.toBeNull(); // still in use
+});
+
 describe("downloaded copies and account deletion", () => {
 	it("answers whether a downloaded copy of a public part is the latest, from any page", async () => {
 		vi.restoreAllMocks();
@@ -470,16 +583,16 @@ describe("downloaded copies and account deletion", () => {
 		expect((await call(`/api/parts/${id}/latest`, { origin: "null" })).status).toBe(404);
 	});
 
-	it("deletes an account and everything in it after the password is confirmed", async () => {
+	it("deletes an account and everything in it after its email is confirmed", async () => {
 		const owner = await signup("leaver1");
 		const other = await signup("stayer1");
 		const folder = await (await post("/api/folders", { title: "Jobs" }, owner)).json<{ id: string }>();
 		const { id } = await (await upload(owner, fakePackage(400), { "X-Folder-Id": folder.id })).json<{ id: string }>();
 		const kept = await (await upload(other, fakePackage(400))).json<{ id: string }>();
-		const del = (password: string, cookie = owner) => call("/api/me", { method: "DELETE", cookie, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
-		expect((await call("/api/me", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: '{"password":"x"}' })).status).toBe(401);
-		expect((await del("wrong-password")).status).toBe(403);
-		const done = await del("password123");
+		const del = (email: string, cookie = owner) => call("/api/me", { method: "DELETE", cookie, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+		expect((await call("/api/me", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: '{"email":"x"}' })).status).toBe(401);
+		expect((await del("stayer1@example.com")).status).toBe(403);
+		const done = await del(" Leaver1@example.com ");
 		expect(done.status).toBe(200);
 		expect(done.headers.get("Set-Cookie")).toContain("Max-Age=0");
 		expect((await call("/api/me", { cookie: owner })).status).toBe(401);
@@ -487,7 +600,7 @@ describe("downloaded copies and account deletion", () => {
 		for (const sql of ["SELECT id FROM parts WHERE id = ?", "SELECT part_id FROM versions WHERE part_id = ?", "SELECT id FROM folders WHERE id = ?"]) {
 			expect(await env.DB.prepare(sql).bind(sql.includes("folders") ? folder.id : id).first()).toBeNull();
 		}
-		expect(await env.DB.prepare("SELECT id FROM users WHERE username = 'leaver1'").first()).toBeNull();
+		expect(await env.DB.prepare("SELECT id FROM users WHERE workos_id = 'user_leaver1'").first()).toBeNull();
 		// Other accounts are untouched.
 		expect((await call(`/api/parts/${kept.id}/package`, { cookie: other })).status).toBe(200);
 	});

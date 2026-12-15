@@ -1,21 +1,28 @@
 /**
- * Temporary sign-in (plan §6): username and password in D1, until WorkOS replaces it at launch.
- * Everything else asks "who is this user?" through currentUser(), so only this file changes then.
+ * Sign-in (plan §6): WorkOS AuthKit proves who someone is (Google, Microsoft, GitHub or an email
+ * code; src/workos.ts); this Worker keeps its own session. No passwords are stored anywhere.
+ * Everything else asks "who is this user?" through currentUser().
  *
- * Passwords: a single salted SHA-256 hash (owner: keep it very simple). Weak by design; the
- * database is deleted before WorkOS. Sessions: a random token in an HttpOnly cookie; only its
- * SHA-256 is stored.
+ * Sessions: a random token in an HttpOnly cookie; only its SHA-256 is stored. A session lasts
+ * 90 days and renews while the account is in use, so people rarely go back through WorkOS
+ * (WorkOS bills by users who sign in during a month).
  */
 
 export interface User {
 	id: string;
-	username: string;
+	email: string;
+	name: string | null;
 	plan: "free" | "pro";
 	brand_json?: string | null;
 }
 
 export const SESSION_COOKIE = "pp_session";
-const SESSION_DAYS = 30;
+const DAY = 86_400_000;
+export const SESSION_DAYS = 90;
+/** Renew a session once it has under this many days left: at most one write every 10 days of use. */
+const RENEW_BELOW_DAYS = 80;
+/** The browser keeps the cookie for its maximum (400 days); the stored expiry decides. */
+const COOKIE_MAX_AGE = 400 * 86_400;
 
 const enc = new TextEncoder();
 
@@ -45,10 +52,6 @@ export function randomId(length = 22): string {
 	return out.join("");
 }
 
-export function hashPassword(password: string, salt: string): Promise<string> {
-	return sha256(`${salt}:${password}`);
-}
-
 /** Constant-time comparison of two hex strings of the same length. */
 export function sameHex(a: string, b: string): boolean {
 	if (a.length !== b.length) return false;
@@ -57,43 +60,42 @@ export function sameHex(a: string, b: string): boolean {
 	return diff === 0;
 }
 
-export const USERNAME_RE = /^[a-z0-9_-]{3,32}$/i;
-export const MIN_PASSWORD = 8;
-
-export async function createUser(db: D1Database, username: string, password: string): Promise<User> {
-	const id = randomId();
-	const salt = randomHex(16);
-	await db
-		.prepare("INSERT INTO users (id, username, pass_salt, pass_hash, created_at) VALUES (?, ?, ?, ?, ?)")
-		.bind(id, username, salt, await hashPassword(password, salt), Date.now())
-		.run();
-	return { id, username, plan: "free" };
+/** How the screens name the account: the name WorkOS gave, else the email. */
+export function displayName(user: Pick<User, "name" | "email">): string {
+	return user.name || user.email;
 }
 
-export async function checkPassword(db: D1Database, username: string, password: string): Promise<User | null> {
-	const row = await db
-		.prepare("SELECT id, username, plan, pass_salt, pass_hash FROM users WHERE username = ?")
-		.bind(username)
-		.first<{ id: string; username: string; plan: "free" | "pro"; pass_salt: string; pass_hash: string }>();
-	if (!row) {
-		// Same work as a real check, so a missing username takes as long as a wrong password.
-		await hashPassword(password, "0".repeat(32));
-		return null;
+/** The account for a WorkOS user: updated if it exists, created only when allowed (an invitation). */
+export async function accountFor(
+	db: D1Database,
+	who: { workosId: string; email: string; name: string | null },
+	mayCreate: boolean,
+): Promise<User | null> {
+	const found = await db.prepare("SELECT id, email, name, plan, brand_json FROM users WHERE workos_id = ?").bind(who.workosId).first<User>();
+	if (found) {
+		if (found.email !== who.email || found.name !== who.name) {
+			await db.prepare("UPDATE users SET email = ?, name = ? WHERE id = ?").bind(who.email, who.name, found.id).run();
+		}
+		return { ...found, email: who.email, name: who.name };
 	}
-	if (!sameHex(await hashPassword(password, row.pass_salt), row.pass_hash)) return null;
-	return { id: row.id, username: row.username, plan: row.plan };
+	if (!mayCreate) return null;
+	const id = randomId();
+	await db
+		.prepare("INSERT INTO users (id, workos_id, email, name, created_at) VALUES (?, ?, ?, ?, ?)")
+		.bind(id, who.workosId, who.email, who.name, Date.now())
+		.run();
+	return { id, email: who.email, name: who.name, plan: "free", brand_json: null };
 }
 
 /** Starts a session; returns the Set-Cookie header value. */
 export async function startSession(db: D1Database, userId: string): Promise<string> {
 	const token = randomHex(32);
 	const now = Date.now();
-	const expires = now + SESSION_DAYS * 86_400_000;
 	await db
 		.prepare("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
-		.bind(await sha256(token), userId, now, expires)
+		.bind(await sha256(token), userId, now, now + SESSION_DAYS * DAY)
 		.run();
-	return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_DAYS * 86_400}`;
+	return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${COOKIE_MAX_AGE}`;
 }
 
 export function cookieValue(request: Request, name: string): string | null {
@@ -109,13 +111,20 @@ export function cookieValue(request: Request, name: string): string | null {
 export async function currentUser(request: Request, db: D1Database): Promise<User | null> {
 	const token = cookieValue(request, SESSION_COOKIE);
 	if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
+	const now = Date.now();
+	const tokenHash = await sha256(token);
 	const row = await db
 		.prepare(
-			"SELECT u.id, u.username, u.plan, u.brand_json FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
+			"SELECT u.id, u.email, u.name, u.plan, u.brand_json, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
 		)
-		.bind(await sha256(token), Date.now())
-		.first<User>();
-	return row ?? null;
+		.bind(tokenHash, now)
+		.first<User & { expires_at: number }>();
+	if (!row) return null;
+	if (row.expires_at - now < RENEW_BELOW_DAYS * DAY) {
+		await db.prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ?").bind(now + SESSION_DAYS * DAY, tokenHash).run();
+	}
+	const { expires_at: _, ...user } = row;
+	return user;
 }
 
 /** Ends the session; returns the Set-Cookie header that clears it. */

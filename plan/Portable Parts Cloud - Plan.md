@@ -136,7 +136,9 @@ versions (part_id, n, r2_key, bytes, sha256, created_at)       -- every saved ve
 
 ## 6. Sign-in: WorkOS AuthKit (owner, 2026-12-14)
 
-**Until launch: username and password (owner, 2026-12-14).** Development starts with a simple username-and-password sign-in stored in D1, so nothing waits on WorkOS:
+**Built 2026-12-15 (owner):** WorkOS AuthKit replaced the username and password during the preview. As planned, the database was wiped (migration 0008); a new account still needs the invitation code until launch. Differences from the plan below: two documented HTTP calls instead of the SDK (`cloud/src/workos.ts`), the redirect URI is `https://cloud.portable.parts/api/auth/callback` (the Worker answers only `/api/*`), and no `WORKOS_COOKIE_PASSWORD` is needed because the Worker keeps its own 90-day renewing session. Cost note (owner, 2026-12-15): WorkOS bills users who sign up, sign in or edit their profile in a month, past the first million; long sessions keep returning users from counting.
+
+**Until launch: username and password (owner, 2026-12-14).** (Replaced 2026-12-15, see above.) Development starts with a simple username-and-password sign-in stored in D1, so nothing waits on WorkOS:
 
 - All cloud code asks "who is this user?" through **one sign-in interface**; only that piece changes when WorkOS arrives.
 - Passwords are stored as a **single salted SHA-256 hash** (owner: keep it very simple, 2026-12-14), never in plain text; a random salt per user. Sessions are random tokens in D1 behind `HttpOnly`, `Secure` cookies.

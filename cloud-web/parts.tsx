@@ -173,7 +173,7 @@ function PartsPage() {
                 <p>Your icon, title and theme for new parts. A project's own branding wins for the parts in it.</p>
                 <button type="button" class="btn" onClick={() => setEditingBrand(true)}>Default branding</button>
               </section>
-              {list && <AccountCard username={user.username} parts={list.parts} folders={folders} />}
+              {list && <AccountCard username={user.username} email={user.email} parts={list.parts} folders={folders} />}
             </aside>
             <section class="parts-main" aria-label="Parts">
               <div class="parts-toolbar">
@@ -376,9 +376,9 @@ render(<PartsPage />, document.getElementById('root')!);
 
 /**
  * Account (owner, 2026-12-15): download every part as a zip of .ppart.html files (a folder per project),
- * and delete the account, which asks for the password and removes everything at once.
+ * and delete the account, which asks for the account's email and removes everything at once.
  */
-function AccountCard({ username, parts, folders }: { username: string; parts: CloudPart[]; folders: CloudFolder[] }) {
+function AccountCard({ username, email, parts, folders }: { username: string; email: string; parts: CloudPart[]; folders: CloudFolder[] }) {
   const [progress, setProgress] = useState<string>('');
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -396,21 +396,21 @@ function AccountCard({ username, parts, folders }: { username: string; parts: Cl
   return (
     <section class="side-card" aria-label="Account">
       <h2>Account</h2>
-      <p>Signed in as <strong>{username}</strong>.</p>
+      <p>Signed in as <strong>{username}</strong>{email !== username && <><br /><small class="side-note">{email}</small></>}</p>
       <button type="button" class="btn" disabled={!parts.length || !!progress} onClick={() => void downloadAll()} data-testid="download-all">
         {progress || 'Download all parts'}
       </button>
       {parts.length > 0 && !progress && <small class="side-note">A zip of {parts.length} {parts.length === 1 ? 'part' : 'parts'}, about {formatBytes(estimate)}. Each opens offline.</small>}
       {error && <p class="error" role="alert">{error}</p>}
       <button type="button" class="btn danger" onClick={() => setDeleting(true)} data-testid="delete-account">Delete account</button>
-      {deleting && <DeleteAccountDialog count={parts.length} onClose={() => setDeleting(false)} />}
+      {deleting && <DeleteAccountDialog count={parts.length} email={email} onClose={() => setDeleting(false)} />}
     </section>
   );
 }
 
-function DeleteAccountDialog({ count, onClose }: { count: number; onClose: () => void }) {
+function DeleteAccountDialog({ count, email, onClose }: { count: number; email: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [password, setPassword] = useState('');
+  const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => { dialog.current?.showModal(); }, []);
@@ -418,7 +418,7 @@ function DeleteAccountDialog({ count, onClose }: { count: number; onClose: () =>
     setBusy(true);
     setError('');
     try {
-      await deleteAccount(password);
+      await deleteAccount(typed.trim());
       location.href = '/login';
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -427,18 +427,18 @@ function DeleteAccountDialog({ count, onClose }: { count: number; onClose: () =>
   }
   return (
     <dialog ref={dialog} class="entry-dialog upload-card" aria-labelledby="delete-account-heading" onCancel={(e) => { e.preventDefault(); if (!busy) onClose(); }}>
-      <form onSubmit={(e) => { e.preventDefault(); if (password && !busy) void confirm(); }}>
+      <form onSubmit={(e) => { e.preventDefault(); if (typed.trim() && !busy) void confirm(); }}>
         <h2 id="delete-account-heading">Delete your account?</h2>
         <p>This permanently deletes your account, your {count} {count === 1 ? 'part' : 'parts'}, every saved version and all your projects. Their links stop working at once. This can't be undone.</p>
         <p>Download all parts first if you want to keep copies.</p>
         <label>
-          Your password
-          <input type="password" autocomplete="current-password" required value={password} disabled={busy} onInput={(e) => setPassword(e.currentTarget.value)} data-testid="delete-password" />
+          Type your email, {email}, to confirm
+          <input type="email" autocomplete="off" spellcheck={false} required value={typed} disabled={busy} onInput={(e) => setTyped(e.currentTarget.value)} data-testid="delete-email" />
         </label>
         {error && <p class="error" role="alert">{error}</p>}
         <div class="card-actions">
           <button type="button" class="btn" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="submit" class="btn danger filled" disabled={busy || !password} data-testid="delete-confirm">{busy ? 'Deleting…' : 'Delete my account'}</button>
+          <button type="submit" class="btn danger filled" disabled={busy || !typed.trim()} data-testid="delete-confirm">{busy ? 'Deleting…' : 'Delete my account'}</button>
         </div>
       </form>
     </dialog>
