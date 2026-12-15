@@ -3953,3 +3953,93 @@ html.gloves .section-row .btn {
   opacity: 0;
   pointer-events: none;
 }
+
+/* Portable Parts Cloud (owner, 2026-12-14): header button, upload dialog, Share panel advert. */
+.cloud-btn {
+  white-space: nowrap;
+  text-decoration: none;
+}
+.cloud-btn.in-cloud {
+  color: var(--accent);
+}
+.cloud-access {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.cloud-choice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.cloud-choice.on {
+  border-color: var(--accent);
+}
+.cloud-choice span {
+  display: grid;
+  gap: 2px;
+}
+.cloud-choice small {
+  color: var(--muted);
+}
+.cloud-plan {
+  margin: 4px 0 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.cloud-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.cloud-link-row {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+}
+.cloud-link-row input {
+  flex: 1;
+  min-width: 0;
+}
+.cloud-advert {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.cloud-advert-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+.cloud-advert-head strong {
+  color: var(--text);
+  font-size: 14px;
+}
+.cloud-advert p {
+  margin: 6px 0 10px;
+}
+.cloud-plans {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.cloud-plans div {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.cloud-plans span {
+  color: var(--muted);
+}

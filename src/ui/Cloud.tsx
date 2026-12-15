@@ -1,0 +1,276 @@
+/**
+ * Portable Parts Cloud in the app (owner, 2026-12-14):
+ *  - signed in: an "Upload to Cloud" button in the header whenever the open part isn't in the
+ *    owner's cloud yet ("In your Cloud" once it is); not hidden in the Share panel;
+ *  - not signed in: the Share panel ends with a card about the cloud's free and Pro plans.
+ * The app only contacts the cloud from our own sites (cloud/config.ts).
+ */
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { store, useStore } from '../store/store';
+import { cloudOrigin, CLOUD_URL } from '../cloud/config';
+import { me, lookup, uploadPackage, CloudError, type CloudMe } from '../cloud/api';
+import { keyOfOpenPart, packOpenPart, fileTypeOf } from '../cloud/pack';
+import { copyText } from '../share/clipboard';
+import { viewerRef } from './viewerRef';
+import { formatBytes } from './format';
+
+type CloudStatus = { kind: 'off' } | { kind: 'checking' } | { kind: 'signedOut' } | { kind: 'signedIn'; me: CloudMe };
+
+let status: CloudStatus = { kind: cloudOrigin() ? 'checking' : 'off' };
+const listeners = new Set<() => void>();
+let started = false;
+
+function setStatus(s: CloudStatus) {
+  status = s;
+  listeners.forEach((l) => l());
+}
+
+/** Ask the cloud who's signed in (once per page, again after an upload to refresh storage use). */
+export async function refreshCloud(): Promise<void> {
+  if (!cloudOrigin()) return setStatus({ kind: 'off' });
+  const m = await me();
+  setStatus(m ? { kind: 'signedIn', me: m } : { kind: 'signedOut' });
+}
+
+export function useCloud(): CloudStatus {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const l = () => tick((n) => n + 1);
+    listeners.add(l);
+    if (!started) {
+      started = true;
+      void refreshCloud();
+    }
+    return () => {
+      listeners.delete(l);
+    };
+  }, []);
+  return status;
+}
+
+const mb = (n: number) => `${Math.round(n / 1_000_000)} MB`;
+
+/** Header button: Upload to Cloud, or In your Cloud when this part is already there. */
+export function CloudButton() {
+  const cloud = useCloud();
+  const files = useStore((s) => s.manifest.files);
+  const loaded = useStore((s) => s.loaded);
+  const ready = files.length > 0 && files.every((f) => loaded[f.id]?.status === 'ready' || loaded[f.id]?.status === 'error') && files.some((f) => loaded[f.id]?.status === 'ready');
+  const filesKey = files.map((f) => `${f.id}:${f.bytes}:${loaded[f.id]?.status}`).join('|');
+  const [found, setFound] = useState<{ id: string; link: string } | null | 'checking'>('checking');
+  const [open, setOpen] = useState(false);
+  const signedIn = cloud.kind === 'signedIn';
+
+  useEffect(() => {
+    if (!signedIn || !ready) return;
+    let alive = true;
+    setFound('checking');
+    (async () => {
+      try {
+        const key = await keyOfOpenPart(store.getState());
+        const hit = key ? await lookup(key) : null;
+        if (alive) setFound(hit);
+      } catch {
+        if (alive) setFound(null);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [signedIn, ready, filesKey]);
+
+  // The dialog stays open after a successful upload (its link is shown there), while the button
+  // behind it turns into "In your Cloud".
+  const dialog =
+    open && signedIn ? (
+      <CloudUploadDialog
+        me={cloud.me}
+        onClose={() => setOpen(false)}
+        onDone={(hit) => {
+          setFound(hit);
+          void refreshCloud();
+        }}
+      />
+    ) : null;
+  if (!signedIn || !ready || found === 'checking') return dialog;
+  if (found) {
+    return (
+      <>
+        <a class="btn cloud-btn in-cloud" href={found.link} target="_blank" rel="noopener" data-testid="cloud-in" title="This part is in your Portable Parts Cloud">
+          <CloudIcon done /> <span class="btn-label">In your Cloud</span>
+        </a>
+        {dialog}
+      </>
+    );
+  }
+  return (
+    <>
+      <button type="button" class="btn cloud-btn" onClick={() => setOpen(true)} data-testid="cloud-upload" title="Save this part to your Portable Parts Cloud">
+        <CloudIcon /> <span class="btn-label">Upload to Cloud</span>
+      </button>
+      {dialog}
+    </>
+  );
+}
+
+function CloudIcon({ done = false }: { done?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d="M7 18h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.2 4.5 4.5 0 0 0 7 18Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+      <path d={done ? 'm9 13 2 2 4-4' : 'M12 15V10m0 0-2.2 2.2M12 10l2.2 2.2'} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  );
+}
+
+function CloudUploadDialog({ me: user, onClose, onDone }: { me: CloudMe; onClose: () => void; onDone: (hit: { id: string; link: string }) => void }) {
+  const manifestTitle = useStore((s) => s.manifest.title);
+  const files = useStore((s) => s.manifest.files);
+  const [title, setTitle] = useState(manifestTitle === 'Untitled' ? '' : manifestTitle);
+  const [visibility, setVisibility] = useState<'public' | 'private'>('private');
+  const [state, setState] = useState<{ kind: 'idle' } | { kind: 'busy'; stage: string } | { kind: 'error'; message: string } | { kind: 'done'; link: string }>({ kind: 'idle' });
+  const [copied, setCopied] = useState(false);
+  const dialog = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    dialog.current?.querySelector<HTMLElement>('input')?.focus();
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Per-file-type limits of the plan (the cloud checks the total; the app has the files).
+  const tooBig = files.filter((f) => {
+    const t = fileTypeOf(f.name);
+    return t ? f.bytes > user.limits[t] : false;
+  });
+
+  const upload = async () => {
+    try {
+      setState({ kind: 'busy', stage: 'Packing…' });
+      const view = viewerRef.current?.savedView() ?? null;
+      const packed = await packOpenPart(store.getState(), title || manifestTitle, view);
+      if (packed.bytes.length > user.maxPart) throw new CloudError(`This part packs to ${formatBytes(packed.bytes.length)}; parts can be up to ${mb(user.maxPart)} on your plan.`, 413);
+      if (user.used + packed.bytes.length > user.limit) throw new CloudError(`This part (${formatBytes(packed.bytes.length)}) would pass your ${formatBytes(user.limit)} of storage. Delete a part in My parts first.`, 413);
+      setState({ kind: 'busy', stage: 'Uploading…' });
+      const hit = await uploadPackage(packed.bytes, packed.title, visibility, packed.key);
+      setState({ kind: 'done', link: hit.link });
+      onDone(hit);
+    } catch (err) {
+      setState({ kind: 'error', message: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  return (
+    <div class="share-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div class="share-panel cloud-panel" role="dialog" aria-modal="true" aria-labelledby="cloud-heading" ref={dialog} data-testid="cloud-dialog">
+        <div class="share-head">
+          <h2 id="cloud-heading">Upload to Cloud</h2>
+          <button type="button" class="btn icon small" aria-label="Close" onClick={onClose} data-testid="cloud-close">
+            ×
+          </button>
+        </div>
+        {state.kind === 'done' ? (
+          <div class="cloud-done" data-testid="cloud-done">
+            <p>
+              <strong>Saved to your cloud.</strong> {visibility === 'public' ? 'Anyone with the link can open it.' : 'Only you can open it, signed in.'}
+            </p>
+            <div class="cloud-link-row">
+              <input type="text" readOnly value={state.link} data-testid="cloud-link" onFocus={(e) => e.currentTarget.select()} />
+              <button
+                type="button"
+                class="btn"
+                onClick={async () => {
+                  setCopied(await copyText(state.link));
+                }}
+              >
+                {copied ? 'Copied' : 'Copy link'}
+              </button>
+            </div>
+            <div class="cloud-actions">
+              <a class="btn" href={`${cloudOrigin() ?? CLOUD_URL}/`} target="_blank" rel="noopener">
+                Open My parts
+              </a>
+              <button type="button" class="btn primary" onClick={onClose}>
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <label class="share-title">
+              <span>Title</span>
+              <input type="text" value={title} placeholder={manifestTitle} maxLength={120} onInput={(e) => setTitle(e.currentTarget.value)} data-testid="cloud-title" />
+            </label>
+            <div class="cloud-access" role="radiogroup" aria-label="Who can open it">
+              {(
+                [
+                  ['private', 'Private', 'Only you, signed in.'],
+                  ['public', 'Public', 'Anyone with the link. Kept out of search engines.'],
+                ] as const
+              ).map(([v, label, note]) => (
+                <label key={v} class={`cloud-choice${visibility === v ? ' on' : ''}`}>
+                  <input type="radio" name="cloud-access" value={v} checked={visibility === v} onChange={() => setVisibility(v)} data-testid={`cloud-${v}`} />
+                  <span>
+                    <strong>{label}</strong>
+                    <small>{note}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <p class="cloud-plan">
+              {user.plan === 'pro'
+                ? `Pro plan: ${formatBytes(user.used)} of ${formatBytes(user.limit)} used. Kept while your plan is active.`
+                : `Free plan: ${formatBytes(user.used)} of ${formatBytes(user.limit)} used. Deleted 90 days after upload; Pro keeps files.`}
+            </p>
+            {tooBig.length > 0 && (
+              <p class="share-status err" role="alert" data-testid="cloud-too-big">
+                {tooBig.map((f) => `${f.name} is ${formatBytes(f.bytes)}`).join(', ')}: over your plan's limit for that kind of file.
+              </p>
+            )}
+            {state.kind === 'error' && (
+              <p class="share-status err" role="alert" data-testid="cloud-error">
+                {state.message}
+              </p>
+            )}
+            <div class="cloud-actions">
+              <button type="button" class="btn" onClick={onClose}>
+                Cancel
+              </button>
+              <button type="button" class="btn primary" disabled={state.kind === 'busy' || tooBig.length > 0} onClick={() => void upload()} data-testid="cloud-go">
+                {state.kind === 'busy' ? state.stage : 'Upload'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The last thing in the Share panel when not signed in: what the cloud offers. */
+export function CloudAdvert() {
+  const cloud = useCloud();
+  if (cloud.kind === 'signedIn' || cloud.kind === 'checking') return null;
+  return (
+    <aside class="cloud-advert" data-testid="cloud-advert" aria-label="Portable Parts Cloud">
+      <div class="cloud-advert-head">
+        <CloudIcon />
+        <strong>Portable Parts Cloud</strong>
+      </div>
+      <p>Keep your parts online with a short link, private or public, and update them any time.</p>
+      <div class="cloud-plans">
+        <div>
+          <strong>Free</strong>
+          <span>1 GB · files kept 90 days</span>
+        </div>
+        <div>
+          <strong>Pro</strong>
+          <span>25 GB · files kept · $3.99 a month or $36 a year</span>
+        </div>
+      </div>
+      <a class="btn" href={`${CLOUD_URL}/login`} target="_blank" rel="noopener" data-testid="cloud-advert-link">
+        Sign in or create an account
+      </a>
+    </aside>
+  );
+}

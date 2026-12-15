@@ -7,7 +7,10 @@ import { createFileImporter } from './importers/fileImporter';
 import { createStepImporter } from './importers/stepImporter';
 import { createPrintImporters } from './prints/printImporter';
 import lexendUrl from '@fontsource-variable/lexend/files/lexend-latin-wght-normal.woff2?url';
-import { boot } from './boot/boot';
+import { boot, openPackage } from './boot/boot';
+import { onCloudSite } from './cloud/config';
+import { fetchPackage } from './cloud/api';
+import { fragmentFor } from './codec/codec';
 import { isEmbedUrl } from './share/embed';
 import { perfMonitorEnabled, startPerfMonitor } from './perf/longTasks';
 
@@ -35,8 +38,21 @@ importers.register(createFileImporter({ slowMsPerChunk: params.has('slow') ? 150
 if (isEmbedUrl(location.search)) store.dispatch({ type: 'mode/set', mode: 'view' });
 render(<App importers={importers} perf={null} />, root);
 
+// Portable Parts Cloud: /p/<id> on the cloud site opens that part's package (bytes from the API).
+const cloudPart = onCloudSite() ? /^\/p\/([0-9A-Za-z]{22})\/?$/.exec(location.pathname)?.[1] : undefined;
+
+async function openCloudPart(id: string): Promise<void> {
+  try {
+    const bytes = await fetchPackage(id);
+    await openPackage(fragmentFor(bytes), { store, importers });
+  } catch (err) {
+    const text = err instanceof Error ? err.message : String(err);
+    store.dispatch({ type: 'notice/shown', notice: { id: 'cloud-part', level: 'error', text: `${text} If it's yours, sign in at ${location.origin}/login and open it again.` } });
+  }
+}
+
 requestAnimationFrame(() => {
-  void boot({ store, importers });
+  void (cloudPart ? openCloudPart(cloudPart) : boot({ store, importers }));
 });
 // A shared link pasted into this tab changes only the fragment: open it without a reload.
 window.addEventListener('hashchange', () => void boot({ store, importers }));

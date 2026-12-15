@@ -28,4 +28,14 @@ declare module 'brotli-wasm-web' {
   export default function init(input: BufferSource | WebAssembly.Module): Promise<unknown>;
   export function compress(buf: Uint8Array, options?: { quality?: number }): Uint8Array;
   export function decompress(buf: Uint8Array): Uint8Array;
+  export enum BrotliStreamResultCode {
+    ResultSuccess = 1,
+    NeedsMoreInput = 2,
+    NeedsMoreOutput = 3,
+  }
+  export class DecompressStream {
+    constructor();
+    decompress(input: Uint8Array, outputSize: number): { buf: Uint8Array; code: number; input_offset: number; free(): void };
+    free(): void;
+  }
 }

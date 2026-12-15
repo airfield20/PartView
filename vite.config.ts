@@ -10,6 +10,8 @@ import { samplesJson, SAMPLE_DIR } from './scripts/sample-parts.mjs';
  * Two outputs from one source (plan: "Every build produces both outputs"):
  *   --mode hosted  -> dist/          static site for GitHub Pages
  *   --mode single  -> dist-single/   one self-contained HTML file that runs from file://
+ *   --mode cloud   -> dist-cloud/    Portable Parts Cloud's Pages site: the viewer plus the sign-in and
+ *                                    My parts screens (cloud-web/), arranged by scripts/make-cloud-site.mjs
  *
  * In single mode every `?worker` import is rewritten to `?worker&inline`, so workers start
  * from Blob URLs (file:// can't fetch worker scripts). scripts/finalize-single.mjs then
@@ -181,7 +183,8 @@ function sampleParts(mode: string): Plugin {
     resolveId: (id) => (id === 'virtual:sample-parts' ? ID : null),
     load(id) {
       if (id !== ID) return null;
-      if (mode === 'single') return 'export default null;';
+      // No Test parts menu in the single file (it embeds its own list) or in the cloud viewer.
+      if (mode === 'single' || mode === 'cloud') return 'export default null;';
       return `export default ${samplesJson()};`;
     },
     configureServer(server) {
@@ -198,8 +201,10 @@ function sampleParts(mode: string): Plugin {
 
 export default defineConfig(({ mode, command }) => {
   const single = mode === 'single';
+  const cloud = mode === 'cloud';
   return {
-    base: './',
+    // The cloud site serves the viewer at /p/<id>, so its assets need absolute paths.
+    base: cloud ? '/' : './',
     // dxf-parser's logger keeps its level in localStorage; the app uses no browser storage.
     resolve: { alias: { loglevel: fileURLToPath(new URL('./src/shims/loglevel.ts', import.meta.url)) } },
     plugins: [preact(), inlineWorkersForSingleFile(single), cspPlaceholders(mode, command), replicadWithoutEval(), occtWasm(mode, command), brotliWasm(mode, command), sampleParts(mode)],
@@ -214,14 +219,18 @@ export default defineConfig(({ mode, command }) => {
       plugins: () => [replicadWithoutEval(), brotliWasm(mode, command)],
     },
     build: {
-      outDir: single ? 'dist-single' : 'dist',
+      outDir: single ? 'dist-single' : cloud ? 'dist-cloud' : 'dist',
       emptyOutDir: true,
       target: ['es2020', 'chrome80', 'firefox113', 'safari16.4'],
       sourcemap: false,
       modulePreload: { polyfill: false },
       cssCodeSplit: !single,
       assetsInlineLimit: single ? Number.MAX_SAFE_INTEGER : 4096,
-      rollupOptions: single ? { output: { inlineDynamicImports: true } } : {},
+      rollupOptions: single
+        ? { output: { inlineDynamicImports: true } }
+        : cloud
+          ? { input: { viewer: fileURLToPath(new URL('./index.html', import.meta.url)), parts: fileURLToPath(new URL('./cloud-web/index.html', import.meta.url)), login: fileURLToPath(new URL('./cloud-web/login.html', import.meta.url)) } }
+          : {},
       chunkSizeWarningLimit: 2000,
     },
   };

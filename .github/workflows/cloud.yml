@@ -1,13 +1,16 @@
-# Portable Parts Cloud (cloud/): type check, test, apply D1 migrations, deploy the Worker to
-# cloud-staging.portable.parts. Runs when cloud/ or this file changes on main.
-# Needs: secret CLOUDFLARE_WORKERS_TOKEN (Workers, D1, R2, email-address read on the account;
-# routes, zone read and DNS on portable.parts), secret CLOUD_SIGNUP_CODE, variable CLOUDFLARE_ACCOUNT_ID.
+# Portable Parts Cloud on cloud-staging.portable.parts (plan §3):
+#   site: the screens and the viewer (cloud-web/ + the app, `npm run build:cloud`) → Pages project
+#         portableparts-cloud-staging (secret CLOUDFLARE_API_TOKEN: Pages Write only)
+#   api:  the Worker in cloud/ on /api/* → type check, test, D1 migrations, deploy (secret
+#         CLOUDFLARE_WORKERS_TOKEN: Workers, D1, R2, email-address read; routes, zone read, DNS
+#         on portable.parts), with the sign-up code secret CLOUD_SIGNUP_CODE.
+# Runs when the cloud, its screens or the app change on main. Variable: CLOUDFLARE_ACCOUNT_ID.
 name: Cloud
 
 on:
   push:
     branches: [main]
-    paths: ['cloud/**', '.github/workflows/cloud.yml']
+    paths: ['cloud/**', 'cloud-web/**', 'src/**', 'index.html', 'vite.config.ts', 'scripts/make-cloud-site.mjs', 'package.json', 'package-lock.json', '.github/workflows/cloud.yml']
   workflow_dispatch:
 
 permissions:
@@ -18,6 +21,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Build the cloud site
+        run: npm run build:cloud
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist-cloud-site --project-name=portableparts-cloud-staging --branch=main --commit-hash=${{ github.sha }}
+
   deploy:
     runs-on: ubuntu-latest
     environment:

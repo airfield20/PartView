@@ -17,6 +17,7 @@ import { embedCode, embedSrc } from '../share/embed';
 import { buildHtmlExport, download } from '../share/htmlExport';
 import type { Viewer } from '../viewer/viewer';
 import { formatBytes, formatInt } from './format';
+import { CloudAdvert } from './Cloud';
 
 /** The page address a link opens: this page, without any fragment. */
 export function linkBase(): string {
@@ -237,6 +238,7 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
             )}
           </>
         )}
+        <CloudAdvert />
       </div>
     </div>
   );

@@ -24,6 +24,7 @@ import { currentGeometry } from '../tools/current';
 import { DisplayMenu } from './DisplayMenu';
 import { SectionControl, sectionFromPick } from './Section';
 import { ChangedBanner, FilesButton, FilesPanelHost } from './FilesPanel';
+import { CloudButton } from './Cloud';
 import { SharePanel } from './SharePanel';
 import { AuthorPanel, CalloutEditor, CalloutStrip, NotepadBox, ViewsMenu, calloutLabel, calloutName } from './Callouts';
 import { pickSource, viewerRef as sharedViewerRef } from './viewerRef';
@@ -330,6 +331,7 @@ function TopBar({ onPick, onShare }: { onPick: () => void; onShare: () => void }
             <span class="btn-label">Share</span>
           </button>
           <FilesButton header />
+          <CloudButton />
           <CalloutsButton />
           <TestPartsMenu />
         </div>
@@ -339,6 +341,7 @@ function TopBar({ onPick, onShare }: { onPick: () => void; onShare: () => void }
             <Icon d="M4 20h4L19 9l-4-4L4 16v4Z" /> <span class="btn-label">Open in Author mode</span>
           </button>
           <FilesButton header />
+          <CloudButton />
         </div>
       )}
       <button

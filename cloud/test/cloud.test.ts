@@ -1,136 +1,146 @@
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vite-plus/test";
-import schema from "../migrations/0001_init.sql?raw";
-import { randomId } from "../src/auth.ts";
+import m1 from "../migrations/0001_init.sql?raw";
+import m2 from "../migrations/0002_meta.sql?raw";
+import m3 from "../migrations/0003_content_key.sql?raw";
 
 const ORIGIN = "https://cloud-staging.portable.parts";
-const fetchW = (path: string, init: RequestInit = {}) => exports.default.fetch(new Request(ORIGIN + path, { redirect: "manual", ...init }));
-const post = (path: string, fields: Record<string, string>, cookie = "") =>
-	fetchW(path, {
-		method: "POST",
-		headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: ORIGIN, ...(cookie ? { Cookie: cookie } : {}) },
-		body: new URLSearchParams(fields).toString(),
-	});
+const APP = "https://portable.parts";
+const call = (path: string, init: RequestInit & { cookie?: string; origin?: string | null } = {}) => {
+	const headers = new Headers(init.headers);
+	if (init.cookie) headers.set("Cookie", init.cookie);
+	const origin = init.origin === undefined ? ORIGIN : init.origin;
+	if (origin) headers.set("Origin", origin);
+	return exports.default.fetch(new Request(ORIGIN + path, { ...init, headers }));
+};
+const post = (path: string, data: unknown, cookie = "", origin?: string | null) =>
+	call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), cookie, origin });
 const cookieOf = (r: Response) => (r.headers.get("Set-Cookie") ?? "").split(";")[0];
+const signup = async (username: string) => cookieOf(await post("/api/auth/signup", { username, password: "password123", code: env.SIGNUP_CODE }));
+
+/** A minimal valid package header (format 1, Brotli) plus payload bytes. */
+const fakePackage = (size: number, flags = 0x01) => {
+	const b = new Uint8Array(size);
+	b[0] = 1;
+	b[1] = flags;
+	return b;
+};
+const upload = (cookie: string, bytes: Uint8Array, headers: Record<string, string> = {}, origin: string = ORIGIN) =>
+	call("/api/parts", { method: "POST", body: bytes, cookie, origin, headers: { "Content-Type": "application/octet-stream", "X-Title": encodeURIComponent("Flange <rev B>"), ...headers } });
 
 beforeAll(async () => {
-	// Comments first (one holds a semicolon), then one statement per semicolon.
-	const statements = schema
-		.replace(/--.*$/gm, "")
-		.split(";")
-		.map((s) => s.trim())
-		.filter(Boolean);
-	await env.DB.batch(statements.map((s) => env.DB.prepare(s)));
+	for (const sql of [m1, m2, m3]) {
+		const statements = sql.replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean);
+		await env.DB.batch(statements.map((s) => env.DB.prepare(s)));
+	}
 });
 
 describe("sign-in", () => {
-	it("sends visitors without a session to the sign-in page", async () => {
-		const r = await fetchW("/");
-		expect(r.status).toBe(303);
-		expect(r.headers.get("Location")).toBe("/login");
-		const page = await fetchW("/login");
-		expect(page.status).toBe(200);
-		expect(page.headers.get("X-Robots-Tag")).toContain("noindex");
-		expect(page.headers.get("Content-Security-Policy")).toContain("script-src 'self'");
-		expect(await page.text()).toContain("Sign in");
-	});
+	it("reports signed out, refuses a wrong code, signs up and in, and signs out", async () => {
+		const me = await call("/api/me");
+		expect(me.status).toBe(401);
+		expect(me.headers.get("X-Robots-Tag")).toContain("noindex");
+		expect((await post("/api/auth/signup", { username: "ana", password: "password123", code: "nope" })).status).toBe(403);
 
-	it("refuses sign-up without the right code", async () => {
-		const r = await post("/auth/signup", { username: "ana", password: "password123", code: "nope" });
-		expect(r.status).toBe(403);
-	});
-
-	it("signs up, lands on My parts, signs out and signs in again", async () => {
-		const up = await post("/auth/signup", { username: "ana", password: "password123", code: env.SIGNUP_CODE });
-		expect(up.status).toBe(303);
+		const up = await post("/api/auth/signup", { username: "ana", password: "password123", code: env.SIGNUP_CODE });
+		expect(up.status).toBe(200);
 		const cookie = cookieOf(up);
 		expect(cookie).toMatch(/^pp_session=[0-9a-f]{64}$/);
 		expect(up.headers.get("Set-Cookie")).toContain("HttpOnly");
+		const info = (await (await call("/api/me", { cookie })).json()) as { username: string; plan: string; limit: number };
+		expect(info).toMatchObject({ username: "ana", plan: "free", limit: 1_000_000_000 });
 
-		const home = await fetchW("/", { headers: { Cookie: cookie } });
-		expect(home.status).toBe(200);
-		const text = await home.text();
-		expect(text).toContain("My parts");
-		expect(text).toContain("No parts yet");
-
-		const row = await env.DB.prepare("SELECT pass_hash, pass_salt FROM users WHERE username = 'ana'").first<{ pass_hash: string; pass_salt: string }>();
-		expect(row!.pass_hash).toMatch(/^[0-9a-f]{64}$/);
-		expect(row!.pass_hash).not.toContain("password123");
-
-		const out = await post("/auth/logout", {}, cookie);
-		expect(out.headers.get("Location")).toBe("/login");
-		expect((await fetchW("/", { headers: { Cookie: cookie } })).status).toBe(303);
-
-		expect((await post("/auth/login", { username: "ana", password: "wrong-password" })).status).toBe(401);
-		const back = await post("/auth/login", { username: "ANA", password: "password123" });
-		expect(back.status).toBe(303);
-		expect(cookieOf(back)).toMatch(/^pp_session=/);
+		await post("/api/auth/logout", {}, cookie);
+		expect((await call("/api/me", { cookie })).status).toBe(401);
+		expect((await post("/api/auth/login", { username: "ana", password: "wrong-password" })).status).toBe(401);
+		expect(cookieOf(await post("/api/auth/login", { username: "ANA", password: "password123" }))).toMatch(/^pp_session=/);
+		expect((await post("/api/auth/signup", { username: "ana", password: "password123", code: env.SIGNUP_CODE })).status).toBe(409);
 	});
 
-	it("rejects a duplicate username and form posts from other sites", async () => {
-		expect((await post("/auth/signup", { username: "ana", password: "password123", code: env.SIGNUP_CODE })).status).toBe(409);
-		const r = await fetchW("/auth/login", { method: "POST", headers: { Origin: "https://evil.example", "Content-Type": "application/x-www-form-urlencoded" }, body: "username=ana&password=password123" });
-		expect(r.status).toBe(403);
+	it("refuses changes from other sites and answers CORS only for our own", async () => {
+		expect((await post("/api/auth/login", { username: "ana", password: "password123" }, "", "https://evil.example")).status).toBe(403);
+		expect((await post("/api/auth/login", { username: "ana", password: "password123" }, "", null)).status).toBe(403);
+		const fromApp = await call("/api/me", { origin: APP });
+		expect(fromApp.headers.get("Access-Control-Allow-Origin")).toBe(APP);
+		expect(fromApp.headers.get("Access-Control-Allow-Credentials")).toBe("true");
+		const fromElsewhere = await call("/api/me", { origin: "https://evil.example" });
+		expect(fromElsewhere.headers.get("Access-Control-Allow-Origin")).toBeNull();
 	});
-});
 
-describe("rate limits", () => {
 	it("slows down repeated sign-in attempts from one IP", async () => {
-		const attempt = () =>
-			fetchW("/auth/login", {
-				method: "POST",
-				headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: ORIGIN, "CF-Connecting-IP": "203.0.113.9" },
-				body: "username=nobody&password=wrong-password",
-			});
 		const statuses: number[] = [];
-		for (let i = 0; i < 12; i++) statuses.push((await attempt()).status);
+		for (let i = 0; i < 12; i++) {
+			statuses.push((await call("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.9" }, body: '{"username":"x","password":"y"}' })).status);
+		}
 		expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
 		expect(statuses.at(-1)).toBe(429);
 	});
 });
 
-describe("My parts", () => {
-	it("lists the owner's parts, switches access, deletes, and keeps private parts private", async () => {
-		const owner = cookieOf(await post("/auth/signup", { username: "owner1", password: "password123", code: env.SIGNUP_CODE }));
-		const other = cookieOf(await post("/auth/signup", { username: "other1", password: "password123", code: env.SIGNUP_CODE }));
-		const ownerId = (await env.DB.prepare("SELECT id FROM users WHERE username = 'owner1'").first<{ id: string }>())!.id;
-		const id = randomId();
-		const now = Date.now();
-		await env.DB.prepare("INSERT INTO parts (id, owner_id, title, visibility, bytes, created_at, updated_at, expires_at) VALUES (?, ?, ?, 'private', 48312, ?, ?, ?)")
-			.bind(id, ownerId, "Flange <rev B>", now, now, now + 90 * 86_400_000)
-			.run();
+describe("parts", () => {
+	it("uploads package bytes, lists them, finds them by content, serves them to the right people", async () => {
+		const owner = await signup("owner1");
+		const other = await signup("other1");
+		const key = "a".repeat(64);
+		const res = await upload(owner, fakePackage(48_312), { "X-Visibility": "private", "X-Content-Key": key }, APP);
+		expect(res.status).toBe(201);
+		expect(res.headers.get("Access-Control-Allow-Origin")).toBe(APP);
+		const { id, link } = (await res.json()) as { id: string; link: string };
+		expect(id).toMatch(/^[0-9A-Za-z]{22}$/);
+		expect(link).toBe(`${ORIGIN}/p/${id}`);
 
-		const list = await (await fetchW("/", { headers: { Cookie: owner } })).text();
-		expect(list).toContain("Flange &lt;rev B&gt;");
-		expect(list).toContain("47 KB");
-		expect(list).toContain(`/p/${id}`);
-		expect(await (await fetchW("/", { headers: { Cookie: other } })).text()).not.toContain(id);
+		const list = (await (await call("/api/parts", { cookie: owner })).json()) as { parts: { id: string; title: string; visibility: string; expiresAt: number }[]; used: number };
+		expect(list.parts).toHaveLength(1);
+		expect(list.parts[0]).toMatchObject({ id, title: "Flange <rev B>", visibility: "private" });
+		expect(list.parts[0].expiresAt - Date.now()).toBeGreaterThan(89 * 86_400_000);
+		expect(list.used).toBe(48_312);
+		expect(((await (await call("/api/parts", { cookie: other })).json()) as { parts: unknown[] }).parts).toHaveLength(0);
 
-		// Part pages never carry analytics; the service pages may.
-		const view = await fetchW(`/p/${id}`, { headers: { Cookie: owner } });
-		expect(view.headers.get("Cache-Control")).toContain("no-transform");
-		expect(view.headers.get("Content-Security-Policy")).not.toContain("cloudflareinsights");
-		const service = await fetchW("/", { headers: { Cookie: owner } });
-		expect(service.headers.get("Cache-Control")).not.toContain("no-transform");
-		expect(service.headers.get("Content-Security-Policy")).toContain("static.cloudflareinsights.com");
+		expect(((await (await call(`/api/parts/lookup?key=${key}`, { cookie: owner })).json()) as { id: string }).id).toBe(id);
+		expect((await call(`/api/parts/lookup?key=${key}`, { cookie: other })).status).toBe(404);
 
-		// Private: only the owner opens the link.
-		expect(view.status).toBe(200);
-		expect((await fetchW(`/p/${id}`, { headers: { Cookie: other } })).status).toBe(404);
-		expect((await fetchW(`/p/${id}`)).status).toBe(404);
+		// The stored object is the package bytes, served as data with no-transform (no analytics on parts).
+		const stored = await env.FILES.get(`parts/${id}/v1.ppart`);
+		expect(stored!.httpMetadata!.contentType).toBe("application/octet-stream");
+		const pkg = await call(`/api/parts/${id}/package`, { cookie: owner });
+		expect(pkg.status).toBe(200);
+		expect(pkg.headers.get("Content-Type")).toBe("application/octet-stream");
+		expect(pkg.headers.get("Cache-Control")).toContain("no-transform");
+		expect(new Uint8Array(await pkg.arrayBuffer()).length).toBe(48_312);
 
-		// Someone else can't change it.
-		await post(`/parts/${id}/visibility`, { visibility: "public" }, other);
-		expect((await fetchW(`/p/${id}`)).status).toBe(404);
+		// Private: only the owner.
+		expect((await call(`/api/parts/${id}/package`, { cookie: other })).status).toBe(404);
+		expect((await call(`/api/parts/${id}/package`)).status).toBe(404);
+		expect((await call(`/api/parts/${id}`, { cookie: other, method: "PATCH", headers: { "Content-Type": "application/json" }, body: '{"visibility":"public"}' })).status).toBe(404);
 
-		// The owner makes it public: anyone opens it.
-		await post(`/parts/${id}/visibility`, { visibility: "public" }, owner);
-		expect((await fetchW(`/p/${id}`)).status).toBe(200);
+		// Public: anyone.
+		const pub = await call(`/api/parts/${id}`, { cookie: owner, method: "PATCH", headers: { "Content-Type": "application/json" }, body: '{"visibility":"public"}' });
+		expect(((await pub.json()) as { visibility: string }).visibility).toBe("public");
+		expect((await call(`/api/parts/${id}/package`)).status).toBe(200);
+		expect(((await (await call(`/api/parts/${id}`)).json()) as { mine: boolean; title: string })).toMatchObject({ mine: false, title: "Flange <rev B>" });
 
-		// Deleted: the link stops working straight away.
-		const del = await post(`/parts/${id}/delete`, {}, owner);
-		expect(del.headers.get("Location")).toBe("/?done=deleted");
-		expect((await fetchW(`/p/${id}`)).status).toBe(404);
-		expect(await (await fetchW("/", { headers: { Cookie: owner } })).text()).not.toContain(`/p/${id}`);
+		// Deleted: gone at once.
+		expect((await call(`/api/parts/${id}`, { cookie: owner, method: "DELETE" })).status).toBe(200);
+		expect((await call(`/api/parts/${id}/package`)).status).toBe(404);
+	});
+
+	it("refuses things that aren't packages, oversized parts, and uploads past the storage limit", async () => {
+		const c = await signup("limits1");
+		expect((await upload(c, new TextEncoder().encode("<html><script>alert(1)</script></html>"))).status).toBe(400);
+		expect((await upload(c, fakePackage(1000, 0x07))).status).toBe(400);
+		expect((await upload(c, fakePackage(50_000_001))).status).toBe(413);
+		expect((await call("/api/parts", { method: "POST", body: fakePackage(100) })).status).toBe(401);
+		// Pretend 999.99 MB is already stored: the next upload would pass the free 1 GB.
+		await env.DB.prepare("INSERT INTO parts (id, owner_id, title, bytes, created_at, updated_at) SELECT 'Fill000000000000000000', id, 'fill', 999990000, 0, 0 FROM users WHERE username = 'limits1'").run();
+		const over = await upload(c, fakePackage(20_000));
+		expect(over.status).toBe(413);
+		expect(((await over.json()) as { error: string }).error).toContain("1 GB");
+	});
+
+	it("hides expired free files", async () => {
+		const c = await signup("expiry1");
+		const { id } = (await (await upload(c, fakePackage(500), { "X-Visibility": "public" })).json()) as { id: string };
+		await env.DB.prepare("UPDATE parts SET expires_at = ? WHERE id = ?").bind(Date.now() - 1000, id).run();
+		expect((await call(`/api/parts/${id}/package`)).status).toBe(404);
 	});
 });

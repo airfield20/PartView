@@ -1,0 +1,109 @@
+/** The cloud API (cloud/src/index.ts), with the visitor's session cookie. */
+import { cloudOrigin } from './config';
+
+export interface CloudMe {
+  signedIn: true;
+  username: string;
+  plan: 'free' | 'pro';
+  used: number;
+  limit: number;
+  maxPart: number;
+  limits: { step: number; pdf: number; dxf: number; image: number };
+}
+
+export interface CloudPart {
+  id: string;
+  title: string;
+  visibility: 'public' | 'private';
+  encrypted: boolean;
+  bytes: number;
+  createdAt: number;
+  updatedAt: number;
+  expiresAt: number | null;
+  mine: boolean;
+}
+
+export class CloudError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+function base(): string {
+  const o = cloudOrigin();
+  if (!o) throw new CloudError("Portable Parts Cloud isn't available here.", 0);
+  return o;
+}
+
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(base() + path, { ...init, credentials: 'include' });
+  } catch {
+    throw new CloudError("Couldn't reach Portable Parts Cloud. Check your connection.", 0);
+  }
+  if (!r.ok) {
+    let msg = `Portable Parts Cloud answered ${r.status}.`;
+    try {
+      msg = ((await r.json()) as { error?: string }).error ?? msg;
+    } catch {
+      /* not JSON */
+    }
+    throw new CloudError(msg, r.status);
+  }
+  return (r.status === 204 ? undefined : await r.json()) as T;
+}
+
+const jsonInit = (method: string, data: unknown): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+
+/** The signed-in user, or null (signed out, or the cloud can't be reached). */
+export async function me(): Promise<CloudMe | null> {
+  try {
+    return await call<CloudMe>('/api/me');
+  } catch {
+    return null;
+  }
+}
+
+export const login = (username: string, password: string) => call<{ ok: true }>('/api/auth/login', jsonInit('POST', { username, password }));
+export const signup = (username: string, password: string, code: string) => call<{ ok: true }>('/api/auth/signup', jsonInit('POST', { username, password, code }));
+export const logout = () => call<{ ok: true }>('/api/auth/logout', jsonInit('POST', {}));
+
+export const listParts = () =>
+  call<{ parts: CloudPart[]; used: number; limit: number; maxPart: number; limits: CloudMe['limits']; plan: 'free' | 'pro' }>('/api/parts');
+
+export const setVisibility = (id: string, visibility: 'public' | 'private') => call<CloudPart>(`/api/parts/${id}`, jsonInit('PATCH', { visibility }));
+export const deletePart = (id: string) => call<{ ok: true }>(`/api/parts/${id}`, { method: 'DELETE' });
+export const partInfo = (id: string) => call<CloudPart>(`/api/parts/${id}`);
+
+/** Is content with this key already in my cloud? */
+export async function lookup(key: string): Promise<{ id: string; link: string } | null> {
+  try {
+    return await call<{ id: string; link: string }>(`/api/parts/lookup?key=${key}`);
+  } catch (err) {
+    if (err instanceof CloudError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+export function uploadPackage(bytes: Uint8Array, title: string, visibility: 'public' | 'private', contentKey: string): Promise<{ id: string; link: string }> {
+  return call('/api/parts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream', 'X-Title': encodeURIComponent(title), 'X-Visibility': visibility, 'X-Content-Key': contentKey },
+    body: bytes as BodyInit,
+  });
+}
+
+export async function fetchPackage(id: string): Promise<Uint8Array> {
+  let r: Response;
+  try {
+    r = await fetch(`${base()}/api/parts/${id}/package`, { credentials: 'include' });
+  } catch {
+    throw new CloudError("Couldn't reach Portable Parts Cloud. Check your connection.", 0);
+  }
+  if (!r.ok) throw new CloudError(r.status === 404 ? "This part doesn't exist, or it's private." : `Portable Parts Cloud answered ${r.status}.`, r.status);
+  return new Uint8Array(await r.arrayBuffer());
+}

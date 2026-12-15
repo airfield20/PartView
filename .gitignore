@@ -6,3 +6,5 @@ playwright-report/
 dist-m0/
 site/
 redirect-site/
+dist-cloud/
+dist-cloud-site/

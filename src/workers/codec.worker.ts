@@ -3,14 +3,14 @@
  * Codec worker (M5): packs and unpacks packages off the main thread (spec: the main thread never
  * does heavy work). Brotli comes from brotli-wasm, started on first use; deflate-raw is native.
  */
-import initBrotli, { compress, decompress } from 'brotli-wasm-web';
+import initBrotli, { BrotliStreamResultCode, DecompressStream, compress } from 'brotli-wasm-web';
 import { serve, type OpContext, type Port } from './protocol';
 import type { CodecWorkerOps } from './codec.ops';
 import type { WasmSource } from './step.ops';
 import { wasmBytes } from './wasmLoad';
 import { bytesFromFragment, decodePackage, encodePackage, fragmentFor, manifestJson, PackageError } from '../codec/codec';
 import { CODEC } from '../codec/header';
-import { compressorsWith } from '../codec/compressors';
+import { brotliDecompressCapped, compressorsWith } from '../codec/compressors';
 
 let brotli: Promise<void> | null = null;
 let source: WasmSource | null = null;
@@ -29,7 +29,9 @@ function startBrotli(src: WasmSource | null, ctx: OpContext): Promise<void> {
   return brotli;
 }
 
-const comp = () => compressorsWith({ compress, decompress });
+// Decompression streams and stops past MAX_UNPACKED, so a crafted package can't exhaust memory.
+const streamMod = { DecompressStream, codes: { success: BrotliStreamResultCode.ResultSuccess, needsMoreInput: BrotliStreamResultCode.NeedsMoreInput } };
+const comp = () => compressorsWith({ compress, decompress: (b) => brotliDecompressCapped(streamMod, b) });
 
 async function sha256(b: Uint8Array): Promise<string | undefined> {
   if (!crypto?.subtle) return undefined; // not a secure context: the hash is optional

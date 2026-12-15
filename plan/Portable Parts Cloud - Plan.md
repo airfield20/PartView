@@ -28,6 +28,13 @@ Items marked **Decision** need the owner's answer before or during that phase. E
 
     Edge caching of public files was left out (owner).
 
+- **2026-12-14, Phase 2 built** (owner's requests):
+  - The cloud's screens are a Pages site (`cloud-web/` + the app as viewer); the Worker is now only the `/api/*` JSON API; R2 stores package bytes.
+  - **App:** when signed in to the cloud, the header shows **Upload to Cloud** for a part that isn't in the cloud yet (found by a content key), and **In your Cloud** once it is. It isn't hidden in the Share panel. When not signed in, the Share panel ends with a card about the free and Pro plans.
+  - **My parts:** an **Upload** button, and dropping files anywhere on the page, bring up the upload card. It takes one `.ppart.html` (its package is uploaded) or loose files (a STEP and its prints, packed into a Portable Part first), checks the plan's per-type limits, and asks for title and public/private.
+  - **Viewer:** `/p/<id>` opens the part from its package bytes.
+  - **Codec:** stops unpacking past 1 GB (decompression bombs).
+
 ## 1. What it does
 
 | Kind of file | Stored as | Who can open it | Search engines |
