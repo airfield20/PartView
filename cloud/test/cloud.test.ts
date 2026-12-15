@@ -1,5 +1,6 @@
 import { env, exports } from "cloudflare:workers";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { previewTags } from "../src/index.ts";
 import m1 from "../migrations/0001_init.sql?raw";
 import m2 from "../migrations/0002_meta.sql?raw";
 import m3 from "../migrations/0003_content_key.sql?raw";
@@ -145,8 +146,15 @@ it("stores small upload thumbnails for the owner and skips them for encrypted pa
 	const img = await call(path, { cookie: owner });
 	expect(img.headers.get("Content-Type")).toBe("image/jpeg");
 	expect(new Uint8Array(await img.arrayBuffer())).toEqual(jpeg);
-	expect((await call(path)).status).toBe(401);
+	// Public part: anyone may fetch the thumbnail (messaging apps need it for link previews).
+	expect((await call(path)).status).toBe(200);
+	expect((await call(path, { cookie: other })).status).toBe(200);
+	expect((await call(path)).headers.get("Cache-Control")).toContain("public");
+	// Private part: only the owner.
+	await call(`/api/parts/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: '{"visibility":"private"}', cookie: owner });
+	expect((await call(path)).status).toBe(404);
 	expect((await call(path, { cookie: other })).status).toBe(404);
+	expect((await call(path, { cookie: owner })).headers.get("Cache-Control")).toContain("private");
 	const encrypted = await submit(jpeg, 0x11);
 	expect(encrypted.status).toBe(201);
 	const locked = await encrypted.json<{ id: string }>();
@@ -263,4 +271,57 @@ describe("parts", () => {
 		await env.DB.prepare("UPDATE parts SET expires_at = ? WHERE id = ?").bind(Date.now() - 1000, id).run();
 		expect((await call(`/api/parts/${id}/package`)).status).toBe(404);
 	});
+});
+
+describe("share-link previews", () => {
+	const viewer = '<!doctype html><html><head><title>3D Model Author View</title></head><body><div id="app"></div></body></html>';
+	afterEach(() => vi.restoreAllMocks());
+	const open = async (id: string) => {
+		// The viewer page comes from Pages (the origin); here a stand-in page.
+		vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(viewer, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store, no-transform" } }));
+		const r = await exports.default.fetch(new Request(`${ORIGIN}/p/${id}`));
+		return { r, html: await r.text() };
+	};
+
+	it("shows a public part's name and thumbnail, and nothing about private ones", async () => {
+		const owner = await signup("shareowner");
+		const jpeg = Uint8Array.from(atob("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAAIAAgBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAABf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8ADf/Z"), (c) => c.charCodeAt(0));
+		const form = new FormData();
+		form.set("package", new Blob([fakePackage(500)]), "part.ppart");
+		form.set("thumbnail", new Blob([jpeg], { type: "image/jpeg" }), "thumb.jpg");
+		const { id } = await (await call("/api/parts", { method: "POST", body: form, cookie: owner, headers: { "X-Visibility": "public", "X-Title": encodeURIComponent('Gear "B" <rev 2>') } })).json<{ id: string }>();
+
+		const pub = await open(id);
+		expect(pub.r.status).toBe(200);
+		expect(pub.r.headers.get("Cache-Control")).toContain("no-transform");
+		expect(pub.html).toContain('<meta property="og:title" content="Gear &quot;B&quot; &lt;rev 2&gt;">');
+		expect(pub.html).toContain(`<meta property="og:image" content="${ORIGIN}/api/parts/${id}/thumbnail">`);
+		expect(pub.html).toContain('<meta name="twitter:card" content="summary">');
+		expect(pub.html).toContain(`<title>Gear "B" &lt;rev 2&gt; · Portable Parts</title>`);
+		expect(pub.html).toContain('<div id="app"></div>');
+
+		await call(`/api/parts/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: '{"visibility":"private"}', cookie: owner });
+		const priv = await open(id);
+		expect(priv.html).toContain('<meta property="og:title" content="Portable Parts">');
+		expect(priv.html).not.toContain("Gear");
+		expect(priv.html).not.toContain("og:image");
+		const missing = await open("ZZZZZZZZZZZZZZZZZZZZZZ");
+		expect(missing.html).toContain('<meta property="og:title" content="Portable Parts">');
+	});
+
+	it("leaves out the image when a public part has no thumbnail", () => {
+		const t = previewTags(new URL(`${ORIGIN}/p/AbCdEfGhIjKlMnOpQrStUv`), { id: "AbCdEfGhIjKlMnOpQrStUv", title: "Bracket", thumbnail: false });
+		expect(t.tags).toContain('content="Bracket"');
+		expect(t.tags).not.toContain("og:image");
+		expect(t.pageTitle).toBe("Bracket · Portable Parts");
+	});
+});
+
+it("treats stored branding that doesn't parse as no branding", async () => {
+	const c = await signup("brokenbrand");
+	await env.DB.prepare("UPDATE users SET brand_json = '{not json' WHERE username = 'brokenbrand'").run();
+	const me = await call("/api/me", { cookie: c });
+	expect(me.status).toBe(200);
+	expect((await me.json<{ brand: unknown }>()).brand).toBeNull();
+	expect((await call("/api/parts", { cookie: c })).status).toBe(200);
 });

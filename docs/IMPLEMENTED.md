@@ -1097,3 +1097,11 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 
 - The owner unpublished the GitHub Pages site. `deploy.yml` no longer builds or publishes the forwarding pages (the `github-pages` job, the Pages permissions and `scripts/make-redirect-site.mjs` are gone), so it can't fail on a disabled Pages site. Old `airfield20.github.io/PortableParts/…` links no longer forward.
 - CLAUDE.md: the abuse-protection notes now describe the live setup (Worker route on `cloud.portable.parts/api/*`; zone rule on `/api/auth/*` and `/api/parts*`).
+
+## Cloud share-link previews (owner, 2026-12-15)
+
+- Pasting a public part's link (`cloud.portable.parts/p/<id>`) into WhatsApp, Slack or other messaging apps shows the part's name and its generated thumbnail. Those apps fetch the page without running JavaScript, so the Worker now also takes `/p/*` (owner chose the Worker over a Pages Function or static pages): it fetches the unchanged viewer page from Pages and inserts Open Graph and Twitter card tags (`og:title`, `og:description`, `og:image`, `twitter:card` summary) and a page title. Private, expired, deleted and missing parts get a generic "Portable Parts" preview. The page keeps Pages' `no-transform` header (no analytics on the viewer).
+- `/api/parts/<id>/thumbnail` is now public for parts anyone may open (cached 5 minutes), and stays owner-only (`private, no-store`) for private parts and never served for encrypted ones.
+- Each share-link visit now uses one more Worker request (3 instead of 2); a preview fetch uses 2 (page and thumbnail).
+- Stored branding that doesn't parse now counts as no branding instead of breaking `/api/me` and `/api/parts`.
+- Tests (`cloud/test/cloud.test.ts`): previews for public, private and missing parts (with title escaping); public and private thumbnails; corrupted branding.

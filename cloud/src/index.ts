@@ -107,7 +107,13 @@ async function ownedFolder(id: string, user: User): Promise<Folder | null> {
 }
 
 function savedBrand(value: string | null | undefined): Brand | null {
-	return value == null ? null : parseBrand(JSON.parse(value)) ?? {};
+	if (value == null) return null;
+	try {
+		return parseBrand(JSON.parse(value)) ?? {};
+	} catch {
+		// Stored branding that doesn't parse counts as none, so the account still loads.
+		return null;
+	}
 }
 
 function folderJson(folder: Folder) {
@@ -169,10 +175,16 @@ async function visiblePart(id: string, user: User | null): Promise<PartRow | nul
 	`).bind(id, Date.now(), user?.id ?? null).first<PartRow>();
 }
 
+/** Is this part visible to anyone (public, in no folder or a public one, not expired or deleted)? */
+async function isPubliclyVisible(id: string): Promise<boolean> {
+	return (await visiblePart(id, null)) !== null;
+}
+
 async function handle(request: Request): Promise<Response> {
 	const url = new URL(request.url);
 	const path = url.pathname;
 	const method = request.method;
+	if (path.startsWith("/p/") && (method === "GET" || method === "HEAD")) return partPage(request, url);
 	if (!path.startsWith("/api/")) return fail(request, 404, "Not found.");
 
 	if (method === "OPTIONS") {
@@ -379,15 +391,15 @@ async function handle(request: Request): Promise<Response> {
 		const [, id, asset] = m;
 		if (method === "GET") {
 			if (asset === "thumbnail") {
-				if (!user) return fail(request, 401, "Sign in first.");
-				const image = await env.DB.prepare(`
-					SELECT t.jpeg FROM part_thumbnails t JOIN parts p ON p.id = t.part_id
-					WHERE p.id = ? AND p.owner_id = ? AND p.encrypted = 0 AND p.deleted_at IS NULL
-					AND (p.expires_at IS NULL OR p.expires_at > ?)
-				`).bind(id, user.id, Date.now()).first<{ jpeg: number[] }>();
-				return image
-					? new Response(Uint8Array.from(image.jpeg), { headers: baseHeaders(request, { "Content-Type": "image/jpeg" }) })
-					: fail(request, 404, "Thumbnail not found.");
+				// The owner's, or any public part's (messaging apps fetch it for link previews). Never for
+				// encrypted parts. Private and missing parts answer the same "not found".
+				const p = await visiblePart(id, user);
+				const image = p && !p.encrypted ? await env.DB.prepare("SELECT jpeg FROM part_thumbnails WHERE part_id = ?").bind(id).first<{ jpeg: number[] }>() : null;
+				if (!p || !image) return fail(request, 404, "Thumbnail not found.");
+				const isPublic = p.owner_id !== user?.id || (await isPubliclyVisible(id));
+				return new Response(Uint8Array.from(image.jpeg), {
+					headers: baseHeaders(request, { "Content-Type": "image/jpeg", "Cache-Control": isPublic ? "public, max-age=300" : "private, no-store" }),
+				});
 			}
 			if (!(await env.VIEW_LIMIT.limit({ key: clientIp(request) })).success) return fail(request, 429, "Too many requests. Wait a minute and try again.", { "Retry-After": "60" });
 			const p = await visiblePart(id, user);
@@ -429,6 +441,58 @@ async function handle(request: Request): Promise<Response> {
 	}
 
 	return fail(request, 404, "Not found.");
+}
+
+/**
+ * A part's share link, /p/<id> (owner, 2026-12-15). Pages serves the viewer page; this only adds
+ * link-preview tags so WhatsApp, Slack and other apps show the part's name and thumbnail. Only a
+ * part anyone may open gets its own details; anything else gets a generic preview, so nothing
+ * private leaks. The page keeps Pages' headers (no-transform: no analytics on the viewer).
+ */
+async function partPage(request: Request, url: URL): Promise<Response> {
+	// A subrequest to the same address goes to the origin: Pages, which serves the viewer.
+	const page = await fetch(request);
+	if (!page.ok || !(page.headers.get("Content-Type") ?? "").includes("text/html")) return page;
+	const id = /^\/p\/([0-9A-Za-z]{22})\/?$/.exec(url.pathname)?.[1];
+	const part = id ? await visiblePart(id, null) : null;
+	const hasThumb = part && !part.encrypted ? await env.DB.prepare("SELECT 1 FROM part_thumbnails WHERE part_id = ?").bind(part.id).first() : null;
+	return withPreviewTags(page, previewTags(url, part ? { id: part.id, title: part.title, thumbnail: !!hasThumb } : null));
+}
+
+export interface PreviewPart {
+	id: string;
+	title: string;
+	thumbnail: boolean;
+}
+
+const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Open Graph and Twitter card tags for a part link (generic when the part isn't public). */
+export function previewTags(url: URL, part: PreviewPart | null): { pageTitle: string; tags: string } {
+	const title = part ? part.title : "Portable Parts";
+	const description = part
+		? "3D part shared with Portable Parts. Open it in any browser to view and measure the model and its prints."
+		: "Open 3D parts and their prints in any browser with Portable Parts.";
+	const meta: [string, string, string][] = [
+		["property", "og:type", "website"],
+		["property", "og:site_name", "Portable Parts"],
+		["property", "og:title", title],
+		["property", "og:description", description],
+		["property", "og:url", url.origin + url.pathname],
+	];
+	if (part?.thumbnail) {
+		const image = `${url.origin}/api/parts/${part.id}/thumbnail`;
+		meta.push(["property", "og:image", image], ["property", "og:image:type", "image/jpeg"], ["property", "og:image:alt", `Preview of ${part.title}`], ["name", "twitter:image", image]);
+	}
+	meta.push(["name", "twitter:card", "summary"], ["name", "twitter:title", title], ["name", "twitter:description", description]);
+	return { pageTitle: part ? `${part.title} · Portable Parts` : "Portable Parts", tags: meta.map(([k, n, v]) => `<meta ${k}="${n}" content="${attr(v)}">`).join("") };
+}
+
+export function withPreviewTags(page: Response, preview: { pageTitle: string; tags: string }): Response {
+	return new HTMLRewriter()
+		.on("title", { element: (el) => void el.setInnerContent(preview.pageTitle) })
+		.on("head", { element: (el) => void el.append(preview.tags, { html: true }) })
+		.transform(page);
 }
 
 export default {

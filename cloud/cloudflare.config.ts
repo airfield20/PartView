@@ -17,6 +17,8 @@ export default defineConfig({
 		/** Daily at 07:00 UTC: measure R2 and email the owner when storage nears the free 10 GB. */
 		triggers: [
 			triggers.fetch({ pattern: "cloud.portable.parts/api/*", zone: "portable.parts" }),
+			// Share links: Pages still serves the viewer; the Worker only adds link-preview tags.
+			triggers.fetch({ pattern: "cloud.portable.parts/p/*", zone: "portable.parts" }),
 			triggers.scheduled({ schedule: "0 7 * * *" }),
 		],
 		env: {
