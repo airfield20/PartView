@@ -1,6 +1,6 @@
-# Builds Portable Parts and publishes the website (home page, the one-file app, test parts):
-#   - to Cloudflare Pages, project "portableparts", served at https://portable.parts
-#   - to GitHub Pages, as small pages that send visitors on to portable.parts (old github.io links)
+# Builds Portable Parts and publishes the website (home page, the one-file app, test parts) to
+# Cloudflare Pages, project "portableparts", served at https://portable.parts. (The GitHub Pages
+# forwarding site was unpublished by the owner on 2026-12-15.)
 # Needs, in the GitHub repo: the secret CLOUDFLARE_API_TOKEN (a Cloudflare token allowed only
 # "Pages Write" on the account) and the variable CLOUDFLARE_ACCOUNT_ID.
 name: Deploy
@@ -12,8 +12,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One deploy at a time; a newer push waits for the running one.
 concurrency:
@@ -48,12 +46,6 @@ jobs:
           path: site
           include-hidden-files: true
           retention-days: 7
-      - name: Build the GitHub Pages forwarding site
-        run: node scripts/make-redirect-site.mjs
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: redirect-site
 
   cloudflare:
     needs: build
@@ -73,12 +65,3 @@ jobs:
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy site --project-name=portableparts --branch=main --commit-hash=${{ github.sha }}
 
-  github-pages:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4

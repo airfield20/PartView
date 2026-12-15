@@ -1092,3 +1092,8 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - Part names in My parts request Author mode. The viewer verifies ownership before applying that mode. Share links and exported files open in View mode.
 - The edit dialog confirms privacy changes before applying them. Owners can delete parts and folders after an additional permanent-deletion confirmation. Folder deletion moves its parts to the main list in one database transaction and keeps private parts private, including parts whose privacy came from the folder.
 - Migration 0006 stores default branding for accounts and optional project overrides. Loose-file uploads and drafts started with Make a Portable Part use the selected project's branding or the account defaults. The existing package format carries the title, icon, and theme. Existing Portable Part uploads preserve their own branding.
+
+## GitHub Pages retired (owner, 2026-12-15)
+
+- The owner unpublished the GitHub Pages site. `deploy.yml` no longer builds or publishes the forwarding pages (the `github-pages` job, the Pages permissions and `scripts/make-redirect-site.mjs` are gone), so it can't fail on a disabled Pages site. Old `airfield20.github.io/PortableParts/…` links no longer forward.
+- CLAUDE.md: the abuse-protection notes now describe the live setup (Worker route on `cloud.portable.parts/api/*`; zone rule on `/api/auth/*` and `/api/parts*`).
