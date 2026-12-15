@@ -11,6 +11,7 @@ export interface User {
 	id: string;
 	username: string;
 	plan: "free" | "pro";
+	brand_json?: string | null;
 }
 
 export const SESSION_COOKIE = "pp_session";
@@ -110,7 +111,7 @@ export async function currentUser(request: Request, db: D1Database): Promise<Use
 	if (!token || !/^[0-9a-f]{64}$/.test(token)) return null;
 	const row = await db
 		.prepare(
-			"SELECT u.id, u.username, u.plan FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
+			"SELECT u.id, u.username, u.plan, u.brand_json FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
 		)
 		.bind(await sha256(token), Date.now())
 		.first<User>();

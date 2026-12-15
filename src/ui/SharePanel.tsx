@@ -18,12 +18,18 @@ import { buildHtmlExport, download } from '../share/htmlExport';
 import type { Viewer } from '../viewer/viewer';
 import { formatBytes, formatInt } from './format';
 import { CloudAdvert } from './Cloud';
-import { onCloudSite } from '../cloud/config';
+import { cloudDraft, onCloudSite } from '../cloud/config';
 
 /** A new share carries its own package, independent of the saved Cloud part. */
 export function linkBase(): string {
   if (onCloudSite()) return `${location.origin}/viewer`;
-  return location.href.replace(/#.*$/, '');
+  const url = new URL(location.href);
+  url.hash = '';
+  if (cloudDraft()) {
+    url.searchParams.delete('cloud-new');
+    url.searchParams.delete('folder');
+  }
+  return url.href;
 }
 
 type Status = { kind: 'packing' } | { kind: 'ready'; result: EncodeResult; raw: number } | { kind: 'error'; message: string };

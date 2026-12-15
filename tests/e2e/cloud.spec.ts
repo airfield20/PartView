@@ -8,6 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { brotliDecompressSync, deflateRawSync } from 'node:zlib';
 import type { Page, Route } from '@playwright/test';
 import { expect, openApp, openStep, SINGLE_FILE_URL, TEST_FILES, test } from './fixtures';
 
@@ -36,7 +37,7 @@ async function mockCloud(page: Page, signedIn: boolean): Promise<{ uploads: Uplo
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (url.pathname === '/api/me') {
       return signedIn
-        ? route.fulfill({ status: 200, headers: cors, json: { signedIn: true, username: 'ana', plan: 'free', used: 0, limit: 1e9, maxPart: 5e7, limits: { step: 5e7, pdf: 2.5e7, dxf: 2.5e7, image: 1e7 } } })
+        ? route.fulfill({ status: 200, headers: cors, json: { signedIn: true, username: 'ana', plan: 'free', used: 0, limit: 1e9, maxPart: 5e7, limits: { step: 5e7, pdf: 2.5e7, dxf: 2.5e7, image: 1e7 }, brand: { title: 'Default workshop', theme: { id: 'blueprint' } } } })
         : route.fulfill({ status: 401, headers: cors, json: { signedIn: false } });
     }
     if (url.pathname === '/api/parts/lookup') {
@@ -66,6 +67,7 @@ test('a Cloud part shares its edits and exports a self-contained offline viewer'
   await context.route(`${origin}/**`, (route) => {
     const { pathname } = new URL(route.request().url());
     if (pathname === '/api/me') return route.fulfill({ status: 401, json: { signedIn: false } });
+    if (pathname === `/api/parts/${PART_ID}`) return route.fulfill({ json: { mine: false } });
     if (pathname === `/api/parts/${PART_ID}/package`) return route.fulfill({ body: Buffer.from(cube.slice(2), 'base64url') });
     const file = pathname.startsWith('/p/') || pathname === '/viewer' ? 'viewer.html' : pathname.slice(1);
     return route.fulfill({ path: resolve(site, file) });
@@ -102,6 +104,68 @@ test('a Cloud part shares its edits and exports a self-contained offline viewer'
   }
 });
 
+test('My parts opens the author view and shares a complete viewer file from a legacy package', async ({ page, context, browser }, testInfo) => {
+  const site = resolve('dist-cloud-site');
+  test.skip(!existsSync(resolve(site, 'viewer.html')), 'Build the Cloud screens with npm run build:cloud first.');
+  test.setTimeout(90_000);
+  const origin = 'https://cloud.portable.parts';
+  const part = { id: PART_ID, title: 'Shared cube', visibility: 'public', mine: true, bytes: 1000, updatedAt: 1 };
+  const step = readFileSync(resolve(TEST_FILES, 'cube_hole_AP214IS.step'));
+  const pdf = readFileSync(resolve(TEST_FILES, 'prints/flange_drawing.pdf'));
+  const printUrl = origin + '/attached-print.pdf';
+  const manifest = Buffer.from(JSON.stringify({
+    v: 1, title: part.title, units: { display: 'mm', decimals: 3 },
+    files: [
+      { id: 'step', name: 'cube.step', type: 'step', bytes: step.length },
+      { id: 'print', name: 'attached-print.pdf', type: 'pdf', bytes: pdf.length, url: printUrl },
+    ],
+  }));
+  const container = Buffer.concat([manifest, step].flatMap((block) => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(block.length);
+    return [length, block];
+  }));
+  const bytes = Buffer.concat([Buffer.from([1, 0]), deflateRawSync(container)]);
+  await context.route(`${origin}/**`, (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/api/me') return route.fulfill({ json: { signedIn: true, username: 'ana', plan: 'free', used: 1000, limit: 1e9 } });
+    if (pathname === '/api/parts') return route.fulfill({ json: { parts: [part], folders: [] } });
+    if (pathname === `/api/parts/${PART_ID}`) return route.fulfill({ json: part });
+    if (pathname === `/api/parts/${PART_ID}/package`) return route.fulfill({ body: bytes });
+    if (pathname === '/attached-print.pdf') return route.fulfill({ body: pdf, contentType: 'application/pdf' });
+    if (pathname.startsWith('/api/')) return route.fulfill({ status: 404, json: { error: 'Not found.' } });
+    const file = pathname === '/' ? 'index.html' : pathname.startsWith('/p/') ? 'viewer.html' : pathname.slice(1);
+    return route.fulfill({ path: resolve(site, file) });
+  });
+
+  await page.goto(origin);
+  await page.getByRole('link', { name: part.title }).click();
+  await expect(page.getByTestId('file-detected')).toBeVisible();
+  await expect(page.getByTestId('open-files')).toBeVisible();
+
+  await page.goto(origin);
+  await page.getByRole('button', { name: 'Share ' + part.title }).click();
+  const link = await page.getByLabel('Viewer link').inputValue();
+  expect(link).toBe(`${origin}/p/${PART_ID}`);
+  const waiting = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Complete file' }).click();
+  const filename = testInfo.outputPath('Shared cube.ppart.html');
+  await (await waiting).saveAs(filename);
+
+  await openApp(page, link);
+  await expect(page.getByTestId('author-mode')).toBeVisible();
+  const offline = await browser.newContext({ offline: true });
+  try {
+    const view = await offline.newPage();
+    await openApp(view, pathToFileURL(filename).href);
+    await expect(view.getByTestId('author-mode')).toBeVisible();
+    await view.getByTestId('tab-attached-print.pdf').click();
+    await expect(view.locator('[data-testid=pdf-page][data-rendered="1"]')).toBeVisible();
+  } finally {
+    await offline.close();
+  }
+});
+
 test.describe('Portable Parts Cloud in the app', () => {
   test('signed in: Upload to Cloud uploads the package bytes, then shows In your Cloud', async ({ page }) => {
     const cloud = await mockCloud(page, true);
@@ -123,6 +187,9 @@ test.describe('Portable Parts Cloud in the app', () => {
     const bytes = new Uint8Array(await pkg.arrayBuffer());
     expect(bytes[0]).toBe(1);
     expect(bytes[1] & 0x0f).toBe(1);
+    const container = brotliDecompressSync(bytes.subarray(2));
+    const manifest = JSON.parse(container.subarray(4, 4 + container.readUInt32LE()).toString('utf8'));
+    expect(manifest.brand).toEqual({ title: 'Default workshop', theme: { id: 'blueprint' } });
     expect(thumb.type).toBe('image/jpeg');
     expect(thumb.size).toBeGreaterThan(100);
     expect(thumb.size).toBeLessThanOrEqual(48 * 1024);

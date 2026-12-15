@@ -9,10 +9,12 @@ import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import './cloud.css';
 import { listParts, me, uploadPackage, type CloudFolder, type CloudMe } from '../src/cloud/api';
+import { makeCloudPartUrl } from '../src/cloud/config';
 import { checkLooseFiles, fileTypeOf, keyOfPackage, packageFromPpartHtml, packLooseFiles } from '../src/cloud/pack';
 import type { ThumbnailSource } from '../src/cloud/thumbnail';
-import { EntryEditor, FolderPicker, PartsTable, type Editing } from './parts-list';
+import { EntryEditor, FolderPicker, PartsIcon, PartsTable, type Editing } from './parts-list';
 import { Header } from './shell';
+import { AccountBrandingDialog } from './branding';
 
 const GB = 1_000_000_000;
 function formatBytes(n: number): string {
@@ -34,6 +36,7 @@ function PartsPage() {
   const [dropping, setDropping] = useState(false);
   const [pending, setPending] = useState<File[] | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [editingBrand, setEditingBrand] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const depth = useRef(0);
 
@@ -106,12 +109,9 @@ function PartsPage() {
               <button type="button" class="btn primary" onClick={() => picker.current?.click()} data-testid="upload-open">
                 Upload
               </button>
-              <a class="btn primary" href="https://portable.parts/PortableParts.ppart.html">
+              <a class="btn primary" href={makeCloudPartUrl()}>
                 Make a Portable Part
               </a>
-              <button type="button" class="btn outline" disabled={!list} onClick={() => setEditing({ kind: 'folder' })}>
-                New folder
-              </button>
             </div>
             <input
               ref={picker}
@@ -149,6 +149,12 @@ function PartsPage() {
                 : 'Free plan: 1 GB, and each file is deleted 90 days after you upload it. Pro keeps files and holds 25 GB, for $3.99 a month or $36 a year.'}
             </p>
           </section>
+          <div class="parts-toolbar">
+            <button type="button" class="btn" onClick={() => setEditingBrand(true)}>Default branding</button>
+            <button type="button" class="btn icon" title="New folder" aria-label="New folder" disabled={!list} onClick={() => setEditing({ kind: 'folder' })}>
+              <PartsIcon name="newFolder" />
+            </button>
+          </div>
           {list && (list.parts.length > 0 || folders.length > 0) ? (
             <PartsTable parts={list.parts} folders={folders} plan={user.plan} onEdit={setEditing} />
           ) : list ? (
@@ -162,7 +168,7 @@ function PartsPage() {
       <div class={`drop-veil ${dropping ? 'on' : ''}`} aria-hidden="true">
         Drop to upload
       </div>
-      {pending && !editing && (
+      {pending && !editing && !editingBrand && (
         <UploadCard
           files={pending}
           user={user}
@@ -179,6 +185,7 @@ function PartsPage() {
         <EntryEditor
           editing={editing}
           folders={folders}
+          accountBrand={user.brand ?? null}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
@@ -186,6 +193,14 @@ function PartsPage() {
           }}
         />
       )}
+      {editingBrand && <AccountBrandingDialog
+        initial={user.brand ?? null}
+        onClose={() => setEditingBrand(false)}
+        onSaved={(brand) => {
+          setUser({ ...user, brand });
+          setEditingBrand(false);
+        }}
+      />}
     </>
   );
 }
@@ -230,7 +245,8 @@ function UploadCard({ files, user, folders, onClose, onDone }: { files: File[]; 
         name ||= info.title || found.title || fallbackTitle;
       } else {
         setStage('Packing…');
-        const packed = await packLooseFiles(loose, name);
+        const folder = folders.find((item) => item.id === folderId);
+        const packed = await packLooseFiles(loose, name, folder?.brand ?? user.brand ?? undefined);
         bytes = packed.bytes;
         key = packed.key;
         name = packed.title;

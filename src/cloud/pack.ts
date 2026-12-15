@@ -7,6 +7,7 @@
  * already in the owner's cloud, however it was packed.
  */
 import type { Manifest, ManifestFile, State } from '../store/state';
+import type { Brand } from '../branding/brand';
 import { fileContent } from '../store/content';
 import { decodeInWorker, encodeInWorker } from '../codec/client';
 import { bytesFromFragment, fragmentFor } from '../codec/codec';
@@ -68,12 +69,12 @@ export function checkLooseFiles(files: File[], limits: CloudMe['limits'] | null)
 }
 
 /** A package made from loose files: the STEP (if any) and its prints, no callouts. */
-export async function packLooseFiles(files: File[], title?: string): Promise<Packed> {
+export async function packLooseFiles(files: File[], title?: string, brand?: Brand): Promise<Packed> {
   const sorted = [...files].sort((a, b) => Number(fileTypeOf(b.name) === 'step') - Number(fileTypeOf(a.name) === 'step'));
   const step = sorted.find((f) => fileTypeOf(f.name) === 'step');
   const name = title?.trim() || (step ?? sorted[0]).name.replace(/\.[^.]+$/, '');
   const entries: ManifestFile[] = sorted.map((f, i) => ({ id: `f${i + 1}`, name: f.name, type: fileTypeOf(f.name)!, bytes: f.size }));
-  const manifest: Manifest = { v: 1, title: name, units: { display: 'mm', decimals: 3 }, files: entries, views: [], callouts: [], replies: [] };
+  const manifest: Manifest = { v: 1, title: name, brand, units: { display: 'mm', decimals: 3 }, files: entries, views: [], callouts: [], replies: [] };
   const contents = await Promise.all(sorted.map(async (f, i) => ({ id: `f${i + 1}`, bytes: await f.arrayBuffer() })));
   const key = await contentKey(await Promise.all(sorted.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))));
   const result = await encodeInWorker(manifest, contents);
@@ -119,7 +120,7 @@ export async function keyOfOpenPart(state: State): Promise<string | null> {
 }
 
 /** The open part as a package, like a Share link but with linked files packed in. */
-export async function packOpenPart(state: State, title: string, start: { cam: [number, number, number]; target: [number, number, number]; ortho: boolean } | null): Promise<Packed> {
+export async function packOpenPart(state: State, title: string, start: { cam: [number, number, number]; target: [number, number, number]; ortho: boolean } | null, defaults?: Brand | null): Promise<Packed> {
   const m = state.manifest;
   const parts = m.files.filter((f) => fileContent.get(f.id) && state.loaded[f.id]?.status !== 'error');
   const manifest: Manifest = {
@@ -132,7 +133,7 @@ export async function packOpenPart(state: State, title: string, start: { cam: [n
     ...(start ? { start: { name: 'Opening view', ...start } } : {}),
     callouts: m.callouts ?? [],
     ...(m.notepad ? { notepad: m.notepad } : {}),
-    ...(m.brand ? { brand: m.brand } : {}),
+    brand: m.brand ?? (state.partSource === 'files' ? defaults ?? undefined : undefined),
     ...(m.origin ? { origin: m.origin } : {}),
     ...(m.showcase ? { showcase: true } : {}),
     replies: [],

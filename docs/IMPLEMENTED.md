@@ -1085,3 +1085,10 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - Owners can create project folders, expand or collapse them, and move parts into a folder from the part editor or upload dialog. The edit icons open name and privacy settings. Each part row has Share and Download icons.
 - A private folder restricts access to all its parts. A public folder uses each part’s own setting. The Worker checks both settings when serving a part, and moving or renaming a part preserves its link. Migration 0004 leaves existing parts unfiled.
 - The browser renders a thumbnail during upload from the STEP model or a supported print. The Worker validates JPEG dimensions and size and stores the owner-only preview in D1 using migration 0005. Thumbnails are capped at 512 × 512 pixels and 48 KiB. My parts enlarges thumbnails on hover or keyboard focus. Encrypted parts omit thumbnails.
+
+## Cloud editing, sharing, and branding
+
+- My parts uses matching button heights and the folder-plus icon above the list. The row Share action uses the connected-circle icon and opens a choice between a viewer link and a complete file. Complete export embeds reachable, unchanged linked files. The separate Download action exports the stored package.
+- Part names in My parts request Author mode. The viewer verifies ownership before applying that mode. Share links and exported files open in View mode.
+- The edit dialog confirms privacy changes before applying them. Owners can delete parts and folders after an additional permanent-deletion confirmation. Folder deletion moves its parts to the main list in one database transaction and keeps private parts private, including parts whose privacy came from the folder.
+- Migration 0006 stores default branding for accounts and optional project overrides. Loose-file uploads and drafts started with Make a Portable Part use the selected project's branding or the account defaults. The existing package format carries the title, icon, and theme. Existing Portable Part uploads preserve their own branding.

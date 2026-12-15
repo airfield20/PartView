@@ -10,8 +10,8 @@ import { store, useStore } from '../store/store';
 import { fileContent, modelContent } from '../store/content';
 import type { StepModel } from '../importers/stepModel';
 import type { ThumbnailSource } from '../cloud/thumbnail';
-import { cloudOrigin, CLOUD_URL } from '../cloud/config';
-import { me, lookup, uploadPackage, CloudError, type CloudMe } from '../cloud/api';
+import { cloudDraft, cloudOrigin, CLOUD_URL } from '../cloud/config';
+import { cloudBranding, me, lookup, uploadPackage, CloudError, type CloudMe } from '../cloud/api';
 import { keyOfOpenPart, packOpenPart, fileSizeProblem } from '../cloud/pack';
 import { copyText } from '../share/clipboard';
 import { viewerRef } from './viewerRef';
@@ -149,7 +149,11 @@ function CloudUploadDialog({ me: user, onClose, onDone }: { me: CloudMe; onClose
       setState({ kind: 'busy', stage: 'Packing…' });
       const view = viewerRef.current?.savedView() ?? null;
       const current = store.getState();
-      const packed = await packOpenPart(current, title || manifestTitle, view);
+      const folderId = cloudDraft()?.folderId;
+      const defaults = folderId && current.partSource === 'files' && !current.manifest.brand
+        ? (await cloudBranding(folderId)).brand
+        : user.brand;
+      const packed = await packOpenPart(current, title || manifestTitle, view, defaults);
       if (packed.bytes.length > user.maxPart) throw new CloudError(`This part packs to ${formatBytes(packed.bytes.length)}; parts can be up to ${mb(user.maxPart)} on your plan.`, 413);
       if (user.used + packed.bytes.length > user.limit) throw new CloudError(`This part (${formatBytes(packed.bytes.length)}) would pass your ${formatBytes(user.limit)} of storage.`, 413);
       setState({ kind: 'busy', stage: 'Making thumbnail…' });
@@ -164,7 +168,7 @@ function CloudUploadDialog({ me: user, onClose, onDone }: { me: CloudMe; onClose
       const { partThumbnail } = await import('../cloud/thumbnail');
       const thumbnail = await partThumbnail(sources, model);
       setState({ kind: 'busy', stage: 'Uploading…' });
-      const hit = await uploadPackage(packed.bytes, packed.title, visibility, packed.key, { thumbnail });
+      const hit = await uploadPackage(packed.bytes, packed.title, visibility, packed.key, { thumbnail, folderId });
       setState({ kind: 'done', link: hit.link });
       onDone(hit);
     } catch (err) {

@@ -9,7 +9,7 @@
  * openPackage(bytes) stays the single entry point for every package source.
  */
 import type { Store } from '../store/store';
-import type { Manifest } from '../store/state';
+import type { Manifest, State } from '../store/state';
 import { decodeInWorker } from '../codec/client';
 import { fileContent, modelContent } from '../store/content';
 import { cancelTask, startTask } from '../store/tasks';
@@ -45,7 +45,7 @@ const nextFileId = () => `f${fileSeq++}`;
  * Decoding runs in the codec worker. The package replaces whatever is open, opens in View mode
  * (the machinist's side), in the author's units, with the author's saved view.
  */
-export async function openPackage(text: string, deps: BootDeps): Promise<void> {
+export async function openPackage(text: string, deps: BootDeps, { mode = 'view', title }: { mode?: State['mode']; title?: string } = {}): Promise<void> {
   const { store } = deps;
   const fragment = /^\d+\./.test(text) ? text : `1.${text}`;
   const task = startTask(store, 'Shared part');
@@ -63,14 +63,16 @@ export async function openPackage(text: string, deps: BootDeps): Promise<void> {
   } finally {
     task.end();
   }
-  await openDecoded(decoded.manifest, new Map(decoded.files.map((f) => [f.id, new Uint8Array(f.bytes)])), deps);
+  const manifest = title ? { ...decoded.manifest, title } : decoded.manifest;
+  await openDecoded(manifest, new Map(decoded.files.map((f) => [f.id, new Uint8Array(f.bytes)])), deps, mode);
 }
 
 /** Show a decoded package: its settings first, then its model through the normal file path. */
-async function openDecoded(manifest: Manifest, bytes: Map<string, Uint8Array>, deps: BootDeps): Promise<void> {
+async function openDecoded(manifest: Manifest, bytes: Map<string, Uint8Array>, deps: BootDeps, mode: State['mode']): Promise<void> {
   const { store } = deps;
   for (const f of store.getState().manifest.files) removeFile(f.id, store);
-  store.dispatch({ type: 'mode/set', mode: 'view' });
+  store.dispatch({ type: 'part/source', source: 'package' });
+  store.dispatch({ type: 'mode/set', mode });
   // The package opens in the author's units; the viewer can still switch them for this viewing.
   store.dispatch({ type: 'units/session', units: manifest.units, byUser: true });
   // M5 packages kept their opening view as views[0] ("Saved view"); M8 packages have `start` and named views.
@@ -83,7 +85,7 @@ async function openDecoded(manifest: Manifest, bytes: Map<string, Uint8Array>, d
   store.dispatch({ type: 'view/open', view: start ?? null });
   // The author chose model only: the part opens with just the model, its zero and the view cube.
   store.dispatch({ type: 'manifest/showcase', on: !!manifest.showcase });
-  store.dispatch({ type: 'showcase/set', on: !!manifest.showcase });
+  store.dispatch({ type: 'showcase/set', on: mode === 'view' && !!manifest.showcase });
   // On a phone the notes box would cover half the part: it starts folded ("Notes" opens it).
   if (typeof matchMedia !== 'undefined' && matchMedia('(max-width: 760px)').matches) store.dispatch({ type: 'callout/ui', ui: { notepad: false } });
   if (manifest.files.length === 0) {
@@ -270,6 +272,9 @@ export function openFiles(files: Iterable<File>, deps: BootDeps): Promise<void> 
   }
   // Files opened by hand: the page is no longer the shared link, and the user is the author.
   clearPackageFragment();
+  if (model || deps.store.getState().manifest.files.length === 0) {
+    deps.store.dispatch({ type: 'part/source', source: 'files' });
+  }
   deps.store.dispatch({ type: 'mode/set', mode: 'author' });
   const jobs: Promise<void>[] = [];
   if (model) {

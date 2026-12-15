@@ -200,6 +200,8 @@ export interface State {
   /** The user picked the units or decimals: opening another file no longer resets them to its units. */
   unitsChosen: boolean;
   mode: 'author' | 'view';
+  /** How the current part was opened, so Cloud branding defaults only apply to loose imports. */
+  partSource: 'files' | 'package';
   /** A saved view to show once the package's model is on screen (then cleared). */
   openView: SavedView | null;
   calloutUi: CalloutUi;
@@ -228,6 +230,7 @@ export const initialState = (): State => ({
   sessionUnits: { display: 'mm', decimals: 3 },
   unitsChosen: false,
   mode: 'author',
+  partSource: 'files',
   openView: null,
   calloutUi: { selected: null, visible: true, panel: false, editing: null, notepad: true },
   workspace: { tab: 'model', split: false, pages: {}, focus: null, pinning: null },
@@ -258,6 +261,7 @@ export type Action =
   | { type: 'units/session'; units: Partial<Units>; byUser?: boolean }
   | { type: 'title/set'; title: string }
   | { type: 'mode/set'; mode: 'author' | 'view' }
+  | { type: 'part/source'; source: State['partSource'] }
   | { type: 'view/open'; view: SavedView | null }
   | { type: 'manifest/extras'; views: SavedView[]; start?: SavedView; callouts: Callout[]; notepad?: string; replies: unknown[] }
   | { type: 'callout/add'; callout: Callout }
@@ -396,6 +400,8 @@ export function reducer(state: State, action: Action): State {
     }
     case 'mode/set':
       return state.mode === action.mode ? state : { ...state, mode: action.mode };
+    case 'part/source':
+      return state.partSource === action.source ? state : { ...state, partSource: action.source };
     case 'view/open':
       return { ...state, openView: action.view };
     case 'manifest/extras':

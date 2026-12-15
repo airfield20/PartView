@@ -9,6 +9,7 @@
  *   POST   /api/parts                   upload package bytes and an optional thumbnail
  *   POST   /api/folders                 create an owner-only folder record
  *   PATCH  /api/folders/:id             change folder title or visibility
+ *   DELETE /api/folders/:id             remove the folder and keep its parts
  *   GET    /api/parts/lookup?key=…      is this content already in my cloud?
  *   GET    /api/parts/:id               a part's details (public, or the owner's)
  *   PATCH  /api/parts/:id               change part title, visibility, or folder membership
@@ -35,6 +36,7 @@ import { ownerMailer } from "./mail.ts";
 import { PLANS, checkPackage } from "./plans.ts";
 import { MAX_THUMBNAIL_BYTES } from "../../src/cloud/thumbnailLimits.ts";
 import { validThumbnail } from "./thumbnail.ts";
+import { parseBrand, type Brand } from "../../src/branding/brand.ts";
 
 /** Sites allowed to call the API with the visitor's session: the cloud itself and the Portable Parts app. */
 export const ALLOWED_ORIGINS = new Set([
@@ -97,10 +99,27 @@ interface Folder {
 	id: string;
 	title: string;
 	visibility: "public" | "private";
+	brand_json: string | null;
 }
 
 async function ownedFolder(id: string, user: User): Promise<Folder | null> {
-	return env.DB.prepare("SELECT id, title, visibility FROM folders WHERE id = ? AND owner_id = ?").bind(id, user.id).first<Folder>();
+	return env.DB.prepare("SELECT id, title, visibility, brand_json FROM folders WHERE id = ? AND owner_id = ?").bind(id, user.id).first<Folder>();
+}
+
+function savedBrand(value: string | null | undefined): Brand | null {
+	return value == null ? null : parseBrand(JSON.parse(value)) ?? {};
+}
+
+function folderJson(folder: Folder) {
+	return { id: folder.id, title: folder.title, visibility: folder.visibility, brand: savedBrand(folder.brand_json) };
+}
+
+function isBrandInput(value: unknown): boolean {
+	return value === null || (typeof value === "object" && !Array.isArray(value));
+}
+
+function brandSetting(value: unknown): string | null {
+	return value === null ? null : JSON.stringify(parseBrand(value) ?? {});
 }
 
 function cleanTitle(value: unknown): string {
@@ -176,7 +195,22 @@ async function handle(request: Request): Promise<Response> {
 	if (method === "GET" && path === "/api/me") {
 		if (!user) return json(request, { signedIn: false }, 401);
 		const plan = PLANS[user.plan];
-		return json(request, { signedIn: true, username: user.username, plan: user.plan, used: await usedBytes(user), limit: plan.storage, maxPart: plan.maxPart, limits: plan.perType });
+		return json(request, { signedIn: true, username: user.username, plan: user.plan, used: await usedBytes(user), limit: plan.storage, maxPart: plan.maxPart, limits: plan.perType, brand: savedBrand(user.brand_json) });
+	}
+
+	if (path === "/api/branding" && (method === "GET" || method === "PATCH")) {
+		if (!user) return fail(request, 401, "Sign in first.");
+		if (method === "GET") {
+			const folderId = url.searchParams.get("folder");
+			const folder = folderId ? await ownedFolder(folderId, user) : null;
+			if (folderId && !folder) return fail(request, 404, "Folder not found.");
+			return json(request, { brand: savedBrand(folder?.brand_json ?? user.brand_json) });
+		}
+		const settings = await body<{ brand: unknown }>(request);
+		if (!isBrandInput(settings.brand)) return fail(request, 400, "Invalid branding.");
+		const value = brandSetting(settings.brand);
+		await env.DB.prepare("UPDATE users SET brand_json = ? WHERE id = ?").bind(value, user.id).run();
+		return json(request, { brand: savedBrand(value) });
 	}
 
 	if (method === "POST" && (path === "/api/auth/login" || path === "/api/auth/signup")) {
@@ -209,13 +243,13 @@ async function handle(request: Request): Promise<Response> {
 				SELECT p.*, EXISTS (SELECT 1 FROM part_thumbnails t WHERE t.part_id = p.id) AS has_thumbnail
 				FROM parts p WHERE p.owner_id = ? AND p.deleted_at IS NULL ORDER BY p.updated_at DESC
 			`).bind(user.id),
-			env.DB.prepare("SELECT id, title, visibility FROM folders WHERE owner_id = ? ORDER BY title COLLATE NOCASE, id").bind(user.id),
+			env.DB.prepare("SELECT id, title, visibility, brand_json FROM folders WHERE owner_id = ? ORDER BY title COLLATE NOCASE, id").bind(user.id),
 		]);
 		const results = parts.results as PartRow[];
 		const plan = PLANS[user.plan];
 		return json(request, {
 			parts: results.map((p) => partJson(p, user)),
-			folders: folders.results,
+			folders: (folders.results as Folder[]).map(folderJson),
 			used: results.reduce((n, p) => n + p.bytes, 0),
 			limit: plan.storage,
 			maxPart: plan.maxPart,
@@ -225,27 +259,46 @@ async function handle(request: Request): Promise<Response> {
 	}
 
 	const folderMatch = /^\/api\/folders\/([0-9A-Za-z]{22})$/.exec(path);
+	if (method === "DELETE" && folderMatch) {
+		if (!user) return fail(request, 401, "Sign in first.");
+		const id = folderMatch[1];
+		// Unfile the parts and preserve their effective privacy in the same transaction.
+		const [, removed] = await env.DB.batch([
+			env.DB.prepare(`
+				UPDATE parts SET folder_id = NULL, visibility = CASE
+					WHEN (SELECT visibility FROM folders WHERE id = ?) = 'private' THEN 'private'
+					ELSE visibility END
+				WHERE folder_id = ? AND owner_id = ?
+				AND EXISTS (SELECT 1 FROM folders WHERE id = ? AND owner_id = ?)
+			`).bind(id, id, user.id, id, user.id),
+			env.DB.prepare("DELETE FROM folders WHERE id = ? AND owner_id = ?").bind(id, user.id),
+		]);
+		return removed.meta.changes ? json(request, { ok: true }) : fail(request, 404, "Folder not found.");
+	}
 	const creatingFolder = method === "POST" && path === "/api/folders";
 	if (creatingFolder || (method === "PATCH" && folderMatch)) {
 		if (!user) return fail(request, 401, "Sign in first.");
-		const b = await body<{ visibility: Folder["visibility"]; title: string }>(request);
+		const b = await body<{ visibility: Folder["visibility"]; title: string; brand: unknown }>(request);
 		if (b.visibility !== undefined && b.visibility !== "public" && b.visibility !== "private") return fail(request, 400, "Visibility is public or private.");
+		if (b.brand !== undefined && !isBrandInput(b.brand)) return fail(request, 400, "Invalid branding.");
 		const existing = folderMatch ? await ownedFolder(folderMatch[1], user) : null;
 		if (folderMatch && !existing) return fail(request, 404, "Folder not found.");
 		const title = b.title === undefined ? null : cleanTitle(b.title);
 		if (title === "") return fail(request, 400, "Enter a folder name.");
+		const brand = b.brand === undefined ? null : brandSetting(b.brand);
 		if (existing) {
 			const updated = await env.DB.prepare(`
-				UPDATE folders SET title = COALESCE(?, title), visibility = COALESCE(?, visibility)
-				WHERE id = ? AND owner_id = ? RETURNING id, title, visibility
-			`).bind(title, b.visibility ?? null, existing.id, user.id).first<Folder>();
-			return updated ? json(request, updated) : fail(request, 404, "Folder not found.");
+				UPDATE folders SET title = COALESCE(?, title), visibility = COALESCE(?, visibility),
+				brand_json = CASE WHEN ? THEN ? ELSE brand_json END
+				WHERE id = ? AND owner_id = ? RETURNING id, title, visibility, brand_json
+			`).bind(title, b.visibility ?? null, Number(b.brand !== undefined), brand, existing.id, user.id).first<Folder>();
+			return updated ? json(request, folderJson(updated)) : fail(request, 404, "Folder not found.");
 		}
 		if (!title) return fail(request, 400, "Enter a folder name.");
 		const id = randomId();
 		const visibility = b.visibility ?? "private";
-		await env.DB.prepare("INSERT INTO folders (id, owner_id, title, visibility) VALUES (?, ?, ?, ?)").bind(id, user.id, title, visibility).run();
-		return json(request, { id, title, visibility }, 201);
+		await env.DB.prepare("INSERT INTO folders (id, owner_id, title, visibility, brand_json) VALUES (?, ?, ?, ?, ?)").bind(id, user.id, title, visibility, brand).run();
+		return json(request, folderJson({ id, title, visibility, brand_json: brand }), 201);
 	}
 
 	if (method === "POST" && path === "/api/parts") {
@@ -370,7 +423,7 @@ async function handle(request: Request): Promise<Response> {
 		}
 		if (method === "DELETE") {
 			// The link stops working at once; the files are removed after 30 days (plan §4).
-			await env.DB.prepare("UPDATE parts SET deleted_at = ? WHERE id = ?").bind(Date.now(), id).run();
+			await env.DB.prepare("UPDATE parts SET deleted_at = ? WHERE id = ? AND owner_id = ? AND deleted_at IS NULL").bind(Date.now(), id, user.id).run();
 			return json(request, { ok: true });
 		}
 	}

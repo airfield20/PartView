@@ -8,6 +8,20 @@ export const CLOUD_URL = 'https://cloud.portable.parts';
 const CLOUD_HOST = new URL(CLOUD_URL).hostname;
 export const APP_HOSTS = ['portable.parts', 'www.portable.parts'];
 
+export function makeCloudPartUrl(folderId?: string): string {
+  const params = new URLSearchParams({ 'cloud-new': '' });
+  if (folderId) params.set('folder', folderId);
+  return 'https://portable.parts/PortableParts.ppart.html?' + params.toString();
+}
+
+export function cloudDraft(loc: Location = location): { folderId: string | null } | null {
+  if (!APP_HOSTS.includes(loc.hostname)) return null;
+  const params = new URLSearchParams(loc.search);
+  if (!params.has('cloud-new')) return null;
+  const id = params.get('folder');
+  return { folderId: id && /^[A-Za-z0-9]{22}$/.test(id) ? id : null };
+}
+
 export function onCloudSite(loc: Location = location): boolean {
   return loc.hostname === CLOUD_HOST;
 }

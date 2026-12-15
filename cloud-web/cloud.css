@@ -1,5 +1,6 @@
 /* Portable Parts Cloud screens (sign-in, My parts). */
 :root{--black:#000;--white:#fff;--blue:#1e4bff;--blue-deep:#1238d1;--steel:#6b7480;--tint:#e6ecff;--line:#d9dee8;--red:#c62828;
+--button-size:46px;
 --din:Bahnschrift,'DIN Alternate','DIN Next','D-DIN','Roboto Condensed','Arial Narrow',sans-serif;
 --body:system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
 *{box-sizing:border-box}
@@ -19,11 +20,10 @@ main{padding:48px 0 80px}
 h1{margin:0;font:700 clamp(32px,5vw,44px)/1.05 var(--din);letter-spacing:-.01em}
 h2{font:700 24px/1.2 var(--din);margin:0}
 .lede{color:#3a3f47;font-size:18px;margin:12px 0 24px}
-.btn{display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 16px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--black);font:600 15px/1 var(--body);text-decoration:none;white-space:nowrap;cursor:pointer;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:var(--button-size);padding:0 16px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--black);font:600 15px/1 var(--body);text-decoration:none;white-space:nowrap;cursor:pointer;flex:none}
 .btn:hover{border-color:var(--blue)}
-.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;height:46px;padding:0 22px;font-family:var(--din);font-size:17px;box-shadow:0 3px 0 var(--blue-deep)}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;padding:0 22px;font-family:var(--din);font-size:17px;box-shadow:0 3px 0 var(--blue-deep)}
 .btn.quiet{border-color:transparent;color:var(--steel)}
-.btn.small{height:32px;padding:0 10px;font-size:13px}
 .btn.danger{color:var(--red)}
 .btn.danger:hover{border-color:var(--red)}
 .card{display:grid;gap:16px;padding:24px;border:1px solid var(--line);border-radius:10px}
@@ -96,20 +96,15 @@ table.parts{width:100%;border-collapse:collapse}
 	.head-actions .btn.primary{flex:auto;padding:0 12px;font-size:16px}
 }
 
-.btn.outline {
-  height: 46px;
-  color: var(--blue-deep);
-  border-color: var(--blue);
-}
-.btn.outline:hover, .parts .btn.icon:hover, .folder-toggle:hover { background: var(--tint); }
+.parts-toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 10px; }
+.btn.icon:hover, .folder-toggle:hover { background: var(--tint); }
 .btn:disabled { opacity: .55; cursor: default; }
 .btn:focus-visible, .folder-toggle:focus-visible, select:focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
 }
-.parts .btn.icon {
-  width: 44px;
-  height: 44px;
+.btn.icon {
+  width: var(--button-size);
   padding: 0;
   color: var(--blue-deep);
 }
@@ -124,7 +119,7 @@ table.parts{width:100%;border-collapse:collapse}
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--button-size);
   padding: 6px;
   border: 0;
   border-radius: 6px;
@@ -170,7 +165,22 @@ table.parts{width:100%;border-collapse:collapse}
   color: var(--black);
 }
 .entry-dialog::backdrop { background: rgba(10, 14, 20, .45); }
-.entry-dialog form { display: grid; gap: 14px; }
+.entry-dialog form, .entry-confirmation { display: grid; gap: 14px; }
+.entry-dialog p { margin: 0; }
+.branding-fields { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.branding-icon { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.branding-icon label { min-width: 0; flex: 1 1 180px; }
+.branding-icon input { width: 100%; height: auto; padding: 6px; }
+.branding-colours { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.branding-colours input { width: 100%; padding: 3px; }
+.folder-branding { border-block: 1px solid var(--line); padding-block: 8px; }
+.folder-branding summary { color: var(--blue-deep); font-weight: 600; cursor: pointer; }
+.branding-toggle { display: flex; align-items: center; gap: 8px; margin-block: 10px; }
+.branding-toggle input { width: 18px; height: 18px; }
+.entry-dialog .card-actions { flex-wrap: wrap; }
+.edit-delete { margin-right: auto; }
+.btn.danger.filled { background: var(--red); border-color: var(--red); color: var(--white); }
+.btn.danger.filled:hover { background: #9f2020; }
 .entry-dialog:not([open]) { display: none; }
 .upload-card select {
   width: 100%;
@@ -188,6 +198,5 @@ table.parts{width:100%;border-collapse:collapse}
   .parts .folder-part .title { padding-left: 0; }
 }
 @media (max-width:440px) {
-  .head-actions .btn.outline { flex: auto; }
   .folder-toggle { flex-wrap: wrap; }
 }

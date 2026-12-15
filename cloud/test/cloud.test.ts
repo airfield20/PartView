@@ -5,6 +5,7 @@ import m2 from "../migrations/0002_meta.sql?raw";
 import m3 from "../migrations/0003_content_key.sql?raw";
 import m4 from "../migrations/0004_folders.sql?raw";
 import m5 from "../migrations/0005_part_thumbnails.sql?raw";
+import m6 from "../migrations/0006_branding.sql?raw";
 
 const ORIGIN = "https://cloud.portable.parts";
 const STAGING = "https://cloud-staging.portable.parts";
@@ -36,7 +37,7 @@ const upload = (cookie: string, bytes: Uint8Array, headers: Record<string, strin
 	call("/api/parts", { method: "POST", body: bytes, cookie, origin, headers: { "Content-Type": "application/octet-stream", "X-Title": encodeURIComponent("Flange <rev B>"), ...headers } });
 
 beforeAll(async () => {
-	for (const sql of [m1, m2, m3, m4, m5]) {
+	for (const sql of [m1, m2, m3, m4, m5, m6]) {
 		const statements = sql.replace(/--.*$/gm, "").split(";").map((s) => s.trim()).filter(Boolean);
 		await env.DB.batch(statements.map((s) => env.DB.prepare(s)));
 	}
@@ -88,6 +89,37 @@ describe("project folders", () => {
 		const unfiled = await patch(`/api/parts/${nested.id}`, { folderId: null }, owner);
 		expect(await unfiled.json()).toMatchObject({ folderId: null, visibility: "public" });
 		expect((await call(`/api/parts/${nested.id}/package`)).status).toBe(200);
+		await patch(`/api/parts/${nested.id}`, { folderId: folder.id }, owner);
+		expect((await call(folderPath, { method: "DELETE", cookie: other })).status).toBe(404);
+		expect((await call(folderPath, { method: "DELETE", cookie: owner })).status).toBe(200);
+		expect(await (await call("/api/parts", { cookie: owner })).json()).toMatchObject({ folders: [] });
+		expect(await (await call(`/api/parts/${nested.id}`, { cookie: owner })).json()).toMatchObject({ folderId: null, visibility: "private" });
+		expect((await call(`/api/parts/${nested.id}/package`)).status).toBe(404);
+		expect((await call(`/api/parts/${nested.id}/package`, { cookie: owner })).status).toBe(200);
+	});
+
+	it("uses project branding when set and otherwise returns the account defaults", async () => {
+		const owner = await signup("brandowner");
+		const other = await signup("brandother");
+		const account = { title: "Machine Shop", theme: { id: "blueprint" } };
+		const branding = "/api/branding";
+		expect((await call(branding)).status).toBe(401);
+		expect(await (await patch(branding, { brand: account }, owner)).json()).toEqual({ brand: account });
+		expect(await (await call("/api/me", { cookie: owner })).json()).toMatchObject({ brand: account });
+		const { id } = await (await post("/api/folders", { title: "Press" }, owner)).json<{ id: string }>();
+		const folder = `/api/folders/${id}`;
+		const scoped = `${branding}?folder=${id}`;
+		expect(await (await call(scoped, { cookie: owner })).json()).toEqual({ brand: account });
+		expect((await call(scoped, { cookie: other })).status).toBe(404);
+		const project = { title: "Press Line", icon: "data:image/svg+xml;base64,AAAA", theme: { id: "shop" } };
+		const sanitized = { title: project.title, theme: project.theme };
+		expect(await (await patch(folder, { brand: project }, owner)).json()).toMatchObject({ brand: sanitized });
+		expect(await (await call(scoped, { cookie: owner })).json()).toEqual({ brand: sanitized });
+		expect(await (await call("/api/parts", { cookie: owner })).json()).toMatchObject({ folders: [{ id, brand: sanitized }] });
+		await patch(folder, { title: "Press A" }, owner);
+		expect(await (await call(scoped, { cookie: owner })).json()).toEqual({ brand: sanitized });
+		await patch(folder, { brand: null }, owner);
+		expect(await (await call(scoped, { cookie: owner })).json()).toEqual({ brand: account });
 	});
 });
 

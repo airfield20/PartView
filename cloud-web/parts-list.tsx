@@ -1,27 +1,41 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { createFolder, editFolder, editPart, fetchPackage, type CloudFolder, type CloudPart } from '../src/cloud/api';
+import { createFolder, deleteFolder, deletePart, editFolder, editPart, fetchPackage, type CloudFolder, type CloudPart } from '../src/cloud/api';
+import { makeCloudPartUrl } from '../src/cloud/config';
+import type { Brand } from '../src/branding/brand';
+import { completeCloudFragment } from '../src/cloud/completeExport';
 import { fragmentFor } from '../src/codec/codec';
 import { copyText } from '../src/share/clipboard';
 import { buildHtmlExport, download } from '../src/share/htmlExport';
 import { formatBytes } from '../src/ui/format';
+import { BrandFields } from './branding';
 
 const formatDate = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const icons = {
   edit: 'M12 20h9M16 4l4 4M4 20l4-.8L21 6.2 17.8 3 4.8 16Z',
   download: 'M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4',
-  share: 'M12 16V3m-4 4 4-4 4 4M8 10H5v11h14V10h-3',
-  check: 'm5 12 4 4L19 6',
+  share: 'm8.7 10.5 6.6-4m-6.6 7 6.6 4',
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z',
+  newFolder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Zm9 4v6m-3-3h6',
+  newPart: 'm9 2 7 4v8l-7 4-7-4V6Zm0 8 7-4m-7 4L2 6m7 4v8m10-5v8m-4-4h8',
   chevron: 'm9 6 6 6-6 6',
   part: 'm12 3 8 4.5v9l-8 4.5-8-4.5v-9Zm0 9 8-4.5M12 12 4 7.5m8 4.5v9',
 };
 
-function Icon({ name }: { name: keyof typeof icons }) {
+export function PartsIcon({ name }: { name: keyof typeof icons }) {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d={icons[name]} />
+      {name === 'share' && <>
+        <circle cx="6" cy="12" r="3" />
+        <circle cx="18" cy="5" r="3" />
+        <circle cx="18" cy="19" r="3" />
+      </>}
     </svg>
   );
+}
+
+function partPrivacy(visibility: CloudFolder['visibility'], folder?: CloudFolder) {
+  return folder?.visibility === 'private' ? 'private' : visibility;
 }
 
 function AccessTag({ visibility }: { visibility: CloudFolder['visibility'] }) {
@@ -30,6 +44,16 @@ function AccessTag({ visibility }: { visibility: CloudFolder['visibility'] }) {
 
 export type Editing = { kind: 'folder'; folder?: CloudFolder } | { kind: 'part'; part: CloudPart };
 
+function viewerLink(part: CloudPart) {
+  return new URL('/p/' + part.id, location.origin).href;
+}
+
+async function downloadPartFile(part: CloudPart, complete: boolean) {
+  const bytes = await fetchPackage(part.id);
+  const fragment = complete ? await completeCloudFragment(bytes, viewerLink(part), part.title) : fragmentFor(bytes);
+  download(await buildHtmlExport(fragment, part.title));
+}
+
 export function PartsTable({ parts, folders, plan, onEdit }: {
   parts: CloudPart[];
   folders: CloudFolder[];
@@ -37,15 +61,9 @@ export function PartsTable({ parts, folders, plan, onEdit }: {
   onEdit: (editing: Editing) => void;
 }) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const [shareStatus, setShareStatus] = useState<{ id: string; text: string } | null>(null);
+  const [sharing, setSharing] = useState<{ part: CloudPart; visibility: CloudPart['visibility'] } | null>(null);
   const [downloading, setDownloading] = useState('');
   const [downloadError, setDownloadError] = useState('');
-
-  useEffect(() => {
-    if (!shareStatus) return;
-    const timeout = window.setTimeout(() => setShareStatus(null), 3500);
-    return () => window.clearTimeout(timeout);
-  }, [shareStatus]);
 
   const grouped = new Map(folders.map((folder) => [folder.id, [] as CloudPart[]]));
   const unfiled: CloudPart[] = [];
@@ -64,21 +82,11 @@ export function PartsTable({ parts, folders, plan, onEdit }: {
     });
   }
 
-  async function sharePart(part: CloudPart, visibility: CloudFolder['visibility']) {
-    const link = new URL('/p/' + part.id, location.origin).href;
-    if (!(await copyText(link))) {
-      prompt('Copy this link:', link);
-      return;
-    }
-    setShareStatus({ id: part.id, text: visibility === 'private' ? 'Link copied. Only you can open this private part.' : 'Link copied.' });
-  }
-
   async function downloadPart(part: CloudPart) {
     setDownloading(part.id);
     setDownloadError('');
     try {
-      const bytes = await fetchPackage(part.id);
-      download(await buildHtmlExport(fragmentFor(bytes), part.title));
+      await downloadPartFile(part, false);
     } catch (err) {
       setDownloadError('Couldn’t download “' + part.title + '”. ' + (err instanceof Error ? err.message : String(err)));
     } finally {
@@ -87,15 +95,15 @@ export function PartsTable({ parts, folders, plan, onEdit }: {
   }
 
   function partRow(part: CloudPart, folder?: CloudFolder) {
-    const visibility = folder?.visibility === 'private' ? 'private' : part.visibility;
+    const visibility = partPrivacy(part.visibility, folder);
     return (
       <tr key={part.id} class={folder ? 'folder-part' : undefined} data-testid="part-row">
         <td class="title">
-          <a class="part-title" href={'/p/' + part.id}>
+          <a class="part-title" href={'/p/' + part.id + '?author'}>
             <span class={'part-thumb' + (part.hasThumbnail && !part.encrypted ? ' has-image' : '')} aria-hidden="true">
               {part.hasThumbnail && !part.encrypted
                 ? <img src={'/api/parts/' + part.id + '/thumbnail'} alt="" loading="lazy" decoding="async" />
-                : <Icon name="part" />}
+                : <PartsIcon name="part" />}
             </span>
             <span>{part.title}</span>
           </a>
@@ -110,13 +118,13 @@ export function PartsTable({ parts, folders, plan, onEdit }: {
         <td class="actions">
           <div class="acts">
             <button class="btn icon" type="button" title="Edit part" aria-label={'Edit ' + part.title} onClick={() => onEdit({ kind: 'part', part })}>
-              <Icon name="edit" />
+              <PartsIcon name="edit" />
             </button>
-            <button class="btn icon" type="button" title="Share part" aria-label={'Share ' + part.title} onClick={() => void sharePart(part, visibility)}>
-              <Icon name={shareStatus?.id === part.id ? 'check' : 'share'} />
+            <button class="btn icon" type="button" title="Share part" aria-label={'Share ' + part.title} onClick={() => setSharing({ part, visibility })}>
+              <PartsIcon name="share" />
             </button>
             <button class="btn icon" type="button" title="Download part" aria-label={'Download ' + part.title} disabled={!!downloading} aria-busy={downloading === part.id} onClick={() => void downloadPart(part)}>
-              <Icon name="download" />
+              <PartsIcon name="download" />
             </button>
           </div>
         </td>
@@ -126,7 +134,6 @@ export function PartsTable({ parts, folders, plan, onEdit }: {
 
   return (
     <>
-      {shareStatus && <p class="flash" role="status">{shareStatus.text}</p>}
       {downloadError && <p class="error" role="alert">{downloadError}</p>}
       <table class="parts">
         <thead>
@@ -144,14 +151,17 @@ export function PartsTable({ parts, folders, plan, onEdit }: {
                 <td class="folder-heading" colSpan={6}>
                   <div class="folder-line">
                     <button class="folder-toggle" type="button" aria-expanded={expanded} onClick={() => toggle(folder.id)}>
-                      <Icon name="chevron" />
-                      <Icon name="folder" />
+                      <PartsIcon name="chevron" />
+                      <PartsIcon name="folder" />
                       <span class="folder-name">{folder.title}</span>
                       <span class="folder-count">{group.length} {group.length === 1 ? 'part' : 'parts'}</span>
                     </button>
                     <AccessTag visibility={folder.visibility} />
+                    <a class="btn icon" href={makeCloudPartUrl(folder.id)} title="Make a Portable Part in this folder" aria-label={'Make a Portable Part in ' + folder.title}>
+                      <PartsIcon name="newPart" />
+                    </a>
                     <button class="btn icon" type="button" title="Edit project folder" aria-label={'Edit folder ' + folder.title} onClick={() => onEdit({ kind: 'folder', folder })}>
-                      <Icon name="edit" />
+                      <PartsIcon name="edit" />
                     </button>
                   </div>
                 </td>
@@ -162,7 +172,68 @@ export function PartsTable({ parts, folders, plan, onEdit }: {
         })}
         <tbody>{unfiled.map((part) => partRow(part))}</tbody>
       </table>
+      {sharing && <SharePart {...sharing} onClose={() => setSharing(null)} />}
     </>
+  );
+}
+
+function SharePart({ part, visibility, onClose }: { part: CloudPart; visibility: CloudPart['visibility']; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const linkInput = useRef<HTMLInputElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const link = viewerLink(part);
+
+  useEffect(() => {
+    const opener = document.activeElement;
+    dialog.current?.showModal();
+    return () => { if (opener instanceof HTMLElement && opener.isConnected) opener.focus(); };
+  }, []);
+
+  async function copy() {
+    setStatus('');
+    setError('');
+    if (await copyText(link)) setStatus('Link copied.');
+    else {
+      setError('Couldn’t copy automatically. Copy the selected link.');
+      linkInput.current?.select();
+    }
+  }
+
+  async function saveFile() {
+    setSaving(true);
+    setStatus('');
+    setError('');
+    try {
+      await downloadPartFile(part, true);
+      setStatus('Complete file downloaded.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <dialog ref={dialog} class="entry-dialog upload-card" aria-labelledby="part-share-heading" onCancel={(event) => {
+      event.preventDefault();
+      if (!saving) onClose();
+    }}>
+      <h2 id="part-share-heading">Share {part.title}</h2>
+      <label>
+        Viewer link
+        <input ref={linkInput} readOnly value={link} onFocus={(event) => event.currentTarget.select()} />
+        <small>{visibility === 'private' ? 'Only you can open this private link. Anyone with the complete file can open it.' : 'Anyone with the link or complete file can open the part.'}</small>
+      </label>
+      {status && <p class="flash" role="status">{status}</p>}
+      {error && <p class="error" role="alert">{error}</p>}
+      <div class="card-actions">
+        <button class="btn" type="button" disabled={saving} onClick={onClose}>Close</button>
+        <button class="btn" type="button" disabled={saving} onClick={() => void copy()}>Copy link</button>
+        <button class="btn primary" type="button" disabled={saving} onClick={() => void saveFile()}>{saving ? 'Preparing…' : 'Complete file'}</button>
+      </div>
+    </dialog>
   );
 }
 
@@ -183,9 +254,10 @@ export function FolderPicker({ folders, value, onChange, disabled }: {
   );
 }
 
-export function EntryEditor({ editing, folders, onClose, onSaved }: {
+export function EntryEditor({ editing, folders, accountBrand, onClose, onSaved }: {
   editing: Editing;
   folders: CloudFolder[];
+  accountBrand: Brand | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -193,9 +265,14 @@ export function EntryEditor({ editing, folders, onClose, onSaved }: {
   const [title, setTitle] = useState(entry?.title ?? '');
   const [visibility, setVisibility] = useState(entry?.visibility ?? 'private');
   const [folderId, setFolderId] = useState(editing.kind === 'part' ? editing.part.folderId ?? '' : '');
+  const [brand, setBrand] = useState<Brand | null>(editing.kind === 'folder' ? editing.folder?.brand ?? null : null);
+  const [brandingBusy, setBrandingBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [confirmation, setConfirmation] = useState<'delete' | 'public' | 'private' | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const selectedFolder = folders.find((folder) => folder.id === folderId);
   const heading = editing.kind === 'part' ? 'Edit part' : entry ? 'Edit project folder' : 'New project folder';
 
   useEffect(() => {
@@ -204,14 +281,43 @@ export function EntryEditor({ editing, folders, onClose, onSaved }: {
     return () => { if (opener instanceof HTMLElement && opener.isConnected) opener.focus(); };
   }, []);
 
+  useEffect(() => {
+    if (confirmation) cancelButton.current?.focus();
+  }, [confirmation]);
+
+  function cancelConfirmation() {
+    setError('');
+    setConfirmation(null);
+  }
+
+  function confirmSave() {
+    const changedSetting = entry && entry.visibility !== visibility ? visibility : null;
+    if (editing.kind === 'part') {
+      const initialFolder = folders.find((folder) => folder.id === editing.part.folderId);
+      const before = partPrivacy(editing.part.visibility, initialFolder);
+      const after = partPrivacy(visibility, selectedFolder);
+      const change = before !== after ? after : changedSetting;
+      if (change) {
+        setError('');
+        setConfirmation(change);
+        return;
+      }
+    } else if (changedSetting) {
+      setError('');
+      setConfirmation(changedSetting);
+      return;
+    }
+    void save();
+  }
+
   async function save() {
     setSaving(true);
     setError('');
     const settings = { title: title.trim(), visibility };
     try {
       if (editing.kind === 'part') await editPart(editing.part.id, { ...settings, folderId: folderId || null });
-      else if (editing.folder) await editFolder(editing.folder.id, settings);
-      else await createFolder(settings);
+      else if (editing.folder) await editFolder(editing.folder.id, { ...settings, brand });
+      else await createFolder({ ...settings, brand });
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -219,41 +325,105 @@ export function EntryEditor({ editing, folders, onClose, onSaved }: {
     }
   }
 
+  async function remove() {
+    if (!entry) return;
+    setSaving(true);
+    setError('');
+    try {
+      if (editing.kind === 'part') await deletePart(entry.id);
+      else await deleteFolder(entry.id);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setSaving(false);
+    }
+  }
+
+  function confirmationMessage() {
+    if (confirmation === 'delete') {
+      const label = editing.kind === 'part' ? 'part' : 'folder';
+      const detail = editing.kind === 'part'
+        ? 'Existing links to this part will stop working.'
+        : 'Its parts will move out of the folder and keep their current access.';
+      return 'Deleting the ' + label + ' “' + entry?.title + '” is permanent. ' + detail;
+    }
+    if (confirmation === 'private') {
+      return editing.kind === 'part'
+        ? 'Existing links to this part will no longer work for other people.'
+        : 'Existing links to parts in this folder will no longer work for other people.';
+    }
+    if (editing.kind === 'folder') return 'Anyone with a link will be able to view parts marked Public in this folder.';
+    return selectedFolder?.visibility === 'private'
+      ? 'Anyone with the link will be able to view this part if it moves out of the private folder or the folder becomes public.'
+      : 'Anyone with the link will be able to view this part.';
+  }
+
   return (
-    <dialog ref={dialog} class="entry-dialog upload-card" aria-labelledby="entry-heading" onCancel={(event) => {
+    <dialog ref={dialog} class="entry-dialog upload-card" aria-labelledby="entry-heading" aria-describedby={confirmation ? 'entry-confirmation-message' : undefined} onCancel={(event) => {
       event.preventDefault();
-      if (!saving) onClose();
+      if (saving || brandingBusy) return;
+      if (confirmation) cancelConfirmation();
+      else onClose();
     }}>
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        if (!saving && title.trim()) void save();
-      }}>
-        <h2 id="entry-heading">{heading}</h2>
-        <label>
-          Name
-          <input value={title} required maxLength={120} disabled={saving} onInput={(event) => setTitle(event.currentTarget.value)} />
-        </label>
-        {editing.kind === 'part' && folders.length > 0 && <FolderPicker folders={folders} value={folderId} onChange={setFolderId} disabled={saving} />}
-        <label>
-          Privacy
-          <select value={visibility} disabled={saving} onChange={(event) => setVisibility(event.currentTarget.value === 'public' ? 'public' : 'private')}>
-            <option value="private">Private</option>
-            <option value="public">Public</option>
-          </select>
-          {editing.kind === 'folder' ? (
-            <small>{visibility === 'private' ? 'Only you can open parts in this folder.' : 'Anyone with a link can open parts set to Public. Private parts stay private.'}</small>
-          ) : (
-            <small>{folders.find((folder) => folder.id === folderId)?.visibility === 'private'
-              ? 'This folder is private. Only you can open parts inside it.'
-              : visibility === 'public' ? 'Anyone with the link can open this part.' : 'Only you can open this part.'}</small>
-          )}
-        </label>
-        {error && <p class="error" role="alert">{error}</p>}
-        <div class="card-actions">
-          <button class="btn" type="button" disabled={saving} onClick={onClose}>Cancel</button>
-          <button class="btn primary" type="submit" disabled={saving || !title.trim()}>{saving ? 'Saving…' : 'Save'}</button>
+      {confirmation ? (
+        <div class="entry-confirmation">
+          <h2 id="entry-heading">Are you sure?</h2>
+          <p id="entry-confirmation-message">{confirmationMessage()}</p>
+          {error && <p class="error" role="alert">{error}</p>}
+          <div class="card-actions">
+            <button ref={cancelButton} class="btn" type="button" disabled={saving} onClick={cancelConfirmation}>Cancel</button>
+            {confirmation === 'delete'
+              ? <button class="btn danger filled" type="button" disabled={saving} onClick={() => void remove()}>{saving ? 'Deleting…' : 'Delete permanently'}</button>
+              : <button class="btn primary" type="button" disabled={saving} onClick={() => void save()}>{saving ? 'Saving…' : confirmation === 'public' ? 'Make public' : 'Make private'}</button>}
+          </div>
         </div>
-      </form>
+      ) : (
+        <form onSubmit={(event) => {
+          event.preventDefault();
+          if (!saving && !brandingBusy && title.trim()) confirmSave();
+        }}>
+          <h2 id="entry-heading">{heading}</h2>
+          <label>
+            Name
+            <input value={title} required maxLength={120} disabled={saving} onInput={(event) => setTitle(event.currentTarget.value)} />
+          </label>
+          {editing.kind === 'part' && folders.length > 0 && <FolderPicker folders={folders} value={folderId} onChange={setFolderId} disabled={saving} />}
+          <label>
+            Privacy
+            <select value={visibility} disabled={saving} onChange={(event) => setVisibility(event.currentTarget.value === 'public' ? 'public' : 'private')}>
+              <option value="private">Private</option>
+              <option value="public">Public</option>
+            </select>
+            {editing.kind === 'folder' ? (
+              <small>{visibility === 'private' ? 'Only you can open parts in this folder.' : 'Anyone with a link can open parts set to Public. Private parts stay private.'}</small>
+            ) : (
+              <small>{selectedFolder?.visibility === 'private'
+                ? 'This folder is private. Only you can open parts inside it.'
+                : visibility === 'public' ? 'Anyone with the link can open this part.' : 'Only you can open this part.'}</small>
+            )}
+          </label>
+          {editing.kind === 'folder' && (
+            <details class="folder-branding">
+              <summary>Project branding</summary>
+              <label class="branding-toggle">
+                <input type="checkbox" checked={brand !== null} disabled={saving || brandingBusy}
+                  onChange={(event) => setBrand(event.currentTarget.checked ? accountBrand ?? {} : null)} />
+                Use this folder’s own branding
+              </label>
+              {brand && <BrandFields brand={brand} onChange={setBrand} busy={saving || brandingBusy} onBusy={setBrandingBusy} />}
+            </details>
+          )}
+          {error && <p class="error" role="alert">{error}</p>}
+          <div class="card-actions edit-actions">
+            {entry && <button class="btn danger edit-delete" type="button" disabled={saving || brandingBusy} onClick={() => {
+              setError('');
+              setConfirmation('delete');
+            }}>Delete {editing.kind}</button>}
+            <button class="btn" type="button" disabled={saving || brandingBusy} onClick={onClose}>Cancel</button>
+            <button class="btn primary" type="submit" disabled={saving || brandingBusy || !title.trim()}>{saving ? 'Saving…' : 'Save'}</button>
+          </div>
+        </form>
+      )}
     </dialog>
   );
 }

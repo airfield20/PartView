@@ -8,8 +8,8 @@ import { createStepImporter } from './importers/stepImporter';
 import { createPrintImporters } from './prints/printImporter';
 import lexendUrl from '@fontsource-variable/lexend/files/lexend-latin-wght-normal.woff2?url';
 import { boot, openPackage } from './boot/boot';
-import { onCloudSite } from './cloud/config';
-import { fetchPackage } from './cloud/api';
+import { cloudDraft, onCloudSite } from './cloud/config';
+import { cloudBranding, CloudError, fetchPackage, partInfo } from './cloud/api';
 import { fragmentFor } from './codec/codec';
 import { isEmbedUrl } from './share/embed';
 import { perfMonitorEnabled, startPerfMonitor } from './perf/longTasks';
@@ -34,26 +34,52 @@ importers.register(createStepImporter());
 for (const imp of createPrintImporters()) importers.register(imp);
 importers.register(createFileImporter({ slowMsPerChunk: params.has('slow') ? 150 : undefined }));
 
-// M12: the embed view only shows a part (View mode, no author tools), even before a package opens.
-if (isEmbedUrl(location.search)) store.dispatch({ type: 'mode/set', mode: 'view' });
-render(<App importers={importers} perf={null} />, root);
-
 // Portable Parts Cloud: /p/<id> on the cloud site opens that part's package (bytes from the API).
 // Older Share links used /p/<id>#1.… . Their fragment holds the edited copy.
 const cloudPart = onCloudSite() && !/^#\d+\./.test(location.hash) ? /^\/p\/([0-9A-Za-z]{22})\/?$/.exec(location.pathname)?.[1] : undefined;
+const embed = isEmbedUrl(location.search);
+if (cloudPart || embed) store.dispatch({ type: 'mode/set', mode: 'view' });
+render(<App importers={importers} perf={null} />, root);
 
 async function openCloudPart(id: string): Promise<void> {
   try {
-    const bytes = await fetchPackage(id);
-    await openPackage(fragmentFor(bytes), { store, importers });
+    const [bytes, part] = await Promise.all([
+      fetchPackage(id),
+      partInfo(id).catch(() => undefined),
+    ]);
+    await openPackage(fragmentFor(bytes), { store, importers }, {
+      mode: part?.mine && params.has('author') && !embed ? 'author' : 'view',
+      title: part?.title,
+    });
   } catch (err) {
     const text = err instanceof Error ? err.message : String(err);
     store.dispatch({ type: 'notice/shown', notice: { id: 'cloud-part', level: 'error', text: `${text} If it's yours, sign in at ${location.origin}/login and open it again.` } });
   }
 }
 
+async function loadDraftBranding(): Promise<void> {
+  const draft = cloudDraft();
+  if (!draft || location.hash || document.getElementById('pkg')) return;
+  try {
+    const result = await cloudBranding(draft.folderId).catch((err: unknown) => {
+      if (!draft.folderId || !(err instanceof CloudError) || err.status !== 404) throw err;
+      const url = new URL(location.href);
+      url.searchParams.delete('folder');
+      history.replaceState(null, '', url);
+      return cloudBranding(null);
+    });
+    const current = store.getState();
+    if (result.brand && !location.hash && !current.manifest.brand && current.mode === 'author') {
+      store.dispatch({ type: 'brand/set', brand: result.brand });
+    }
+  } catch {
+    // Creating a part can continue with Portable Parts branding if the account is unavailable.
+  }
+}
+
 requestAnimationFrame(() => {
   void (cloudPart ? openCloudPart(cloudPart) : boot({ store, importers }));
+  if (!cloudPart && !embed) void loadDraftBranding();
 });
 // A shared link pasted into this tab changes only the fragment: open it without a reload.
 window.addEventListener('hashchange', () => void boot({ store, importers }));

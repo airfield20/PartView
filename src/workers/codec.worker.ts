@@ -15,8 +15,7 @@ import { brotliDecompressCapped, compressorsWith } from '../codec/compressors';
 let brotli: Promise<void> | null = null;
 let source: WasmSource | null = null;
 
-function startBrotli(src: WasmSource | null, ctx: OpContext): Promise<void> {
-  if (src) source = src;
+function startBrotli(ctx: OpContext): Promise<void> {
   if (!brotli) {
     const from = source;
     brotli = (async () => {
@@ -44,7 +43,8 @@ const LINK_SIZED = 400 * 1024;
 
 serve<CodecWorkerOps>(self as unknown as Port, {
   async encode({ manifest, files, codec, wasm }, ctx) {
-    if (codec === CODEC.brotli) await startBrotli(wasm, ctx);
+    if (wasm) source = wasm;
+    if (codec === CODEC.brotli) await startBrotli(ctx);
     const bytes = new Map(files.map((f) => [f.id, new Uint8Array(f.bytes)]));
     const m = structuredClone(manifest);
     for (const f of m.files) {
@@ -84,9 +84,10 @@ serve<CodecWorkerOps>(self as unknown as Port, {
   },
 
   async decode({ fragment, wasm }, ctx) {
+    if (wasm) source = wasm;
     const pkg = bytesFromFragment(fragment);
     if (!pkg) throw new PackageError("This link doesn't hold a package.");
-    if ((pkg[1] & 0x0f) === CODEC.brotli) await startBrotli(wasm, ctx);
+    if ((pkg[1] & 0x0f) === CODEC.brotli) await startBrotli(ctx);
     ctx.progress('Decompressing', 0, pkg.length);
     const { header, content } = await decodePackage(pkg, comp());
     const files = [...content.files].map(([id, b]) => ({ id, bytes: b.slice().buffer as ArrayBuffer }));

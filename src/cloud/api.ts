@@ -1,5 +1,6 @@
 /** The cloud API (cloud/src/index.ts), with the visitor's session cookie. */
 import { cloudOrigin } from './config';
+import type { Brand } from '../branding/brand';
 
 export interface CloudMe {
   signedIn: true;
@@ -9,6 +10,7 @@ export interface CloudMe {
   limit: number;
   maxPart: number;
   limits: { step: number; pdf: number; dxf: number; image: number };
+  brand?: Brand | null;
 }
 
 interface CloudEntry {
@@ -17,7 +19,9 @@ interface CloudEntry {
   visibility: 'public' | 'private';
 }
 
-export type CloudFolder = CloudEntry;
+export interface CloudFolder extends CloudEntry {
+  brand?: Brand | null;
+}
 
 export interface CloudPart extends CloudEntry {
   folderId?: string | null;
@@ -82,11 +86,18 @@ export const logout = () => call<{ ok: true }>('/api/auth/logout', jsonInit('POS
 export const listParts = () =>
   call<{ parts: CloudPart[]; folders: CloudFolder[]; used: number; limit: number; maxPart: number; limits: CloudMe['limits']; plan: 'free' | 'pro' }>('/api/parts');
 
-type FolderSettings = Pick<CloudFolder, 'title' | 'visibility'>;
+export const cloudBranding = (folderId: string | null) =>
+  call<{ brand: Brand | null }>('/api/branding' + (folderId ? '?folder=' + encodeURIComponent(folderId) : ''));
+export const saveAccountBranding = (brand: Brand | null) => call<{ brand: Brand | null }>('/api/branding', jsonInit('PATCH', { brand }));
+
+type EntrySettings = Pick<CloudEntry, 'title' | 'visibility'>;
+type FolderSettings = EntrySettings & { brand?: Brand | null };
 export const createFolder = (settings: FolderSettings) => call<CloudFolder>('/api/folders', jsonInit('POST', settings));
 export const editFolder = (id: string, settings: FolderSettings) => call<CloudFolder>(`/api/folders/${id}`, jsonInit('PATCH', settings));
-export const editPart = (id: string, settings: FolderSettings & { folderId: string | null }) =>
+export const deleteFolder = (id: string) => call<{ ok: true }>(`/api/folders/${id}`, { method: 'DELETE' });
+export const editPart = (id: string, settings: EntrySettings & { folderId: string | null }) =>
   call<CloudPart>(`/api/parts/${id}`, jsonInit('PATCH', settings));
+export const deletePart = (id: string) => call<{ ok: true }>(`/api/parts/${id}`, { method: 'DELETE' });
 export const partInfo = (id: string) => call<CloudPart>(`/api/parts/${id}`);
 
 /** Is content with this key already in my cloud? */
