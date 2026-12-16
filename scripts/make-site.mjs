@@ -49,8 +49,8 @@ writeFileSync(
     `<body><a href="PortableParts.ppart.html">PartView is now Portable Parts: open it here</a></body></html>\n`,
 );
 // Search (owner, 2026-12-15): the sitemap robots.txt points to, and the Cloud page's questions as
-// schema.org FAQPage data, made from the page itself so it always matches what people read.
-const PAGES = ['https://portable.parts/', 'https://portable.parts/cloud', 'https://portable.parts/open-source', 'https://portable.parts/PortableParts.ppart'];
+// schema.org FAQPage data on each page with questions, made from the page so it always matches what people read.
+const PAGES = ['https://portable.parts/', 'https://portable.parts/step-viewer', 'https://portable.parts/cloud', 'https://portable.parts/open-source', 'https://portable.parts/PortableParts.ppart'];
 const today = new Date().toISOString().slice(0, 10);
 writeFileSync(
   join(out, 'sitemap.xml'),
@@ -58,8 +58,8 @@ writeFileSync(
     PAGES.map((u) => `  <url><loc>${u}</loc><lastmod>${today}</lastmod></url>\n`).join('') +
     '</urlset>\n',
 );
-{
-  const page = join(out, 'cloud.html');
+for (const name of ['index.html', 'cloud.html', 'step-viewer.html']) {
+  const page = join(out, name);
   let html = readFileSync(page, 'utf8');
   const text = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
   const faq = [...html.matchAll(/<details>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)].map((m) => ({
@@ -67,7 +67,7 @@ writeFileSync(
     name: text(m[1]),
     acceptedAnswer: { '@type': 'Answer', text: text(m[2]) },
   }));
-  if (faq.length < 3) throw new Error('make-site: the Cloud page lost its questions');
+  if (faq.length < 3) throw new Error(`make-site: ${name} lost its questions`);
   const ld = JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq }).replace(/</g, '\\u003c');
   html = html.replace('</head>', `    <script type="application/ld+json">${ld}</script>\n  </head>`);
   writeFileSync(page, html);

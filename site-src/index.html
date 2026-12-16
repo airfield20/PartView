@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Portable Parts: the model, its prints and your callouts in one file that opens anywhere</title>
+    <title>Portable Parts: view and share STEP files with their prints in one free file that opens in any browser</title>
     <meta name="description" content="View and share STEP models in any browser, with their PDF and DXF prints and your callouts, in one file or link. Measure on a phone at the machine. Free forever, no account needed, built on the open Portable Part Format." />
     <link rel="canonical" href="https://portable.parts/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Portable Parts" />
     <meta property="og:url" content="https://portable.parts/" />
-    <meta property="og:title" content="Portable Parts: view and share STEP files with their prints in any browser" />
+    <meta property="og:title" content="Portable Parts: view and share STEP files with their prints in one free file that opens in any browser" />
     <meta property="og:description" content="View and share STEP models in any browser, with their PDF and DXF prints and your callouts, in one file or link. Measure on a phone at the machine. Free forever, no account needed, built on the open Portable Part Format." />
     <meta property="og:image" content="https://portable.parts/assets/author-view.jpg" />
     <meta property="og:image:alt" content="A machined housing with three callouts, next to its PDF drawing" />
@@ -525,6 +525,42 @@
         font-size: 14px;
       }
 
+      /* Questions (home, Cloud and STEP viewer pages): plain <details>, read by search engines as FAQPage data. */
+      .faq {
+        max-width: 820px;
+        margin: 48px 0 0;
+      }
+      .faq details {
+        border-top: 1px solid #23272e;
+      }
+      .faq details:last-child {
+        border-bottom: 1px solid #23272e;
+      }
+      .faq summary {
+        padding: 22px 0;
+        cursor: pointer;
+        font: 700 22px/1.25 var(--din);
+        list-style: none;
+      }
+      .faq summary::-webkit-details-marker {
+        display: none;
+      }
+      .faq summary::after {
+        content: '+';
+        float: right;
+        color: #7f9bff;
+      }
+      .faq details[open] summary::after {
+        content: '−';
+      }
+      .faq p {
+        margin: 0 0 24px;
+        max-width: 64ch;
+        color: #c9ced6;
+      }
+      .faq a {
+        color: #9db3ff;
+      }
       @media (max-width: 900px) {
         .top nav {
           display: none;
@@ -621,6 +657,7 @@
           <a href="#what">Features</a>
           <a href="#ppf">The format</a>
           <a href="#host">Host it yourself</a>
+          <a href="#faq">Questions</a>
         </nav>
         <a class="cloud-link" href="cloud">Cloud</a>
         <a class="go" href="PortableParts.ppart.html">
@@ -692,6 +729,32 @@
         </div>
       </section>
 
+      <section class="steps-sec ppf" id="anywhere">
+        <div class="wrap">
+          <h2 class="section-title">Open it where you work</h2>
+          <p class="section-lede">Portable Parts views 3D and 2D files together: STEP models with their PDF, DXF and image prints.</p>
+          <ul class="steps nonum">
+            <li>
+              <h3>View 3D and 2D files</h3>
+              <p>
+                Open STEP models (AP203, AP214 and AP242) and their PDF, DXF and image prints side by side, measure them, and pin callouts on both. Support for
+                more 3D model types is coming.
+              </p>
+            </li>
+            <li>
+              <h3>Embed them in a page</h3>
+              <p>Put the viewer, showing your part, in your own web page or blog post with one line of embed code. <a class="plain" href="#host">Show parts on your website</a></p>
+            </li>
+            <li>
+              <h3>View models in ChatGPT or Claude</h3>
+              <p>
+                Ask ChatGPT or Claude to make a Portable Part from a STEP file, and view the model right in the chat. Point the assistant to
+                <a class="plain" href="llms.txt">portable.parts/llms.txt</a> and it knows how.
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
       <section class="demo together" id="demo">
         <div class="wrap">
           <h2 class="section-title">Open a real Portable Part</h2>
@@ -857,8 +920,54 @@ prints/
   flange-rev-b.pdf</pre>
         </div>
       </section>
-    </main>
 
+    <section class="dark" id="faq">
+        <div class="wrap">
+          <h2 class="section-title">Questions</h2>
+          <div class="faq">
+            <details>
+              <summary>How do I open a STEP file without CAD software?</summary>
+              <p>
+                Open <a href="PortableParts.ppart.html">Portable Parts</a> in your browser and drop the STEP file on it. It opens on a computer, tablet or
+                phone, with nothing to install and no account, and you can measure holes, faces, edges and distances straight away.
+              </p>
+            </details>
+            <details>
+              <summary>Can my machinist measure the part on a phone?</summary>
+              <p>
+                Yes. Send a Portable Part as a link or a file and it opens in the phone’s browser at the machine, with the prints beside the model and big
+                buttons for gloved hands.
+              </p>
+            </details>
+            <details>
+              <summary>Are my files uploaded anywhere?</summary>
+              <p>
+                No. Portable Parts opens and packs your files in your browser. A link carries the part inside the address, and a file carries it inside the
+                file. Only <a href="cloud">Portable Parts Cloud</a> stores parts, and only the ones you upload to it.
+              </p>
+            </details>
+            <details>
+              <summary>Which files work?</summary>
+              <p>
+                3D models in STEP format (.step or .stp: AP203, AP214 and AP242), and prints as PDF, DXF, PNG, JPEG, WebP or GIF. We’ll add support for more
+                3D model types in the future.
+              </p>
+            </details>
+            <details>
+              <summary>Can I use it with ChatGPT or Claude?</summary>
+              <p>
+                Yes. Ask the assistant to make a Portable Part from your STEP file and point it to <a href="llms.txt">portable.parts/llms.txt</a>. It can give
+                you a web file to view the model in the chat, and an offline file to keep.
+              </p>
+            </details>
+            <details>
+              <summary>Is it really free?</summary>
+              <p>Yes. The app and the file format are free forever, and the code is open source under the Apache 2.0 licence.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
     <footer class="end">
       <div class="wrap">
         <p class="big">Your part, anywhere.<br />Free forever.</p>
@@ -868,6 +977,7 @@ prints/
         </a>
         <small>Portable Parts opens STEP (AP203, AP214, AP242), PDF, DXF and image files, and saves them as Portable Part Format (PPF) files. The whole app is one HTML file.</small>
         <nav class="foot-links" aria-label="About">
+          <a href="step-viewer">Open a STEP file in your browser</a>
           <a href="open-source.html">Open-source software</a>
           <a href="https://github.com/airfield20/PortableParts/blob/main/docs/ppf-spec.md">PPF spec</a>
           <a href="https://github.com/airfield20/PortableParts">Source code</a>
