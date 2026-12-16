@@ -13,7 +13,13 @@
 /web/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=31536000, immutable, no-transform
+/web/viewer
+  ! Cache-Control
+  Cache-Control: public, max-age=600, no-transform
 /web/viewer.html
+  ! Cache-Control
+  Cache-Control: public, max-age=600, no-transform
+/web/offline-viewer
   ! Cache-Control
   Cache-Control: public, max-age=600, no-transform
 /web/offline-viewer.html

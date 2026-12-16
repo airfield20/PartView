@@ -110,7 +110,9 @@ def main(argv=None):
             viewer = f.read()
     else:
         try:
-            with urllib.request.urlopen(source, timeout=60) as r:
+            # Its own user agent: Cloudflare turns away Python's default one ("Python-urllib").
+            req = urllib.request.Request(source, headers={"User-Agent": "make-ppart.py (+https://portable.parts/llms.txt)"})
+            with urllib.request.urlopen(req, timeout=60) as r:
                 viewer = r.read().decode("utf-8")
         except Exception as err:
             sys.exit("Couldn't download the viewer page from %s (%s). Download it another way and give it with --viewer." % (source, err))
