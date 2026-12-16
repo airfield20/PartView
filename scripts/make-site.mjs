@@ -10,7 +10,7 @@
  *   test-parts/              the Test parts menu's files, loaded by URL next to the app
  *   .nojekyll                GitHub Pages: serve files as they are
  */
-import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { copySampleFiles } from './sample-parts.mjs';
@@ -48,4 +48,28 @@ writeFileSync(
     `<script>location.replace('PortableParts.ppart.html' + location.search + location.hash)</script></head>` +
     `<body><a href="PortableParts.ppart.html">PartView is now Portable Parts: open it here</a></body></html>\n`,
 );
+// Search (owner, 2026-12-15): the sitemap robots.txt points to, and the Cloud page's questions as
+// schema.org FAQPage data, made from the page itself so it always matches what people read.
+const PAGES = ['https://portable.parts/', 'https://portable.parts/cloud', 'https://portable.parts/open-source', 'https://portable.parts/PortableParts.ppart'];
+const today = new Date().toISOString().slice(0, 10);
+writeFileSync(
+  join(out, 'sitemap.xml'),
+  '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
+    PAGES.map((u) => `  <url><loc>${u}</loc><lastmod>${today}</lastmod></url>\n`).join('') +
+    '</urlset>\n',
+);
+{
+  const page = join(out, 'cloud.html');
+  let html = readFileSync(page, 'utf8');
+  const text = (h) => h.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  const faq = [...html.matchAll(/<details>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)].map((m) => ({
+    '@type': 'Question',
+    name: text(m[1]),
+    acceptedAnswer: { '@type': 'Answer', text: text(m[2]) },
+  }));
+  if (faq.length < 3) throw new Error('make-site: the Cloud page lost its questions');
+  const ld = JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq }).replace(/</g, '\\u003c');
+  html = html.replace('</head>', `    <script type="application/ld+json">${ld}</script>\n  </head>`);
+  writeFileSync(page, html);
+}
 console.log(`make-site: wrote site/ (home page, PortableParts.ppart.html, ${n} test files)`);

@@ -1214,3 +1214,12 @@ Use case: PartView is one HTML file on a static server, next to the part's STEP 
 - Share → **Web HTML file** fetches portable.parts/web/viewer and adds the package (`src/share/webExport.ts`). `make-ppart.py` downloads the matching viewer page (or takes `--viewer`) and adds the package the same way. The frame version (`smallExport.ts`, `boot/host.ts`) is gone.
 - Tests: unit (the script adds the part exactly as the app does; names; package contents); e2e desktop and phone (Share → Web HTML file opens with its pieces fetched from a local portable.parts, and doesn't fetch the PDF reader for a part without PDFs; the script's offline, web and link outputs open, with the web file's PDF and DXF prints drawn by downloaded readers; a failed engine download shows Try again, then loads).
 
+
+## Search engines and AI crawlers (owner, 2026-12-15)
+
+- AI crawlers were already allowed: Cloudflare's AI bot options and Bot Fight Mode are off, and OpenAI's, Anthropic's, Perplexity's and Google's crawler user agents all get the pages.
+- Found: portable.parts had no robots.txt, and Pages answered every unknown address (robots.txt included) with the home page and HTTP 200. Added `site-src/robots.txt` (everyone welcome, AI crawlers named, sitemap) and `site-src/404.html` (Pages serves it with 404).
+- `make-site.mjs` writes `sitemap.xml` (home, cloud, open-source, the app, dated each build) and adds schema.org FAQPage data to the Cloud page, made from its visible questions so they always match.
+- Page heads (no visible change): search descriptions with the words people search for, canonical addresses (the short forms Pages serves: /, /cloud, /open-source), Open Graph and Twitter card tags with the screenshots, and schema.org data (SoftwareApplication for the home page, WebApplication with the free offer for the Cloud page). The app page has a description.
+- Deploy pings IndexNow (Bing and others) with the sitemap's pages; the key file `site-src/64dff19feae5c66bb67edf9af15aa56a.txt` is public by design. The step can't fail a deploy.
+- Visible changes (titles, wording, a questions section) are proposed to the owner, not made.

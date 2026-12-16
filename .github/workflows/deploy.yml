@@ -64,4 +64,12 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy site --project-name=portableparts --branch=main --commit-hash=${{ github.sha }}
+      - name: Tell search engines the pages changed (IndexNow: Bing, which ChatGPT and Copilot use, and others)
+        # The key is public by design: https://portable.parts/64dff19feae5c66bb67edf9af15aa56a.txt proves the site sent this.
+        continue-on-error: true
+        run: |
+          urls=$(grep -o '<loc>[^<]*</loc>' site/sitemap.xml | sed 's#</\?loc>##g' | sed 's/.*/"&"/' | paste -sd, -)
+          curl -sS -o /dev/null -w "IndexNow: HTTP %{http_code}\n" -X POST https://api.indexnow.org/indexnow \
+            -H 'Content-Type: application/json; charset=utf-8' \
+            -d "{\"host\":\"portable.parts\",\"key\":\"64dff19feae5c66bb67edf9af15aa56a\",\"keyLocation\":\"https://portable.parts/64dff19feae5c66bb67edf9af15aa56a.txt\",\"urlList\":[$urls]}"
 
