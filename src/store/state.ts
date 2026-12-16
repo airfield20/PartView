@@ -5,7 +5,7 @@
  * Everything else is session-only and never leaves the browser tab.
  * All state is plain, serializable data; file bytes live in ./content.ts.
  */
-import { calloutOnFile, renumber, type Callout } from '../callouts/model';
+import { calloutOnFile, isOn3d, renumber, type Callout } from '../callouts/model';
 import type { Brand } from '../ui/brand';
 import type { ThemeSpec } from '../ui/theme';
 import type { Progress } from '../workers/protocol';
@@ -218,6 +218,8 @@ export interface State {
   kept: KeptPoint[];
   /** The section plane, if one is on; `picking` while the next tap on the model chooses its face. */
   section: Section | null;
+  /** Bumped when the open model's geometry changes in place (its zero moved): the 3D view shows it again. */
+  modelRev: number;
   sectionPicking: boolean;
   /** Model only (user request): just the model, the zero marker and the view cube; nothing else shows or picks. */
   showcase: boolean;
@@ -244,6 +246,7 @@ export const initialState = (): State => ({
   device: { theme: null, wake: true, gloves: false, penRemote: false },
   kept: [],
   section: null,
+  modelRev: 0,
   sectionPicking: false,
   showcase: false,
   changed: {},
@@ -286,6 +289,8 @@ export type Action =
   | { type: 'kept/add'; p: [number, number, number]; label: string }
   | { type: 'kept/clear' }
   | { type: 'section/set'; section: Section | null }
+  /** The STEP file's zero moved (src/zero/moveZero.ts): its geometry shifted by -`by` (mm); everything kept in model coordinates follows. */
+  | { type: 'zero/moved'; id: string; by: [number, number, number]; bytes: number; origin: ZeroPoint | undefined; view: SavedView | null }
   | { type: 'file/changed'; id: string; fp: string }
   | { type: 'file/useNew'; id: string }
   | { type: 'section/picking'; on: boolean }
@@ -480,6 +485,33 @@ export function reducer(state: State, action: Action): State {
       const callouts = (state.manifest.callouts ?? []).map((c) => (calloutOnFile(c, action.id, isModel) ? { ...c, outdated: true } : c));
       const files = state.manifest.files.map((x) => (x.id === action.id ? { ...x, fp, bytes: x.bytes } : x));
       return { ...state, changed, manifest: { ...state.manifest, files, callouts } };
+    }
+    case 'zero/moved': {
+      const [bx, by, bz] = action.by;
+      const v3 = (p: [number, number, number]): [number, number, number] => [p[0] - bx, p[1] - by, p[2] - bz];
+      const view = <T extends { cam: [number, number, number]; target: [number, number, number] }>(v: T): T => ({ ...v, cam: v3(v.cam), target: v3(v.target) });
+      const m = state.manifest;
+      const callouts = m.callouts?.map((c) =>
+        isOn3d(c) ? { ...c, anchor: v3(c.anchor), view: view(c.view), refs: c.refs.map((r) => ({ ...r, point: v3(r.point) })) } : c,
+      );
+      const files = m.files.map((f) => (f.id === action.id ? { ...f, bytes: action.bytes, sha256: undefined } : f));
+      const section = state.section ? { ...state.section, d: state.section.d - (state.section.n[0] * bx + state.section.n[1] * by + state.section.n[2] * bz) } : null;
+      return {
+        ...state,
+        manifest: {
+          ...m,
+          files,
+          origin: action.origin,
+          ...(m.views ? { views: m.views.map(view) } : {}),
+          ...(m.start ? { start: view(m.start) } : {}),
+          ...(callouts ? { callouts } : {}),
+        },
+        sessionUnits: state.sessionUnits.origin ? { ...state.sessionUnits, origin: v3(state.sessionUnits.origin) } : state.sessionUnits,
+        kept: state.kept.map((k) => ({ ...k, p: v3(k.p) })),
+        section,
+        openView: action.view,
+        modelRev: state.modelRev + 1,
+      };
     }
     case 'section/set':
       return { ...state, section: action.section, sectionPicking: false };

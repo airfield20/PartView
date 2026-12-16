@@ -135,3 +135,77 @@ for (const target of targets) {
     });
   });
 }
+
+test('setting the zero in Author mode moves the STEP file’s zero (inches kept, colours kept, faces kept)', async ({ page }, testInfo) => {
+  test.setTimeout(150_000);
+  const { openStep } = await import('./fixtures');
+  const { brotliDecompressSync } = await import('node:zlib');
+  const { readFileSync } = await import('node:fs');
+  await openApp(page, targets[0].url());
+  const model = () =>
+    page.evaluate(() => {
+      const m = (globalThis as any).__csvViewer.currentModel();
+      const s = (globalThis as any).__csvStore.getState();
+      return { min: m.bbox.min, max: m.bbox.max, faces: m.brep.faces.length, edges: m.brep.edges.length, colours: new Set(Array.from(m.faceColors)).size, rev: s.modelRev, origin: s.manifest.origin };
+    });
+
+  await openStep(page, 'bracket_inch_AP214.step');
+  const before = await model();
+  await page.getByTestId('callouts-panel-toggle').click();
+  await page.getByTestId('zero-box').selectOption({ label: 'Box centre' });
+  await expect.poll(async () => (await model()).rev, { timeout: 60_000 }).toBe(1);
+  const after = await model();
+  const centre = before.min.map((v: number, i: number) => (v + before.max[i]) / 2);
+  for (let i = 0; i < 3; i++) {
+    expect(after.min[i]).toBeCloseTo(before.min[i] - centre[i], 4);
+    expect(after.max[i]).toBeCloseTo(before.max[i] - centre[i], 4);
+  }
+  expect([after.faces, after.edges]).toEqual([before.faces, before.edges]);
+  expect(after.origin).toEqual({ p: [0, 0, 0], label: 'Box centre' });
+  await expect(page.getByTestId('zero-label')).toContainText('Box centre');
+
+  // The exported part carries the moved STEP: its points shifted, still in inches.
+  await page.getByTestId('share-open').click();
+  await expect(page.getByTestId('share-summary')).toBeVisible({ timeout: 30_000 });
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByTestId('share-html').click()]);
+  const path = testInfo.outputPath(dl.suggestedFilename());
+  await dl.saveAs(path);
+  const pkg = /<script type="application\/octet-stream" id="pkg">1\.([A-Za-z0-9_-]+)<\/script>/.exec(readFileSync(path, 'utf8'))![1];
+  const c = brotliDecompressSync(Buffer.from(pkg, 'base64url').subarray(2));
+  const mlen = c.readUInt32LE(0);
+  const step = c.subarray(4 + mlen + 4, 4 + mlen + 4 + c.readUInt32LE(4 + mlen)).toString('latin1');
+  const original = readFileSync('test-files/bracket_inch_AP214.step', 'latin1');
+  expect(step).toMatch(/CONVERSION_BASED_UNIT\s*\(\s*'INCH'/i);
+  // Every 3D point moved by the zero's offset, in inches, except the representation's own frame.
+  const points = (t: string) => [...t.matchAll(/CARTESIAN_POINT\s*\(\s*'[^']*'\s*,\s*\(([^()]*)\)/g)].map((m) => m[1].split(',').map(Number)).filter((c) => c.length === 3);
+  const [was, now] = [points(original), points(step)];
+  expect(now.length).toBe(was.length);
+  const shifted = now.filter((c, i) => c.some((v, k) => v !== was[i][k]));
+  expect(shifted.length).toBe(was.length - 1);
+  now.forEach((c, i) => {
+    if (c.every((v, k) => v === was[i][k])) return;
+    for (let k = 0; k < 3; k++) expect(c[k]).toBeCloseTo(was[i][k] - centre[k] / 25.4, 6);
+  });
+  await page.getByTestId('share-close').click();
+
+  // A coloured part keeps its colours.
+  await openStep(page, 'colored_block_AP214.step');
+  const block = await model();
+  await page.getByTestId('zero-box').selectOption({ label: 'Box centre' });
+  await expect.poll(async () => (await model()).rev, { timeout: 60_000 }).toBe(2);
+  const moved = await model();
+  expect([moved.faces, moved.colours]).toEqual([block.faces, block.colours]);
+  expect(block.colours).toBeGreaterThan(1);
+});
+
+test('an assembly keeps its own zero for now: the zero is saved with the part, and a notice says why', async ({ page }) => {
+  test.setTimeout(90_000);
+  const { openStep } = await import('./fixtures');
+  await openApp(page, targets[0].url());
+  await openStep(page, 'spike_mixed_mm.step');
+  await page.getByTestId('callouts-panel-toggle').click();
+  await page.getByTestId('zero-box').selectOption({ label: 'Box centre' });
+  await expect(page.getByTestId('notice')).toContainText('is an assembly', { timeout: 30_000 });
+  const s = await page.evaluate(() => { const st = (globalThis as any).__csvStore.getState(); return { rev: st.modelRev, label: st.manifest.origin?.label }; });
+  expect(s).toEqual({ rev: 0, label: 'Box centre' });
+});

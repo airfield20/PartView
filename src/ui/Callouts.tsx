@@ -6,6 +6,7 @@
  *   - NotepadBox and ViewsMenu: Machinist View, under the camera controls.
  * Machinists can add and edit callouts too (through the cards), but the cards are for reading.
  */
+import { setZero } from '../zero/moveZero';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
 import { NOTEPAD_MAX, shownCallouts, type Units } from '../store/state';
@@ -551,7 +552,8 @@ function ZeroSection() {
           value={!origin ? corners[0].key : match?.key ?? ''}
           onChange={(e) => {
             const c = corners.find((x) => x.key === e.currentTarget.value);
-            if (c) store.dispatch({ type: 'origin/set', origin: c.key === corners[0].key ? undefined : { p: c.p, label: c.label } });
+            // Moves the STEP file's zero there too (src/zero/moveZero.ts).
+            if (c) void setZero(c.key === corners[0].key ? undefined : { p: c.p, label: c.label });
           }}
           data-testid="zero-box"
           aria-label="Zero at a corner of the part's box"

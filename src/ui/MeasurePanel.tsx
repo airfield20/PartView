@@ -3,6 +3,7 @@
  * Replaces the M3 debug panel (its B-rep details live on under "Details" for smart picks).
  * Reads the store and dispatches actions only; the math is in measure and tools.
  */
+import { setZero } from '../zero/moveZero';
 import { store, useStore } from '../store/store';
 import { TOOLS, promptFor, resultFor, toolById, type ToolId } from '../tools/registry';
 import { currentGeometry } from '../tools/current';
@@ -61,7 +62,8 @@ function setZeroFromPicks(): void {
   const geo = currentGeometry(st);
   const z = geo ? zeroPoint(geo, st.measure.picks) : null;
   if (!z) return;
-  store.dispatch({ type: 'origin/set', origin: { p: z.p, label: z.label } });
+  // Moves the STEP file's zero there too, in Author mode (src/zero/moveZero.ts).
+  void setZero({ p: z.p, label: z.label });
   store.dispatch({ type: 'measure/picks', picks: [], hint: null });
   store.dispatch({ type: 'measure/tool', tool: 'smart' });
 }

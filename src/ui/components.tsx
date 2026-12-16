@@ -384,6 +384,8 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
   const [problem, setProblem] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const modelId = useStore(shownModelId);
+  // Bumped when the model's zero moved (src/zero/moveZero.ts): show the moved model.
+  const modelRev = useStore((s) => s.modelRev);
   const modelName = useStore((s) => (modelId ? s.manifest.files.find((f) => f.id === modelId)?.name ?? '' : ''));
   const displayUnits = useStore((s) => (modelId ? (s.loaded[modelId]?.info?.displayUnits as 'mm' | 'in' | undefined) : undefined));
   const projection = useStore((s) => s.view.projection);
@@ -437,7 +439,7 @@ function ViewerPane({ viewerRef, onViewer }: { viewerRef: { current: Viewer | nu
     }
     // A new part: picks (and a datum) belonged to the old one. The tool stays.
     store.dispatch({ type: 'measure/picks', picks: [], hint: null });
-  }, [modelId, ready]);
+  }, [modelId, ready, modelRev]);
 
   // Highlight the picks and draw the result's dimension lines; or, with a callout selected, its
   // geometry and dimensions (measured again from its picks; its stored value shows regardless, C-8).
