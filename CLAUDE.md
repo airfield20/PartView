@@ -89,7 +89,7 @@ Built on request outside the plan:
 - callout names, editing and deleting; draggable balloons; hole patterns
 - sharp corner for radii (where the two lines meet), kept as a point
 - Point↔Point with red ΔX, green ΔY and blue ΔZ legs, signed
-- zero point (Author mode). Setting it **moves the STEP file's zero** too (owner, 2026-12-15; `src/zero/`): every 3D CARTESIAN_POINT of the geometry shifts in the file's own unit, except a representation's own coordinate system (OpenCascade applies it to the shape) and 2D pcurve points; the moved file is opened and checked (same faces, edges, surface types, box moved by exactly the offset) before it replaces the original. Callouts (anchor, view, pick points), saved views, kept points and the section move with it (`zero/moved`; `modelRev` redraws). Linked STEPs, assemblies and unknown units keep the zero as a setting, with a notice.
+- zero point (Author mode). Setting it **moves the STEP file's zero** too (owner, 2026-12-15; `src/zero/`): every 3D CARTESIAN_POINT of the geometry shifts in the file's own unit, except a representation's own coordinate system (OpenCascade applies it to the shape) and 2D pcurve points; the moved file is opened and checked (same faces, edges, surface types, box moved by exactly the offset) before it replaces the original. Callouts (anchor, view, pick points), saved views, kept points and the section move with it (`zero/moved`; `modelRev` redraws). Assemblies move only their top-level placements (`shiftAssembly`): each part's own geometry stays byte for byte, a part used several times is stored once, and a placement point shared with anything else gets a moved copy. Every vertex of the moved file is checked. Linked STEPs, unknown units, mapped-item assemblies and a top level with shapes of its own keep the zero as a setting, with a notice. Test file: `test-files/nested_assembly_mm.step` (`tools/make_nested_assembly.py`).
 - phone result bar
 - device settings: keep the screen on, big buttons, S Pen
 - download any file, plus pictures of the 3D view and drawings as PNG or PDF
@@ -97,7 +97,6 @@ Built on request outside the plan:
 
 **Future features (owner, 2026-12-15, not built):**
 - Hole coordinate lists: generated automatically and shown to the side, one list per identical diameter; hovering a row highlights that hole on the model.
-- Moving an assembly's zero (only its top-level part placements would move).
 - Opening the app online as the web viewer (about 1 MB) instead of the 13 MB offline viewer: the app takes about 64 s on a slow phone connection today.
 
 **Open QA:** the M11 Keep screen on and Shop theme / Big buttons settings, S Pen on a real phone, and the Add by URL flow with files hosted on Cloudflare Pages.

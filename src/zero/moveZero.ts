@@ -5,9 +5,10 @@
  * the measurements.
  *
  * When the file can't be changed, the zero is kept as a setting of the part, as before, and a notice
- * says why: a linked STEP (its file lives at its link), an assembly (not supported yet), a length unit
- * the app doesn't know, or a move that would change the model's faces or edges (checked by opening the
- * moved file before using it).
+ * says why: a linked STEP (its file lives at its link), an assembly whose structure can't be moved
+ * (built from mapped items, or with shapes on its top level), a length unit the app doesn't know, or a
+ * move that would change the model (checked by opening the moved file before using it: same faces and
+ * edges, every vertex moved by exactly the offset).
  */
 import { store } from '../store/store';
 import { fileContent, modelContent } from '../store/content';
@@ -16,7 +17,13 @@ import type { ZeroPoint } from '../store/state';
 import type { StepModel } from '../importers/stepModel';
 import { importersRef } from '../ui/importersRef';
 import { viewerRef } from '../ui/viewerRef';
-import { isAssembly, latin1Bytes, latin1Text, mmPerUnit, shiftStepPoints } from './stepShift';
+import { isAssembly, latin1Bytes, latin1Text, mmPerUnit, shiftAssembly, shiftStepPoints, type AssemblyRefusal } from './stepShift';
+
+const REFUSED: Record<AssemblyRefusal, string> = {
+  mapped: 'places its parts in a way Portable Parts can\'t move yet (mapped items)',
+  'own-shapes': 'has shapes on its top level as well as parts',
+  structure: 'has an assembly structure Portable Parts doesn\'t recognise',
+};
 
 let busy = false;
 
@@ -45,18 +52,22 @@ export async function setZero(origin: ZeroPoint | undefined): Promise<void> {
   const task = startTask(store, `Moving the zero of ${step.name}`, false);
   try {
     const text = latin1Text(new Uint8Array(await blob.arrayBuffer()));
-    if (isAssembly(text)) return keepAsSetting(origin, `"${step.name}" is an assembly, and moving an assembly's zero isn't supported yet, so its file keeps its own zero. The zero is saved with the part.`);
-    const shifted = shiftStepPoints(text, [-p[0] / perUnit, -p[1] / perUnit, -p[2] / perUnit]);
+    const by: [number, number, number] = [-p[0] / perUnit, -p[1] / perUnit, -p[2] / perUnit];
+    // An assembly moves its top-level placements; a single part moves its points.
+    const shifted = isAssembly(text) ? shiftAssembly(text, by) : shiftStepPoints(text, by);
+    if ('refused' in shifted) return keepAsSetting(origin, `"${step.name}" is an assembly that ${REFUSED[shifted.refused]}, so its file keeps its own zero. The zero is saved with the part.`);
     if (!shifted.moved) return keepAsSetting(origin, `"${step.name}" has no points to move, so its file keeps its own zero. The zero is saved with the part.`);
     const file = new File([latin1Bytes(shifted.text) as BlobPart], step.name, { type: blob.type });
-    // Open the moved file before using it: same faces and edges, shifted by exactly -p.
+    // Open the moved file before using it: same faces and edges, every vertex shifted by exactly -p.
     const moved = (await importer.load(file, step.name, { onProgress: task.progress, signal: task.signal })).model as StepModel | undefined;
     const tol = 1e-4 * Math.max(1, ...model.bbox.max.map((v, i) => Math.abs(v - model.bbox.min[i])));
     const same =
       moved &&
       moved.brep.faces.length === model.brep.faces.length &&
       moved.brep.edges.length === model.brep.edges.length &&
+      moved.brep.vertices.length === model.brep.vertices.length &&
       moved.brep.faces.every((f, i) => f.surface.type === model.brep.faces[i].surface.type) &&
+      moved.brep.vertices.every((v, i) => v.point.every((x, k) => Math.abs(x - (model.brep.vertices[i].point[k] - p[k])) < tol)) &&
       [0, 1, 2].every((i) => Math.abs(moved.bbox.min[i] - (model.bbox.min[i] - p[i])) < tol && Math.abs(moved.bbox.max[i] - (model.bbox.max[i] - p[i])) < tol);
     if (!moved || !same) return keepAsSetting(origin, `Moving the zero changed "${step.name}" in a way Portable Parts can't check, so its file keeps its own zero. The zero is saved with the part.`);
     // Keep the camera where it is: the same view of the moved model.

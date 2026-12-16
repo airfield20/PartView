@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isAssembly, latin1Bytes, latin1Text, mmPerUnit, shiftStepPoints, stepReal } from '../../src/zero/stepShift';
+import { isAssembly, latin1Bytes, latin1Text, mmPerUnit, shiftAssembly, shiftStepPoints, stepReal } from '../../src/zero/stepShift';
 import { initialState, reducer } from '../../src/store/state';
 
 const POINTS = /CARTESIAN_POINT\s*\(\s*'(?:[^']|'')*'\s*,\s*\(([^()]*)\)\s*\)/gi;
@@ -69,8 +69,53 @@ describe('moving a STEP file’s zero', () => {
     expect(out).toContain("#12 = CARTESIAN_POINT('',(0.,0.,0.));"); // #11, an item of #10 ADVANCED_BREP_SHAPE_REPRESENTATION
   });
 
-  it('recognises assemblies (their zero isn’t moved yet)', () => {
-    for (const name of ['spike_mixed_mm.step', 'showcase/rebot_rotator_link.step']) expect(isAssembly(readFileSync(resolve('test-files', name), 'latin1'))).toBe(true);
+  it('recognises assemblies', () => {
+    for (const name of ['spike_mixed_mm.step', 'showcase/rebot_rotator_link.step', 'nested_assembly_mm.step']) expect(isAssembly(readFileSync(resolve('test-files', name), 'latin1'))).toBe(true);
+  });
+
+  // Checked with OpenCascade (tools/make_nested_assembly.py notes): every vertex of the moved files
+  // read back moved by exactly the shift.
+  const asmBy: [number, number, number] = [-12.5, 3.25, -40];
+  for (const [name, top] of [['spike_mixed_mm.step', 4], ['showcase/rebot_rotator_link.step', 6], ['nested_assembly_mm.step', 4]] as const) {
+    it(`${name}: only the top-level placements move; the parts inside are byte for byte the same`, () => {
+      const text = readFileSync(resolve('test-files', name), 'latin1');
+      const r = shiftAssembly(text, asmBy);
+      if (!('text' in r)) throw new Error(r.refused);
+      expect(r.moved).toBe(top);
+      const before = coords(text);
+      const after = coords(r.text);
+      expect(after.length).toBe(before.length); // nothing added: the placement points weren't shared
+      const changed = after.map((c, i) => (c.every((v, k) => v === before[i][k]) ? null : i)).filter((i) => i !== null);
+      expect(changed.length).toBe(top);
+      for (const i of changed) after[i!].forEach((v, k) => expect(v).toBeCloseTo(before[i!][k] + asmBy[k], 9));
+      expect(r.text.replace(POINTS, 'P')).toBe(text.replace(POINTS, 'P'));
+    });
+  }
+
+  it('nested_assembly_mm.step: the sub-assembly’s own placements and the reused pin stay', () => {
+    const text = readFileSync(resolve('test-files/nested_assembly_mm.step'), 'latin1');
+    const r = shiftAssembly(text, asmBy) as { text: string };
+    const point = (t: string, placement: string) => {
+      const pt = new RegExp(`#${placement} = AXIS2_PLACEMENT_3D\\('',#(\\d+)`).exec(t)![1];
+      return new RegExp(`#${pt} = CARTESIAN_POINT\\('',\\(([^)]*)\\)`).exec(t)![1];
+    };
+    for (const inner of ['600', '604']) expect(point(r.text, inner)).toBe(point(text, inner)); // inside the bracket
+    expect(point(r.text, '27')).not.toBe(point(text, '27')); // the bracket's own placement
+  });
+
+  it('adds a moved copy when a placement point is shared, and points the transformation at it', () => {
+    const text = readFileSync(resolve('test-files/nested_assembly_mm.step'), 'latin1').replace("#466 = ITEM_DEFINED_TRANSFORMATION('','',#11,#15);", "#466 = ITEM_DEFINED_TRANSFORMATION('','',#11,#11);");
+    const r = shiftAssembly(text, asmBy) as { text: string; moved: number };
+    expect(r.moved).toBe(4);
+    expect(r.text).toContain("#12 = CARTESIAN_POINT('',(0.,0.,0.));"); // #11 is every part's own frame: untouched
+    expect(r.text).toContain("#466 = ITEM_DEFINED_TRANSFORMATION('','',#11,#974)");
+    expect(r.text).toMatch(/#973 = CARTESIAN_POINT\('',\(-12\.5,3\.25,-40\.\)\);\n#974 = AXIS2_PLACEMENT_3D\('',#973,#13,#14\);\s*ENDSEC;/);
+  });
+
+  it('refuses mapped-item assemblies and a top level with shapes of its own', () => {
+    const text = readFileSync(resolve('test-files/spike_mixed_mm.step'), 'latin1');
+    expect(shiftAssembly(text.replace('#67 = PRODUCT_RELATED_PRODUCT_CATEGORY(', '#67 = MAPPED_ITEM(\'\',#1,#2);\n#9999 = PRODUCT_RELATED_PRODUCT_CATEGORY('), asmBy)).toEqual({ refused: 'mapped' });
+    expect(shiftAssembly(text.replace("#10 = SHAPE_REPRESENTATION('',(#11,#15,", "#10 = SHAPE_REPRESENTATION('',(#11,#45,#15,"), asmBy)).toEqual({ refused: 'own-shapes' });
   });
 
   it('moves everything the part keeps in model coordinates (store)', () => {

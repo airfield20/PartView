@@ -198,14 +198,27 @@ test('setting the zero in Author mode moves the STEP file’s zero (inches kept,
   expect(block.colours).toBeGreaterThan(1);
 });
 
-test('an assembly keeps its own zero for now: the zero is saved with the part, and a notice says why', async ({ page }) => {
-  test.setTimeout(90_000);
+test('an assembly’s zero moves too: its top-level parts and sub-assembly move, the parts inside stay as they are', async ({ page }) => {
+  test.setTimeout(120_000);
   const { openStep } = await import('./fixtures');
   await openApp(page, targets[0].url());
-  await openStep(page, 'spike_mixed_mm.step');
+  const model = () =>
+    page.evaluate(() => {
+      const m = (globalThis as any).__csvViewer.currentModel();
+      const s = (globalThis as any).__csvStore.getState();
+      return { min: m.bbox.min, faces: m.brep.faces.length, vertices: m.brep.vertices.map((v: any) => v.point), rev: s.modelRev, origin: s.manifest.origin };
+    });
+  // A plate, a pin placed twice, and a turned sub-assembly holding a block and the same pin again.
+  await openStep(page, 'nested_assembly_mm.step');
+  const before = await model();
   await page.getByTestId('callouts-panel-toggle').click();
   await page.getByTestId('zero-box').selectOption({ label: 'Box centre' });
-  await expect(page.getByTestId('notice')).toContainText('is an assembly', { timeout: 30_000 });
-  const s = await page.evaluate(() => { const st = (globalThis as any).__csvStore.getState(); return { rev: st.modelRev, label: st.manifest.origin?.label }; });
-  expect(s).toEqual({ rev: 0, label: 'Box centre' });
+  await expect.poll(async () => (await model()).rev, { timeout: 60_000 }).toBe(1);
+  const after = await model();
+  expect(after.faces).toBe(before.faces);
+  expect(after.vertices.length).toBe(before.vertices.length);
+  const by = before.min.map((v: number, i: number) => v - after.min[i]);
+  after.vertices.forEach((p: number[], i: number) => p.forEach((v, k) => expect(v).toBeCloseTo(before.vertices[i][k] - by[k], 4)));
+  expect(after.origin).toEqual({ p: [0, 0, 0], label: 'Box centre' });
+  await expect(page.getByTestId('notice')).toHaveCount(0);
 });
