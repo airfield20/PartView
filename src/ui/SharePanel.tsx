@@ -15,7 +15,7 @@ import { AI_CHANNEL, fitChannel, fitChannels, preselect, shortfallBytes, type Ch
 import { copyLink, copyText, markdownLink } from '../share/clipboard';
 import { embedCode, embedSrc } from '../share/embed';
 import { buildHtmlExport, download } from '../share/htmlExport';
-import { buildSmallExport } from '../share/smallExport';
+import { buildWebExport } from '../share/webExport';
 import type { Viewer } from '../viewer/viewer';
 import { formatBytes, formatInt } from './format';
 import { CloudAdvert } from './Cloud';
@@ -144,11 +144,11 @@ export function SharePanel({ viewer, onClose }: { viewer: Viewer | null; onClose
       setExporting(true);
       try {
         const small = ch.id === 'small';
-        const file = small ? buildSmallExport(status.result.fragment, shownTitle) : await buildHtmlExport(status.result.fragment, shownTitle);
+        const file = small ? await buildWebExport(status.result.fragment, shownTitle) : await buildHtmlExport(status.result.fragment, shownTitle);
         download(file);
         flash(
           small
-            ? `Saved ${file.name} (${formatBytes(file.blob.size)}). It opens the viewer from portable.parts, so it needs internet. To keep a copy that opens anywhere later, use HTML file.`
+            ? `Saved ${file.name} (${formatBytes(file.blob.size)}). It loads its 3D engine and readers from portable.parts, so it needs internet. To keep a copy that opens anywhere later, use HTML file.`
             : linked.length && !pack
             ? `Saved ${file.name} (${formatBytes(file.blob.size)}). It loads ${linked.length === 1 ? 'its linked file' : `its ${linked.length} linked files`} from their links: put it where those links work (for links like "${linked[0].url}", in the same folder as the files on your server).`
             : `Saved ${file.name} (${formatBytes(file.blob.size)}). Attach it to an email or put it on a shared drive: it opens in any browser, even offline.`,

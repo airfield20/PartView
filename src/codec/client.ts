@@ -9,11 +9,16 @@ import type { CodecWorkerOps } from '../workers/codec.ops';
 import type { WasmSource } from '../workers/step.ops';
 import type { Manifest } from '../store/state';
 import { CODEC, type CodecId } from './header';
+import { pieceContent, WEB_VIEWER } from '../web/pieces';
 
 let client: WorkerClient<CodecWorkerOps> | null = null;
 let sent = false;
 
-function wasmSource(): WasmSource {
+async function wasmSource(): Promise<WasmSource> {
+  if (WEB_VIEWER) {
+    const b = await pieceContent('brotli');
+    return { wasm: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer };
+  }
   if (brotliGzUrl) return { url: new URL(brotliGzUrl, document.baseURI).href };
   const text = document.getElementById('brotli-wasm')?.textContent?.trim();
   if (!text) throw new Error('This copy of the app is missing its package codec.');
@@ -22,8 +27,11 @@ function wasmSource(): WasmSource {
 
 const worker = () => (client ??= new WorkerClient<CodecWorkerOps>(() => ((sent = false), new CodecWorker())));
 
-function wasmOnce(): WasmSource | null {
-  const w = sent ? null : wasmSource();
+async function wasmOnce(): Promise<WasmSource | null> {
+  if (sent) return null;
+  const w = await wasmSource();
+  // Two calls may have waited for the same download: only the first sends it (the worker keeps it).
+  if (sent) return null;
   sent = true;
   return w;
 }
@@ -43,13 +51,13 @@ export async function encodeInWorker(
 ): Promise<EncodeResult> {
   const w = worker();
   w.start();
-  return w.call('encode', { manifest, files, codec: opts.codec ?? CODEC.brotli, wasm: wasmOnce() }, { onProgress: opts.onProgress, signal: opts.signal, transfer: files.map((f) => f.bytes) });
+  return w.call('encode', { manifest, files, codec: opts.codec ?? CODEC.brotli, wasm: await wasmOnce() }, { onProgress: opts.onProgress, signal: opts.signal, transfer: files.map((f) => f.bytes) });
 }
 
 export async function decodeInWorker(fragment: string, opts: { onProgress?: (p: Progress) => void; signal?: AbortSignal } = {}) {
   const w = worker();
   w.start();
-  return w.call('decode', { fragment, wasm: wasmOnce() }, opts);
+  return w.call('decode', { fragment, wasm: await wasmOnce() }, opts);
 }
 
 /** The hosted export template, fetched in the codec worker (the main thread only gets a Blob handle). */

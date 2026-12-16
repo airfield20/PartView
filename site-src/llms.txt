@@ -12,8 +12,8 @@ Don't try to upload files into the web app; build the part directly with this sc
 
 ### Which file to make
 
-- **By default, make the offline file**, `<title>.ppart.html`. The whole viewer is inside, so the user can open it later and anywhere, with no internet connection. The script downloads the viewer page from portable.parts; if your sandbox has no internet, download https://portable.parts/PortableParts.ppart.html another way and pass it with `--viewer`.
-- **Only when the user wants to see the part in your chat window, make the web file** with `--web`: `<title>.web.ppart.html`. The `.web` in the name says it needs internet: it loads the viewer from portable.parts in a full-window frame. It is a few KB plus the part, small enough for chat side panels and previews.
+- **By default, make the offline file**, `<title>.ppart.html`. The whole viewer is inside, so the user can open it later and anywhere, with no internet connection. The script downloads the viewer page from https://portable.parts/web/offline-viewer; if your sandbox has no internet, download that page another way and pass it with `--viewer`.
+- **Only when the user wants to see the part in your chat window, make the web file** with `--web`: `<title>.web.ppart.html`. The `.web` in the name says it needs internet. It is the viewer itself, without its 3D engine and PDF/DXF readers, which it downloads from portable.parts when it opens (and keeps trying until it gets them): about 1 MB plus the part, small enough for chat side panels and previews. No frames. The script downloads its page from https://portable.parts/web/viewer (or give a saved copy with `--viewer`).
 - Either way, the script also prints a **link**, `https://portable.parts/PortableParts.ppart.html#1.…`, with the part inside the address. Show it as a clickable link. Best under 8,000 characters for email and chat; browsers open up to about 64,000.
 
 ### Offline files: limitations
@@ -41,7 +41,7 @@ def package_text(title, files):  # files: [(name, "step"|"pdf"|"dxf"|"image", by
     return "1." + base64.urlsafe_b64encode(bytes([1, 0]) + z.compress(container) + z.flush()).decode().rstrip("=")
 ```
 
-Then the link is `https://portable.parts/PortableParts.ppart.html#` + the package text; the offline file is the viewer page with `<script type="application/octet-stream" id="pkg">` + the package text + `</script>` inserted just before its last `</body>`; and the web file (`.web.ppart.html`) is the script's `TEMPLATE` with `@PACKAGE@` (the package text), `@NAME@` (the HTML-escaped title), `@SRC@` (`https://portable.parts/PortableParts.ppart.html?host=1`), `@ORIGIN@` and `@ORIGIN_JSON@` (`https://portable.parts`, plain and as a JSON string).
+Then the link is `https://portable.parts/PortableParts.ppart.html#` + the package text. Each file is a viewer page with `<script type="application/octet-stream" id="pkg">` + the package text + `</script>` inserted just before its last `</body>`: the offline file from https://portable.parts/web/offline-viewer, the web file (`.web.ppart.html`) from https://portable.parts/web/viewer.
 
 ## More
 

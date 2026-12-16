@@ -13,13 +13,18 @@ import { WorkerClient } from '../workers/protocol';
 import type { StepWorkerOps, WasmSource } from '../workers/step.ops';
 import type { Importer } from './registry';
 import { displayUnitsFor } from './stepModel';
+import { pieceContent, WEB_VIEWER } from '../web/pieces';
 
 let client: WorkerClient<StepWorkerOps> | null = null;
 /** Whether the current worker already has the WASM source. In the single-file build that is
  *  10 MB of base64 text, so it is sent once per worker rather than with every file. */
 let urlSent = false;
 
-function wasmSource(): WasmSource {
+async function wasmSource(): Promise<WasmSource> {
+  if (WEB_VIEWER) {
+    const b = await pieceContent('occt');
+    return { wasm: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer };
+  }
   if (wasmGzUrl) return { url: new URL(wasmGzUrl, document.baseURI).href };
   const text = document.getElementById('occt-wasm')?.textContent?.trim();
   if (!text) throw new Error('This copy of the app is missing its STEP importer.');
@@ -50,7 +55,8 @@ export function createStepImporter(): Importer {
       // Absolute URL, because the worker resolves relative URLs against its own (Blob) location.
       const w = worker();
       w.start(); // creates a fresh worker if a cancel terminated the last one, which resets urlSent
-      const call = w.call('load', { file, name, wasm: urlSent ? null : wasmSource() }, { onProgress: ctx.onProgress, signal: ctx.signal });
+      const wasm = urlSent ? null : await wasmSource();
+      const call = w.call('load', { file, name, wasm: urlSent ? null : wasm }, { onProgress: ctx.onProgress, signal: ctx.signal });
       urlSent = true;
       const model = await call;
       return {

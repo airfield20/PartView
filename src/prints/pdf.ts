@@ -5,11 +5,19 @@
  */
 import type * as PdfJs from 'pdfjs-dist';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { importPiece, pieceUrl, WEB_VIEWER } from '../web/pieces';
 
 let lib: Promise<typeof PdfJs> | null = null;
 
 export function pdfjs(): Promise<typeof PdfJs> {
   lib ??= (async () => {
+    if (WEB_VIEWER) {
+      // The web viewer: pdf.js and its worker come from portable.parts (src/web/pieces.ts).
+      const m = await importPiece<typeof PdfJs>('pdf');
+      // Classic worker (see vite.config.ts webPieces): module workers from Blob URLs fail in file:// pages.
+      m.GlobalWorkerOptions.workerPort = new Worker(await pieceUrl('pdf-worker'));
+      return m;
+    }
     const m = await import('pdfjs-dist');
     const W = (await import('pdfjs-dist/build/pdf.worker.min.mjs?worker')).default;
     m.GlobalWorkerOptions.workerPort = new W();

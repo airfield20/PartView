@@ -1,7 +1,9 @@
 import { defineConfig, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
+import { buildSync } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 // @ts-expect-error plain ESM helper shared with scripts/finalize-single.mjs
 import { samplesJson, SAMPLE_DIR } from './scripts/sample-parts.mjs';
@@ -10,6 +12,8 @@ import { samplesJson, SAMPLE_DIR } from './scripts/sample-parts.mjs';
  * Two outputs from one source (plan: "Every build produces both outputs"):
  *   --mode hosted  -> dist/          static site for GitHub Pages
  *   --mode single  -> dist-single/   one self-contained HTML file that runs from file://
+ *   --mode web     -> dist-web/      the web viewer for .web.ppart.html files: the single file without its
+ *                                    four big pieces, which it downloads from portable.parts/web/ (webPieces)
  *   --mode cloud   -> dist-cloud/    Portable Parts Cloud's Pages site: the viewer plus the sign-in and
  *                                    My parts screens (cloud-web/), arranged by scripts/make-cloud-site.mjs
  *
@@ -102,7 +106,7 @@ function occtWasm(mode: string, command: string): Plugin {
     resolveId: (id) => (id === 'virtual:occt-wasm' ? ID : null),
     load(id) {
       if (id !== ID) return null;
-      if (mode === 'single') return 'export default null;';
+      if (mode === 'single' || mode === 'web') return 'export default null;';
       if (command === 'serve') return 'export default "/@occt-wasm.gz";';
       // .bin, not .gz: servers that see .gz may add Content-Encoding: gzip (the worker copes with both anyway).
       const ref = this.emitFile({ type: 'asset', name: 'occt-wasm-gz.bin', source: gzipped() });
@@ -135,7 +139,7 @@ function brotliWasm(mode: string, command: string): Plugin {
     resolveId: (id) => (id === 'virtual:brotli-wasm' ? ID : id === 'brotli-wasm-web' ? BROTLI_GLUE : null),
     load(id) {
       if (id !== ID) return null;
-      if (mode === 'single') return 'export default null;';
+      if (mode === 'single' || mode === 'web') return 'export default null;';
       if (command === 'serve') return 'export default "/@brotli-wasm.gz";';
       const ref = this.emitFile({ type: 'asset', name: 'brotli-wasm-gz.bin', source: gzipped() });
       return `export default import.meta.ROLLUP_FILE_URL_${ref};`;
@@ -165,7 +169,7 @@ function cspPlaceholders(mode: string, command: string): Plugin {
     name: 'csv:csp',
     transformIndexHtml(html) {
       if (command === 'serve') return html.replace(/<meta\s+http-equiv="Content-Security-Policy"[\s\S]*?\/>/, '');
-      if (mode === 'single') return html;
+      if (mode === 'single' || mode === 'web') return html;
       return html.replace(/ CSP_SCRIPT_EXTRA/g, '').replace(/ CSP_STYLE_EXTRA/g, '');
     },
   };
@@ -184,7 +188,7 @@ function sampleParts(mode: string): Plugin {
     load(id) {
       if (id !== ID) return null;
       // No Test parts menu in the single file (it embeds its own list) or in the cloud viewer.
-      if (mode === 'single' || mode === 'cloud') return 'export default null;';
+      if (mode === 'single' || mode === 'web' || mode === 'cloud') return 'export default null;';
       return `export default ${samplesJson()};`;
     },
     configureServer(server) {
@@ -199,17 +203,76 @@ function sampleParts(mode: string): Plugin {
   };
 }
 
+/**
+ * The web viewer's pieces (owner, 2026-12-15; src/web/pieces.ts): what the single file carries inside
+ * and the web viewer downloads instead, only from portable.parts. Each file's name carries its checksum,
+ * so it never changes and caches forever. The WASM pieces are stored gzip-compressed; the checksum is
+ * of the content (after gzip is undone). scripts/make-site.mjs publishes dist-web/ at portable.parts/web/.
+ */
+export const WEB_BASE = 'https://portable.parts/web/';
+interface WebPiece { file: string; source: Buffer; sha256: string }
+let webPiecesCache: Record<string, WebPiece> | null = null;
+function webPieces(): Record<string, WebPiece> {
+  if (webPiecesCache) return webPiecesCache;
+  const nm = (p: string) => fileURLToPath(new URL(`./node_modules/${p}`, import.meta.url));
+  const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+  const dxf = buildSync({
+    entryPoints: [nm('dxf-parser/dist/index.js')],
+    bundle: true,
+    format: 'esm',
+    minify: true,
+    write: false,
+    alias: { loglevel: fileURLToPath(new URL('./src/shims/loglevel.ts', import.meta.url)) },
+  }).outputFiles[0].contents;
+  const pieces: [string, Buffer, string, boolean][] = [
+    ['brotli', readFileSync(BROTLI_WASM), 'brotli', true],
+    ['occt', readFileSync(nm('replicad-opencascadejs/dist/replicad_single.wasm')), 'opencascade', true],
+    ['pdf', readFileSync(nm('pdfjs-dist/build/pdf.min.mjs')), 'pdf', false],
+    // A classic (IIFE) worker: a module worker from a Blob URL won't start in a page opened from a file
+    // (no origin), and classic workers are how the offline viewer runs pdf.js's worker too.
+    ['pdf-worker', Buffer.from(buildSync({ entryPoints: [nm('pdfjs-dist/build/pdf.worker.min.mjs')], bundle: true, format: 'iife', minify: true, write: false }).outputFiles[0].contents), 'pdf-worker', false],
+    ['dxf', Buffer.from(dxf), 'dxf-parser', false],
+  ];
+  webPiecesCache = Object.fromEntries(
+    pieces.map(([id, content, name, gz]) => {
+      const sha256 = hash(content);
+      // .bin, not .gz: servers that see .gz may add Content-Encoding: gzip.
+      return [id, { file: `${name}-${sha256.slice(0, 12)}${gz ? '.wasm.bin' : '.mjs'}`, source: gz ? gzipSync(content, { level: 9 }) : content, sha256 }];
+    }),
+  );
+  return webPiecesCache;
+}
+function webPiecesPlugin(enabled: boolean): Plugin {
+  return {
+    name: 'csv:web-pieces',
+    generateBundle() {
+      if (!enabled) return;
+      for (const p of Object.values(webPieces())) this.emitFile({ type: 'asset', fileName: `pieces/${p.file}`, source: p.source });
+    },
+  };
+}
+
 export default defineConfig(({ mode, command }) => {
   const single = mode === 'single';
+  const web = mode === 'web';
   const cloud = mode === 'cloud';
+  // The single file and the web viewer are built the same way; only the four big pieces differ.
+  const oneFile = single || web;
   return {
     // The cloud site serves the viewer at /p/<id>, so its assets need absolute paths.
     base: cloud ? '/' : './',
     // dxf-parser's logger keeps its level in localStorage; the app uses no browser storage.
-    resolve: { alias: { loglevel: fileURLToPath(new URL('./src/shims/loglevel.ts', import.meta.url)) } },
-    plugins: [preact(), inlineWorkersForSingleFile(single), cspPlaceholders(mode, command), replicadWithoutEval(), occtWasm(mode, command), brotliWasm(mode, command), sampleParts(mode)],
+    resolve: {
+      alias: {
+        loglevel: fileURLToPath(new URL('./src/shims/loglevel.ts', import.meta.url)),
+        // The web viewer downloads dxf-parser as a piece (src/web/dxfParser.ts).
+        ...(web ? { 'dxf-parser': fileURLToPath(new URL('./src/web/dxfParser.ts', import.meta.url)) } : {}),
+      },
+    },
+    plugins: [preact(), inlineWorkersForSingleFile(oneFile), cspPlaceholders(mode, command), replicadWithoutEval(), occtWasm(mode, command), brotliWasm(mode, command), sampleParts(mode), webPiecesPlugin(web)],
     define: {
-      __BUILD_TARGET__: JSON.stringify(single ? 'single-file' : command === 'serve' ? 'dev' : 'hosted'),
+      __BUILD_TARGET__: JSON.stringify(single ? 'single-file' : web ? 'web' : command === 'serve' ? 'dev' : 'hosted'),
+      __WEB_PIECES__: web ? JSON.stringify(Object.fromEntries(Object.entries(webPieces()).map(([id, p]) => [id, { url: WEB_BASE + p.file, sha256: p.sha256 }]))) : 'null',
       __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
       __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.0.0'),
     },
@@ -219,14 +282,14 @@ export default defineConfig(({ mode, command }) => {
       plugins: () => [replicadWithoutEval(), brotliWasm(mode, command)],
     },
     build: {
-      outDir: single ? 'dist-single' : cloud ? 'dist-cloud' : 'dist',
+      outDir: single ? 'dist-single' : web ? 'dist-web' : cloud ? 'dist-cloud' : 'dist',
       emptyOutDir: true,
       target: ['es2020', 'chrome80', 'firefox113', 'safari16.4'],
       sourcemap: false,
       modulePreload: { polyfill: false },
-      cssCodeSplit: !single,
-      assetsInlineLimit: single ? Number.MAX_SAFE_INTEGER : 4096,
-      rollupOptions: single
+      cssCodeSplit: !oneFile,
+      assetsInlineLimit: oneFile ? Number.MAX_SAFE_INTEGER : 4096,
+      rollupOptions: oneFile
         ? { output: { inlineDynamicImports: true } }
         : cloud
           ? { input: { viewer: fileURLToPath(new URL('./index.html', import.meta.url)), parts: fileURLToPath(new URL('./cloud-web/index.html', import.meta.url)), login: fileURLToPath(new URL('./cloud-web/login.html', import.meta.url)) } }

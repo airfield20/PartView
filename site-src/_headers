@@ -6,3 +6,16 @@
   Cache-Control: no-transform
 /PartView.PartView*
   Cache-Control: no-transform
+# The web viewer and its pieces (owner, 2026-12-15): .web.ppart.html files, opened anywhere (a file on a
+# computer, a chat preview), fetch these. Any page may read them; no analytics (no-transform). The pieces'
+# names carry their checksums, so they never change and are cached for good; the two viewer pages change
+# with each release.
+/web/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=31536000, immutable, no-transform
+/web/viewer.html
+  ! Cache-Control
+  Cache-Control: public, max-age=600, no-transform
+/web/offline-viewer.html
+  ! Cache-Control
+  Cache-Control: public, max-age=600, no-transform

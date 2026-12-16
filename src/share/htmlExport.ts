@@ -28,7 +28,8 @@ async function templateParts(): Promise<{ before: BlobPart[]; after: BlobPart[] 
   }
   // Hosted: the codec worker fetches the 11 MB template and hands back a Blob; slicing a Blob costs
   // nothing, while fetching or decoding it here blocked the main thread for 50–200 ms.
-  const path = import.meta.env.MODE === 'cloud' ? '/viewer-template.bin' : 'viewer-template.html';
+  // The web viewer (src/web/pieces.ts) has no engines inside: it saves offline copies from portable.parts.
+  const path = import.meta.env.MODE === 'cloud' ? '/viewer-template.bin' : import.meta.env.MODE === 'web' ? 'https://portable.parts/web/offline-viewer' : 'viewer-template.html';
   hostedTemplate ??= templateInWorker(new URL(path, document.baseURI).href);
   hostedTemplate.catch(() => (hostedTemplate = null));
   const { blob, bodyEnd } = await hostedTemplate;

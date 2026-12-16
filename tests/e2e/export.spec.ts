@@ -89,8 +89,28 @@ for (const target of targets) {
   });
 }
 
-test('a web HTML file (.web.ppart.html) opens the part in the viewer from portable.parts', async ({ page, context }, testInfo) => {
+/** portable.parts/web/, served from the local build (site/web/); `fail(name)` can make a request fail. */
+async function serveWeb(context: BrowserContext, fail: (file: string) => boolean = () => false): Promise<string[]> {
+  const asked: string[] = [];
+  await context.route('https://portable.parts/web/**', (route) => {
+    const file = new URL(route.request().url()).pathname.replace('/web/', '');
+    asked.push(file);
+    if (fail(file)) return route.abort('internetdisconnected');
+    const path = `site/web/${file === 'viewer' || file === 'offline-viewer' ? `${file}.html` : file}`;
+    return route.fulfill({ path, headers: { 'Access-Control-Allow-Origin': '*' } });
+  });
+  return asked;
+}
+
+/** The viewer's state once its model is showing. */
+async function opened(frame: { evaluate: Page['evaluate'] }) {
+  await expect.poll(() => frame.evaluate(() => (globalThis as any).__csvViewer?.stats().kind).catch(() => null), { timeout: 60_000 }).toBe('model');
+  return frame.evaluate(() => { const s = (globalThis as any).__csvStore.getState(); return { title: s.manifest.title, files: s.manifest.files.map((f: { type: string }) => f.type), mode: s.mode }; });
+}
+
+test('Share → Web HTML file saves a .web.ppart.html that loads its pieces from portable.parts', async ({ page, context }, testInfo) => {
   test.setTimeout(120_000);
+  const asked = await serveWeb(context);
   await openApp(page, targets[0].url());
   await openStep(page, 'cube_hole_AP214IS.step');
   await page.getByTestId('share-open').click();
@@ -99,49 +119,66 @@ test('a web HTML file (.web.ppart.html) opens the part in the viewer from portab
   const path = testInfo.outputPath(dl.suggestedFilename());
   await dl.saveAs(path);
   await expect(page.getByTestId('share-copied')).toContainText('needs internet');
-  const html = readFileSync(path, 'utf8');
   expect(dl.suggestedFilename()).toBe('cube_hole_AP214IS.web.ppart.html');
-  expect(html.length).toBeLessThan(100_000); // the part plus a few KB, against about 13 MB for the offline file
+  const html = readFileSync(path, 'utf8');
+  expect(html.length).toBeLessThan(1_200_000); // about 1 MB plus the part, against about 13 MB offline
   expect(html).toMatch(/<script type="application\/octet-stream" id="pkg">1\.[A-Za-z0-9_-]+<\/script>/);
-  expect(html).toContain('src="https://portable.parts/PortableParts.ppart.html?host=1"');
+  expect(html).not.toContain('?host=1'); // no frame of portable.parts: the viewer is the page
+  expect(html).not.toContain('id="occt-wasm"');
 
-  // portable.parts, served from the local build: the frame's viewer gets the part from the file around it.
-  await context.route('https://portable.parts/PortableParts.ppart.html*', (route) => route.fulfill({ path: 'site/PortableParts.ppart.html', contentType: 'text/html' }));
-  const small = await context.newPage();
-  await small.goto(`file://${path}`);
-  await expect.poll(() => small.frames().find((f) => f.url().startsWith('https://portable.parts/'))?.evaluate(() => (globalThis as any).__csvViewer?.stats().kind).catch(() => null), { timeout: 60_000 }).toBe('model');
-  const viewer = small.frames().find((f) => f.url().startsWith('https://portable.parts/'))!;
-  expect(await viewer.evaluate(() => (globalThis as any).__csvStore.getState().mode)).toBe('view');
-  await expect(small.locator('#viewer')).toBeVisible();
-  await expect(small.locator('#wait')).toBeHidden();
+  const web = await context.newPage();
+  await web.goto(`file://${path}`);
+  expect(await opened(web)).toEqual({ title: 'cube_hole_AP214IS', files: ['step'], mode: 'view' });
+  expect(asked).toEqual(expect.arrayContaining(['viewer', expect.stringMatching(/^brotli-[0-9a-f]{12}\.wasm\.bin$/), expect.stringMatching(/^opencascade-[0-9a-f]{12}\.wasm\.bin$/)]));
+  expect(asked.some((f) => f.startsWith('pdf'))).toBe(false); // no PDF in this part: the PDF reader isn't fetched
 });
 
-test('make-ppart.py (for AI agents): its link, web file and offline file (the default) all open the part', async ({ page, context }, testInfo) => {
+test('the web viewer keeps trying a failed download, with Try again', async ({ page, context }, testInfo) => {
+  test.setTimeout(120_000);
+  let engineDown = true;
+  await serveWeb(context, (file) => engineDown && file.startsWith('opencascade-'));
+  const { execFileSync } = await import('node:child_process');
+  const { mkdirSync } = await import('node:fs');
+  const out = testInfo.outputPath('made');
+  mkdirSync(out, { recursive: true });
+  execFileSync('python3', ['-I', 'site-src/tools/make-ppart.py', 'test-files/cube_hole_AP214IS.step', '--web', '--viewer', 'site/web/viewer.html', '--title', 'Retry cube', '--out', out]);
+  await page.goto(`file://${out}/Retry cube.web.ppart.html`);
+  await expect(page.getByTestId('notice')).toContainText('Waiting for a connection to portable.parts to load the 3D engine', { timeout: 30_000 });
+  engineDown = false;
+  await page.getByTestId('notice-retry').click();
+  expect((await opened(page)).title).toBe('Retry cube');
+  await expect(page.getByTestId('notice-retry')).toHaveCount(0);
+});
+
+test('make-ppart.py (for AI agents): its offline file (the default), web file and link all open the part, prints included', async ({ page, context }, testInfo) => {
   test.setTimeout(180_000);
+  const asked = await serveWeb(context);
   const out = testInfo.outputPath('made');
   const { mkdirSync } = await import('node:fs');
   const { execFileSync } = await import('node:child_process');
   mkdirSync(out, { recursive: true });
-  const make = (...extra: string[]) => execFileSync('python3', ['-I', 'site-src/tools/make-ppart.py', 'test-files/cube_hole_AP214IS.step', 'test-files/prints/flange_drawing.pdf', '--title', 'Agent cube', '--out', out, ...extra], { encoding: 'utf8' });
-  const printed = make('--viewer', 'site/PortableParts.ppart.html'); // the default: the offline file
-  make('--web');
-  const opened = async (frame: { evaluate: Page['evaluate'] }) => {
-    await expect.poll(() => frame.evaluate(() => (globalThis as any).__csvViewer?.stats().kind).catch(() => null), { timeout: 60_000 }).toBe('model');
-    return frame.evaluate(() => { const s = (globalThis as any).__csvStore.getState(); return { title: s.manifest.title, files: s.manifest.files.map((f: { type: string }) => f.type), mode: s.mode }; });
-  };
-  const want = { title: 'Agent cube', files: ['step', 'pdf'], mode: 'view' };
+  const make = (...extra: string[]) => execFileSync('python3', ['-I', 'site-src/tools/make-ppart.py', 'test-files/cube_hole_AP214IS.step', 'test-files/prints/flange_drawing.pdf', 'test-files/prints/flange_drawing.dxf', '--title', 'Agent cube', '--out', out, ...extra], { encoding: 'utf8' });
+  const printed = make('--viewer', 'site/web/offline-viewer.html');
+  make('--web', '--viewer', 'site/web/viewer.html');
+  const want = { title: 'Agent cube', files: ['step', 'pdf', 'dxf'], mode: 'view' };
 
   // The link, on the local copy of portable.parts.
   const link = /https:\/\/portable\.parts\/PortableParts\.ppart\.html#1\.[A-Za-z0-9_-]+/.exec(printed)![0].replace('https://portable.parts/PortableParts.ppart.html', SINGLE_FILE_URL);
   await openApp(page, link);
   expect(await opened(page)).toEqual(want);
 
-  // The small file, with portable.parts served from the local build.
-  await context.route('https://portable.parts/PortableParts.ppart.html*', (route) => route.fulfill({ path: 'site/PortableParts.ppart.html', contentType: 'text/html' }));
-  const small = await context.newPage();
-  await small.goto(`file://${out}/Agent cube.web.ppart.html`);
-  await expect.poll(() => small.frames().some((f) => f.url().startsWith('https://portable.parts/')), { timeout: 30_000 }).toBe(true);
-  expect(await opened(small.frames().find((f) => f.url().startsWith('https://portable.parts/'))!)).toEqual(want);
+  // The web file: its PDF print opens with the PDF reader from portable.parts.
+  const web = await context.newPage();
+  await web.goto(`file://${out}/Agent cube.web.ppart.html`);
+  expect(await opened(web)).toEqual(want);
+  await web.getByTestId('tab-flange_drawing.pdf').click();
+  await expect(web.locator('[data-testid=pdf-page][data-rendered="1"]').first()).toBeVisible({ timeout: 60_000 });
+  expect(asked.some((f) => /^pdf-[0-9a-f]{12}\.mjs$/.test(f)) && asked.some((f) => /^pdf-worker-[0-9a-f]{12}\.mjs$/.test(f))).toBe(true);
+  // Its DXF print draws with the DXF reader from portable.parts.
+  await web.getByTestId('tab-flange_drawing.dxf').click();
+  await expect(web.getByTestId('dxf-svg')).toBeVisible({ timeout: 30_000 });
+  expect(Number(await web.getByTestId('dxf-svg').getAttribute('data-shapes'))).toBeGreaterThan(90);
+  expect(asked.some((f) => /^dxf-parser-[0-9a-f]{12}\.mjs$/.test(f))).toBe(true);
 
   // The offline file, with the network off.
   await context.setOffline(true);

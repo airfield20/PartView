@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 
-declare const __BUILD_TARGET__: 'hosted' | 'single-file' | 'dev';
+declare const __BUILD_TARGET__: 'hosted' | 'single-file' | 'web' | 'dev';
+/** The web viewer's pieces on portable.parts (src/web/pieces.ts); null in every other build. */
+declare const __WEB_PIECES__: Record<import('./web/pieces').PieceId, import('./web/pieces').PieceInfo> | null;
 declare const __BUILD_TIME__: string;
 declare const __APP_VERSION__: string;
 

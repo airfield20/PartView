@@ -6,6 +6,8 @@ export interface WasmSource {
   url?: string;
   /** Single-file build: gzip + base64 text from the page's <script id="occt-wasm"> block. */
   gzipBase64?: string;
+  /** Web viewer: the WASM itself, downloaded from portable.parts and checked (src/web/pieces.ts). */
+  wasm?: ArrayBuffer;
 }
 
 /** Operations offered by step.worker.ts. */

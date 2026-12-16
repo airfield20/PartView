@@ -16,6 +16,7 @@ import { isPrintType } from '../prints/printImporter';
 import { isOn3d } from '../callouts/model';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { store, useStore } from '../store/store';
+import { retryNow } from '../web/pieces';
 import { cancelTask } from '../store/tasks';
 import { activeTab, displayTitle, hasModelFile, shownCallouts, shownModelId, type Task } from '../store/state';
 import { modelContent } from '../store/content';
@@ -896,6 +897,11 @@ function Notices() {
             {n.text}
             {n.link && <> <a href={n.link.href} target="_blank" rel="noopener" data-testid="notice-link">{n.link.label}</a></>}
           </span>
+          {n.retry && (
+            <button type="button" class="btn small" onClick={retryNow} data-testid="notice-retry">
+              Try again
+            </button>
+          )}
           <button
             type="button"
             class="btn icon small"

@@ -4,6 +4,7 @@
  *   assets/                  its pictures (site-src/assets/)
  *   PortableParts.ppart.html the app: one HTML file
  *   PartView.PartView.html   the app's name before the rename (2026-12-14): sends old links on, hash and all
+ *   web/                     the web viewer for .web.ppart.html files and the pieces it downloads
  *   open-source.html         the licence and the open-source software the app is built with (site-src/)
  *   licenses/                LICENSE, NOTICE and each bundled library's licence text, linked from open-source.html
  *   test-parts/              the Test parts menu's files, loaded by URL next to the app
@@ -29,6 +30,15 @@ mkdirSync(join(out, 'licenses'), { recursive: true });
 copyFileSync(join(root, 'LICENSE'), join(out, 'licenses/LICENSE.txt'));
 copyFileSync(join(root, 'NOTICE'), join(out, 'licenses/NOTICE.txt'));
 cpSync(join(root, 'licenses'), join(out, 'licenses'), { recursive: true });
+// The web viewer (owner, 2026-12-15): portable.parts/web/viewer.html is what .web.ppart.html files are
+// made from, and the pieces it downloads sit beside it. offline-viewer.html lets a web file save an
+// offline copy. Built by `npm run build:web` (dist-web/) and finalize-single (dist/viewer-template.html).
+const webDir = join(root, 'dist-web');
+if (!existsSync(join(webDir, 'viewer.html'))) throw new Error('make-site: build the web viewer first (npm run build:web)');
+mkdirSync(join(out, 'web'), { recursive: true });
+copyFileSync(join(webDir, 'viewer.html'), join(out, 'web/viewer.html'));
+cpSync(join(webDir, 'pieces'), join(out, 'web'), { recursive: true });
+copyFileSync(join(root, 'dist/viewer-template.html'), join(out, 'web/offline-viewer.html'));
 const n = copySampleFiles(out).length;
 writeFileSync(join(out, '.nojekyll'), '');
 // Links and embeds made before the rename keep working: the old page sends them to the new one.

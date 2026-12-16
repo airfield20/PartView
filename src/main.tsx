@@ -13,7 +13,6 @@ import { cloudDraft, onCloudSite } from './cloud/config';
 import { cloudBranding, CloudError, fetchPackage, partInfo } from './cloud/api';
 import { fragmentFor } from './codec/codec';
 import { isEmbedUrl } from './share/embed';
-import { isHosted, listenForHost } from './boot/host';
 import { perfMonitorEnabled, startPerfMonitor } from './perf/longTasks';
 
 const params = new URLSearchParams(location.search);
@@ -88,13 +87,9 @@ async function loadDraftBranding(): Promise<void> {
   }
 }
 
-// Inside a small file: listen now, not in an animation frame (a covered or off-screen frame gets
-// none until it's shown, and the small file is waiting for this viewer before it shows it).
-const hosted = isHosted(location.search);
-if (hosted) listenForHost({ store, importers });
 requestAnimationFrame(() => {
-  if (!hosted) void (cloudPart ? openCloudPart(cloudPart) : boot({ store, importers }));
-  if (!cloudPart && !embed && !hosted) void loadDraftBranding();
+  void (cloudPart ? openCloudPart(cloudPart) : boot({ store, importers }));
+  if (!cloudPart && !embed) void loadDraftBranding();
 });
 // A shared link pasted into this tab changes only the fragment: open it without a reload.
 window.addEventListener('hashchange', () => void boot({ store, importers }));

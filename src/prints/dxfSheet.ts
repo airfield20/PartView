@@ -4,6 +4,7 @@
  */
 import { fileContent } from '../store/content';
 import { parseDxf, type DxfDrawing, type P2 } from './dxf';
+import { WEB_VIEWER } from '../web/pieces';
 
 export type { DxfDrawing, Shape } from './dxf';
 
@@ -14,7 +15,11 @@ export function dxfDrawing(fileId: string): Promise<DxfDrawing> {
   if (!d) {
     const blob = fileContent.get(fileId);
     if (!blob) return Promise.reject(new Error('the file is gone'));
-    d = blob.text().then(parseDxf);
+    d = blob.text().then(async (text) => {
+      // The web viewer downloads the DXF reader first (src/web/dxfParser.ts); elsewhere it's built in.
+      if (WEB_VIEWER) await (await import('../web/dxfParser')).loadDxfParser();
+      return parseDxf(text);
+    });
     d.catch(() => cache.delete(fileId));
     cache.set(fileId, d);
   }

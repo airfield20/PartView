@@ -146,6 +146,8 @@ export interface Notice {
   ttlMs?: number;
   /** A link shown after the text. */
   link?: { href: string; label: string };
+  /** A Try again button: the web viewer waiting for a download from portable.parts (src/web/pieces.ts). */
+  retry?: boolean;
 }
 
 export interface PickResult {

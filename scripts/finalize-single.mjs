@@ -8,6 +8,11 @@
  *  3. Writes dist-single/cad-share-viewer.html and removes the now-unneeded assets.
  *
  * M7 injects the package into this template as <script type="application/octet-stream" id="pkg">.
+ *
+ * With --web (dist-web/, owner 2026-12-15): the web viewer for .web.ppart.html files. The same steps,
+ * but none of the big pieces go in (the viewer downloads them from portable.parts/web/, built into
+ * dist-web/pieces/), and the CSP also allows blob: scripts, which is how the downloaded, checked PDF
+ * and DXF readers run (src/web/pieces.ts). Writes dist-web/viewer.html.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, statSync } from 'node:fs';
@@ -16,8 +21,9 @@ import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { samplesJson } from './sample-parts.mjs';
 
-const dir = process.argv[2] ?? 'dist-single';
-const OUT_NAME = 'cad-share-viewer.html';
+const WEB = process.argv.includes('--web');
+const dir = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? (WEB ? 'dist-web' : 'dist-single');
+const OUT_NAME = WEB ? 'viewer.html' : 'cad-share-viewer.html';
 const indexPath = join(dir, 'index.html');
 let html = readFileSync(indexPath, 'utf8');
 
@@ -52,11 +58,23 @@ html = html.replace(/<link rel="modulepreload"[^>]*>/g, '');
 
 if (scriptHashes.length === 0) fail('no entry script found to inline');
 if (!html.includes('CSP_SCRIPT_EXTRA') || !html.includes('CSP_STYLE_EXTRA')) fail('CSP placeholders missing');
-html = html.replace('CSP_SCRIPT_EXTRA', scriptHashes.join(' ')).replace('CSP_STYLE_EXTRA', styleHashes.join(' '));
+html = html.replace('CSP_SCRIPT_EXTRA', scriptHashes.join(' ') + (WEB ? ' blob:' : '')).replace('CSP_STYLE_EXTRA', styleHashes.join(' '));
 
 // Any remaining reference to a local asset would break under file://.
 const leftover = html.match(/(?:src|href)="\.\/[^"]+"/g);
 if (leftover) fail(`unresolved local references: ${leftover.join(', ')}`);
+
+if (WEB) {
+  const bodyEndWeb = html.lastIndexOf('</body>');
+  if (bodyEndWeb < 0) fail('no </body> in the web viewer');
+  // The marker lets the app check it fetched the web viewer before making a .web.ppart.html from it.
+  html = html.slice(0, bodyEndWeb) + '<!-- Portable Parts web viewer -->\n' + html.slice(bodyEndWeb);
+  writeFileSync(join(dir, OUT_NAME), html);
+  rmSync(indexPath);
+  if (existsSync(join(dir, 'assets'))) rmSync(join(dir, 'assets'), { recursive: true });
+  console.log(`finalize-single: wrote ${join(dir, OUT_NAME)} (${(statSync(join(dir, OUT_NAME)).size / 1024).toFixed(0)} KB) and its pieces: ${readdirSync(join(dir, 'pieces')).join(', ')}`);
+  process.exit(0);
+}
 
 // OpenCascade WASM for the STEP worker: gzip + base64 in a data block, the same storage the spec uses
 // for packages. Inserted before the document's own </body> (the last one).

@@ -6,6 +6,7 @@ export async function gunzip(bytes: Uint8Array): Promise<ArrayBuffer> {
 }
 
 export async function wasmBytes(src: WasmSource, what: string): Promise<ArrayBuffer> {
+  if (src.wasm) return src.wasm;
   if (src.gzipBase64) {
     const bin = Uint8Array.from(atob(src.gzipBase64), (c) => c.charCodeAt(0));
     return gunzip(bin);
