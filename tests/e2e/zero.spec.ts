@@ -198,7 +198,7 @@ test('setting the zero in Author mode moves the STEP file’s zero (inches kept,
   expect(block.colours).toBeGreaterThan(1);
 });
 
-test('an assembly’s zero moves too: its top-level parts and sub-assembly move, the parts inside stay as they are', async ({ page }) => {
+test('an assembly’s zero moves too (occurrences and mapped items): its top-level parts and sub-assembly move, the parts inside stay as they are', async ({ page }) => {
   test.setTimeout(120_000);
   const { openStep } = await import('./fixtures');
   await openApp(page, targets[0].url());
@@ -220,5 +220,16 @@ test('an assembly’s zero moves too: its top-level parts and sub-assembly move,
   const by = before.min.map((v: number, i: number) => v - after.min[i]);
   after.vertices.forEach((p: number[], i: number) => p.forEach((v, k) => expect(v).toBeCloseTo(before.vertices[i][k] - by[k], 4)));
   expect(after.origin).toEqual({ p: [0, 0, 0], label: 'Box centre' });
+  await expect(page.getByTestId('notice')).toHaveCount(0);
+
+  // The same assembly with its top-level parts placed by mapped items (as some CAD programs write it).
+  await openStep(page, 'mapped_assembly_mm.step');
+  const mapped = await model();
+  expect(mapped.vertices.length).toBe(before.vertices.length);
+  await page.getByTestId('zero-box').selectOption({ label: 'Box centre' });
+  await expect.poll(async () => (await model()).rev, { timeout: 60_000 }).toBe(2);
+  const mappedAfter = await model();
+  const by2 = mapped.min.map((v: number, i: number) => v - mappedAfter.min[i]);
+  mappedAfter.vertices.forEach((p: number[], i: number) => p.forEach((v, k) => expect(v).toBeCloseTo(mapped.vertices[i][k] - by2[k], 4)));
   await expect(page.getByTestId('notice')).toHaveCount(0);
 });

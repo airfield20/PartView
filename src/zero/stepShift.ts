@@ -139,13 +139,16 @@ function entities(text: string): { ents: Map<string, Entity>; last: number } {
   return { ents, last };
 }
 
-/** The top-level arguments of `NAME(...)` in an entity body, as written (trimmed). */
-function args(body: string, name: string): string[] | null {
-  const m = new RegExp(`^\\s*${name}\\s*\\(`, 'i').exec(body);
+/**
+ * The top-level arguments of `NAME(...)` in an entity body, as written (trimmed), and where the call
+ * starts and ends. `anywhere` finds it inside a complex entity too ("( A() NAME(...) B() )").
+ */
+function call(body: string, name: string, anywhere = false): { args: string[]; start: number; end: number } | null {
+  const m = new RegExp(anywhere ? `(?<![A-Z0-9_])${name}\\s*\\(` : `^\\s*${name}\\s*\\(`, 'i').exec(body);
   if (!m) return null;
   const out: string[] = [];
   let depth = 1;
-  let from = m[0].length;
+  let from = m.index + m[0].length;
   for (let i = from; i < body.length; i++) {
     const c = body[i];
     if (c === "'") {
@@ -155,7 +158,7 @@ function args(body: string, name: string): string[] | null {
     } else if (c === '(') depth++;
     else if (c === ')' && --depth === 0) {
       out.push(body.slice(from, i).trim());
-      return out;
+      return { args: out, start: m.index + (anywhere ? 0 : m[0].search(/\S/)), end: i + 1 };
     } else if (c === ',' && depth === 1) {
       out.push(body.slice(from, i).trim());
       from = i + 1;
@@ -163,19 +166,27 @@ function args(body: string, name: string): string[] | null {
   }
   return null;
 }
+const args = (body: string, name: string) => call(body, name)?.args ?? null;
 const ref = (s: string | undefined) => /^#(\d+)$/.exec(s?.trim() ?? '')?.[1];
 const refList = (s: string | undefined) => (s?.match(/#\d+/g) ?? []).map((r) => r.slice(1));
 
 /** Why an assembly's zero can't be moved. */
-export type AssemblyRefusal = 'mapped' | 'own-shapes' | 'structure';
+export type AssemblyRefusal = 'own-shapes' | 'structure';
 
 /**
  * Moves an assembly's zero by `by` (in the file's length unit): only the placements of its top-level
  * parts and sub-assemblies move, in the top level's own coordinates, so every part moves by `by` and
- * nothing inside any part changes. A placement point shared with anything else isn't edited: a moved
- * copy is added at the end of the file and the transformation points to it.
- * Refused: assemblies built from MAPPED_ITEMs, a top level with shapes of its own, or a structure this
- * doesn't recognise. The caller checks the result by opening it, as for single parts.
+ * nothing inside any part changes. Both ways CAD programs place parts are handled:
+ *   - assembly occurrences (NEXT_ASSEMBLY_USAGE_OCCURRENCE with an ITEM_DEFINED_TRANSFORMATION): the
+ *     transformation's item on the top level's side moves;
+ *   - mapped items (MAPPED_ITEM in the top level's representation, placing a REPRESENTATION_MAP): the
+ *     item's target placement moves.
+ * The top level is the product that is nobody's component (every product, in a file without
+ * occurrences), less representations that are themselves placed by a map, plus representations tied
+ * to it by a SHAPE_REPRESENTATION_RELATIONSHIP. A placement point shared with anything else isn't
+ * edited: a moved copy is added at the end of the file and the placing entity points to it.
+ * Refused: a top level with shapes of its own, or a structure this doesn't recognise. The caller checks
+ * the result by opening it, as for single parts.
  */
 export function shiftAssembly(text: string, by: [number, number, number]): { text: string; moved: number } | { refused: AssemblyRefusal } {
   const { ents, last } = entities(text);
@@ -186,74 +197,90 @@ export function shiftAssembly(text: string, by: [number, number, number]): { tex
   const referrers = new Map<string, string[]>();
   const pdOfPds = new Map<string, string>();
   const repsOfPd = new Map<string, Set<string>>();
-  const relating = new Map<string, string>(); // NAUO -> parent product definition
+  const relating = new Map<string, string>(); // occurrence -> parent product definition
   const children = new Set<string>();
-  const parents = new Set<string>();
+  const products = new Set<string>();
+  const mappedReps = new Set<string>();
+  const links: [string, string][] = []; // plain shape representation relationships
   for (const [id, e] of ents) {
     for (const r of e.body.match(/#\d+/g) ?? []) {
       const list = referrers.get(r.slice(1));
       if (list) list.push(id);
       else referrers.set(r.slice(1), [id]);
     }
-    if (/MAPPED_ITEM\s*\(/i.test(e.body)) return { refused: 'mapped' };
     const nauo = args(e.body, 'NEXT_ASSEMBLY_USAGE_OCCURRENCE');
     if (nauo) {
       const [a, b] = [ref(nauo[3]), ref(nauo[4])];
       if (!a || !b) return { refused: 'structure' };
       relating.set(id, a);
-      parents.add(a);
       children.add(b);
       continue;
     }
     const pds = args(e.body, 'PRODUCT_DEFINITION_SHAPE');
     if (pds && ref(pds[2])) pdOfPds.set(id, ref(pds[2])!);
+    const map = args(e.body, 'REPRESENTATION_MAP');
+    if (map && ref(map[1])) mappedReps.add(ref(map[1])!);
+    const srr = args(e.body, 'SHAPE_REPRESENTATION_RELATIONSHIP');
+    if (srr && ref(srr[2]) && ref(srr[3])) links.push([ref(srr[2])!, ref(srr[3])!]);
   }
   for (const e of ents.values()) {
     const sdr = args(e.body, 'SHAPE_DEFINITION_REPRESENTATION');
     const pd = sdr && pdOfPds.get(ref(sdr[0]) ?? '');
     const rep = sdr && ref(sdr[1]);
-    if (pd && rep) (repsOfPd.get(pd) ?? repsOfPd.set(pd, new Set()).get(pd)!).add(rep);
+    if (pd && rep) {
+      products.add(pd);
+      (repsOfPd.get(pd) ?? repsOfPd.set(pd, new Set()).get(pd)!).add(rep);
+    }
   }
-  const roots = new Set([...parents].filter((p) => !children.has(p)));
-  const rootReps = new Set([...roots].flatMap((r) => [...(repsOfPd.get(r) ?? [])]));
-  if (!roots.size || !rootReps.size) return { refused: 'structure' };
-
-  // The top level holds placements only: shapes of its own would need moving too.
-  const itemsOf = (rep: string) => refList(args(bodyOf(rep), '[A-Z0-9_]*REPRESENTATION')?.[1]);
-  const placementsOnly = (rep: string) => itemsOf(rep).every((it) => isA(it, 'AXIS2_PLACEMENT_3D'));
-  for (const rep of rootReps) if (!placementsOnly(rep)) return { refused: 'own-shapes' };
-  for (const e of ents.values()) {
-    const srr = args(e.body, 'SHAPE_REPRESENTATION_RELATIONSHIP');
-    if (!srr) continue;
-    const [a, b] = [ref(srr[2]), ref(srr[3])];
-    const other = a && rootReps.has(a) ? b : b && rootReps.has(b) ? a : undefined;
-    if (other && !placementsOnly(other)) return { refused: 'own-shapes' };
+  const roots = new Set([...products].filter((p) => !children.has(p)));
+  const topReps = new Set([...roots].flatMap((r) => [...(repsOfPd.get(r) ?? [])]).filter((r) => !mappedReps.has(r)));
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [a, b] of links)
+      for (const [x, y] of [[a, b], [b, a]])
+        if (topReps.has(x) && !topReps.has(y) && !mappedReps.has(y)) {
+          topReps.add(y);
+          grew = true;
+        }
   }
+  if (!topReps.size) return { refused: 'structure' };
 
-  // The top-level occurrences: their transformation's item on the top level's side moves.
-  const moves: { idt: string; arg: number; placement: string }[] = [];
+  // What places the top-level parts: occurrences' transformations and mapped items.
+  const moves: { ent: string; name: string; arg: number; placement: string }[] = [];
+  const itemsOf = (rep: string) => refList(call(bodyOf(rep), '[A-Z0-9_]*REPRESENTATION')?.args[1]);
+  for (const rep of topReps)
+    for (const it of itemsOf(rep)) {
+      if (isA(it, 'AXIS2_PLACEMENT_3D')) continue;
+      const mi = call(bodyOf(it), 'MAPPED_ITEM', true);
+      if (!mi) return { refused: 'own-shapes' }; // the top level holds shapes of its own
+      // The target is the last argument: MAPPED_ITEM(name, map, target), or (map, target) inside a
+      // complex entity, where the name belongs to REPRESENTATION_ITEM.
+      const arg = mi.args.length - 1;
+      const target = ref(mi.args[arg]);
+      if (!target || !isA(target, 'AXIS2_PLACEMENT_3D')) return { refused: 'structure' };
+      moves.push({ ent: it, name: 'MAPPED_ITEM', arg, placement: target });
+    }
   for (const e of ents.values()) {
     const cdsr = args(e.body, 'CONTEXT_DEPENDENT_SHAPE_REPRESENTATION');
     if (!cdsr) continue;
     const nauo = pdOfPds.get(ref(cdsr[1]) ?? '');
     if (!nauo || !roots.has(relating.get(nauo) ?? '')) continue;
     const rel = bodyOf(ref(cdsr[0]));
-    const reps = /REPRESENTATION_RELATIONSHIP\s*\(\s*'(?:[^']|'')*'\s*,\s*'(?:[^']|'')*'\s*,\s*#(\d+)\s*,\s*#(\d+)\s*\)/i.exec(rel);
-    const t = /REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION\s*\(\s*#(\d+)\s*\)/i.exec(rel)?.[1];
-    if (!reps || !t) return { refused: 'structure' };
-    const side = rootReps.has(reps[1]) ? 0 : 1;
-    if (rootReps.has(reps[1]) === rootReps.has(reps[2])) return { refused: 'structure' };
-    const idt = args(bodyOf(t), 'ITEM_DEFINED_TRANSFORMATION');
-    const placement = ref(idt?.[2 + side]);
-    if (!idt || !placement || !isA(placement, 'AXIS2_PLACEMENT_3D')) return { refused: 'structure' };
-    moves.push({ idt: t, arg: 2 + side, placement });
+    const reps = call(rel, 'REPRESENTATION_RELATIONSHIP', true)?.args;
+    const t = ref(call(rel, 'REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION', true)?.args[0]);
+    const [r1, r2] = [ref(reps?.[2]), ref(reps?.[3])];
+    if (!r1 || !r2 || !t || topReps.has(r1) === topReps.has(r2)) return { refused: 'structure' };
+    const arg = topReps.has(r1) ? 2 : 3;
+    const placement = ref(args(bodyOf(t), 'ITEM_DEFINED_TRANSFORMATION')?.[arg]);
+    if (!placement || !isA(placement, 'AXIS2_PLACEMENT_3D')) return { refused: 'structure' };
+    moves.push({ ent: t, name: 'ITEM_DEFINED_TRANSFORMATION', arg, placement });
   }
   if (!moves.length) return { refused: 'structure' };
 
   const edits: { start: number; end: number; text: string }[] = [];
   const added: string[] = [];
   let nextId = Math.max(...[...ents.keys()].map(Number)) + 1;
-  const idtEdits = new Map<string, string[]>(); // IDT id -> its arguments, as rewritten
+  const rewrites = new Map<string, { name: string; args: string[] }>(); // placing entity -> its call, rewritten
   const shifted = (pt: string): string | null => {
     const c = args(bodyOf(pt), 'CARTESIAN_POINT')?.[1]?.replace(/^\(|\)$/g, '').split(',');
     if (!c || c.length !== 3 || !c.every((v) => REAL.test(v))) return null;
@@ -266,25 +293,26 @@ export function shiftAssembly(text: string, by: [number, number, number]): { tex
     if (!a || !pt || !xyz) return { refused: 'structure' };
     const mine = moves.filter((m) => m.placement === placement);
     const ownRefs = (referrers.get(placement) ?? []).every(
-      (r) => rootReps.has(r) || (mine.some((m) => m.idt === r) && refList(bodyOf(r)).filter((x) => x === placement).length === 1),
+      (r) => topReps.has(r) || (mine.some((m) => m.ent === r) && refList(bodyOf(r)).filter((x) => x === placement).length === 1),
     );
     if (ownRefs && (referrers.get(pt) ?? []).length === 1) {
       const e = ents.get(pt)!;
       edits.push({ start: e.start, end: e.end, text: e.body.replace(POINT_COORDS, (_w, head: string, _c: string, tail: string) => head + xyz + tail) });
       continue;
     }
-    // Shared: add a moved copy and point this assembly's transformations at it.
+    // Shared: add a moved copy and point this assembly's placing entities at it.
     const [p2, a2] = [nextId++, nextId++];
     added.push(`#${p2} = CARTESIAN_POINT('',(${xyz}));`, `#${a2} = AXIS2_PLACEMENT_3D(${a[0]},#${p2},${a.slice(2).join(',')});`);
     for (const m of mine) {
-      const list = idtEdits.get(m.idt) ?? args(bodyOf(m.idt), 'ITEM_DEFINED_TRANSFORMATION')!;
-      list[m.arg] = `#${a2}`;
-      idtEdits.set(m.idt, list);
+      const rw = rewrites.get(m.ent) ?? { name: m.name, args: call(bodyOf(m.ent), m.name, true)!.args };
+      rw.args[m.arg] = `#${a2}`;
+      rewrites.set(m.ent, rw);
     }
   }
-  for (const [id, list] of idtEdits) {
+  for (const [id, rw] of rewrites) {
     const e = ents.get(id)!;
-    edits.push({ start: e.start, end: e.end, text: `ITEM_DEFINED_TRANSFORMATION(${list.join(',')})` });
+    const c = call(e.body, rw.name, true)!;
+    edits.push({ start: e.start + c.start, end: e.start + c.end, text: `${rw.name}(${rw.args.join(',')})` });
   }
   if (added.length) edits.push({ start: last, end: last, text: '\n' + added.join('\n') });
   let out = text;

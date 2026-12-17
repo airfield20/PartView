@@ -70,13 +70,13 @@ describe('moving a STEP file’s zero', () => {
   });
 
   it('recognises assemblies', () => {
-    for (const name of ['spike_mixed_mm.step', 'showcase/rebot_rotator_link.step', 'nested_assembly_mm.step']) expect(isAssembly(readFileSync(resolve('test-files', name), 'latin1'))).toBe(true);
+    for (const name of ['spike_mixed_mm.step', 'showcase/rebot_rotator_link.step', 'nested_assembly_mm.step', 'mapped_assembly_mm.step']) expect(isAssembly(readFileSync(resolve('test-files', name), 'latin1'))).toBe(true);
   });
 
   // Checked with OpenCascade (tools/make_nested_assembly.py notes): every vertex of the moved files
   // read back moved by exactly the shift.
   const asmBy: [number, number, number] = [-12.5, 3.25, -40];
-  for (const [name, top] of [['spike_mixed_mm.step', 4], ['showcase/rebot_rotator_link.step', 6], ['nested_assembly_mm.step', 4]] as const) {
+  for (const [name, top] of [['spike_mixed_mm.step', 4], ['showcase/rebot_rotator_link.step', 6], ['nested_assembly_mm.step', 4], ['mapped_assembly_mm.step', 4]] as const) {
     it(`${name}: only the top-level placements move; the parts inside are byte for byte the same`, () => {
       const text = readFileSync(resolve('test-files', name), 'latin1');
       const r = shiftAssembly(text, asmBy);
@@ -112,9 +112,29 @@ describe('moving a STEP file’s zero', () => {
     expect(r.text).toMatch(/#973 = CARTESIAN_POINT\('',\(-12\.5,3\.25,-40\.\)\);\n#974 = AXIS2_PLACEMENT_3D\('',#973,#13,#14\);\s*ENDSEC;/);
   });
 
-  it('refuses mapped-item assemblies and a top level with shapes of its own', () => {
+  it('mapped_assembly_mm.step: mapped items move by their targets, the sub-assembly by its occurrence', () => {
+    const text = readFileSync(resolve('test-files/mapped_assembly_mm.step'), 'latin1');
+    const r = shiftAssembly(text, asmBy) as { text: string };
+    expect(r.text).toContain("#24 = CARTESIAN_POINT('',(57.5,43.25,-32.));"); // a pin's target, (70,40,8)
+    expect(r.text).toContain("#28 = CARTESIAN_POINT('',(107.5,3.25,-40.));"); // the sub-assembly, (120,0,0)
+    expect(r.text).toContain('#978 = MAPPED_ITEM(\'\',#977,#23);'); // the item itself is unchanged
+  });
+
+  it('reads a mapped item written as a complex entity, and points it at a moved copy when its target is shared', () => {
+    const text = readFileSync(resolve('test-files/mapped_assembly_mm.step'), 'latin1');
+    const complex = text.replace("#978 = MAPPED_ITEM('',#977,#23);", "#978 = ( GEOMETRIC_REPRESENTATION_ITEM() MAPPED_ITEM(#977,#23) REPRESENTATION_ITEM('') );");
+    expect((shiftAssembly(complex, asmBy) as { text: string }).text).toContain("#24 = CARTESIAN_POINT('',(57.5,43.25,-32.));");
+    const shared = text.replace("#978 = MAPPED_ITEM('',#977,#23);", "#978 = ( GEOMETRIC_REPRESENTATION_ITEM() MAPPED_ITEM(#977,#11) REPRESENTATION_ITEM('') );");
+    const out = (shiftAssembly(shared, asmBy) as { text: string }).text;
+    expect(out).toContain("#12 = CARTESIAN_POINT('',(0.,0.,0.));");
+    expect(out).toMatch(/#978 = \( GEOMETRIC_REPRESENTATION_ITEM\(\) MAPPED_ITEM\(#977,#(\d+)\) REPRESENTATION_ITEM\(''\) \);/);
+    const copy = /MAPPED_ITEM\(#977,#(\d+)\)/.exec(out)![1];
+    expect(out).toContain(`#${copy} = AXIS2_PLACEMENT_3D('',#${Number(copy) - 1},#13,#14);`);
+    expect(out).toContain(`#${Number(copy) - 1} = CARTESIAN_POINT('',(-12.5,3.25,-40.));`);
+  });
+
+  it('refuses a top level with shapes of its own', () => {
     const text = readFileSync(resolve('test-files/spike_mixed_mm.step'), 'latin1');
-    expect(shiftAssembly(text.replace('#67 = PRODUCT_RELATED_PRODUCT_CATEGORY(', '#67 = MAPPED_ITEM(\'\',#1,#2);\n#9999 = PRODUCT_RELATED_PRODUCT_CATEGORY('), asmBy)).toEqual({ refused: 'mapped' });
     expect(shiftAssembly(text.replace("#10 = SHAPE_REPRESENTATION('',(#11,#15,", "#10 = SHAPE_REPRESENTATION('',(#11,#45,#15,"), asmBy)).toEqual({ refused: 'own-shapes' });
   });
 

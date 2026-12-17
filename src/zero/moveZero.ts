@@ -6,7 +6,7 @@
  *
  * When the file can't be changed, the zero is kept as a setting of the part, as before, and a notice
  * says why: a linked STEP (its file lives at its link), an assembly whose structure can't be moved
- * (built from mapped items, or with shapes on its top level), a length unit the app doesn't know, or a
+ * (shapes on its top level, or a structure it doesn't recognise), a length unit the app doesn't know, or a
  * move that would change the model (checked by opening the moved file before using it: same faces and
  * edges, every vertex moved by exactly the offset).
  */
@@ -20,7 +20,6 @@ import { viewerRef } from '../ui/viewerRef';
 import { isAssembly, latin1Bytes, latin1Text, mmPerUnit, shiftAssembly, shiftStepPoints, type AssemblyRefusal } from './stepShift';
 
 const REFUSED: Record<AssemblyRefusal, string> = {
-  mapped: 'places its parts in a way Portable Parts can\'t move yet (mapped items)',
   'own-shapes': 'has shapes on its top level as well as parts',
   structure: 'has an assembly structure Portable Parts doesn\'t recognise',
 };
